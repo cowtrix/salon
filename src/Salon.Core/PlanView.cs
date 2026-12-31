@@ -391,6 +391,12 @@ public sealed record PlanView
     /// <summary>How many tasks of the plan have neither merged nor been dropped: declining the plan ends them.</summary>
     public int TasksUnderWay { get; init; }
 
+    /// <summary>The gates whose landing was merged. A gate's step may be done with its landing still to come.</summary>
+    public IReadOnlyList<string> LandedGates { get; init; } = [];
+
+    /// <summary>Every landing the person sent back or reverted, from the plan's log, whatever became of the plan since.</summary>
+    public IReadOnlyList<PlanLanding> LandingsSentBack { get; init; } = [];
+
     /// <summary>Each escalation of the plan that stands, with whoever has it now.</summary>
     public IReadOnlyList<PlanEscalationView> Escalations { get; init; } = [];
 
@@ -514,6 +520,8 @@ public sealed record PlanView
                     .Select(of => new PlanFailedCheckView(of, state.FailureOf(of)!.Check, state.FailureOf(of)!.Commit, state.FailureOf(of)!.Rerun is not null))],
             PassedUnchanged = [.. state.PassedUnchanged.TakeLast(3).Select(passed => new PlanPassedCheckView(passed.Rerun.Check, passed.Commit, string.Join(", ", passed.Rerun.Tests)))],
             TasksUnderWay = state.Tasks.Count(task => !task.Dropped && task.Merged is null),
+            LandedGates = [.. state.Landed.Select(landing => landing.Gate)],
+            LandingsSentBack = state.LandingsSentBack,
             Escalations = EscalationsOf(document, state, escalations ?? []),
         };
     }

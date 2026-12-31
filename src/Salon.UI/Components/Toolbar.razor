@@ -247,6 +247,25 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     [Parameter]
     public ActKind? Only { get; set; }
 
+    /// <summary>The one part of <see cref="Step"/> whose <see cref="Only"/> is drawn; null for that of each.</summary>
+    [Parameter]
+    public string? OfferedPart { get; set; }
+
+    /// <summary>
+    /// The commit of the landing an offer showed: <see cref="Only"/> is then drawn while that commit waits, a press sends it,
+    /// and where Approve is held off the reason is said.
+    /// </summary>
+    [Parameter]
+    public string? ShownCommit { get; set; }
+
+    /// <summary>
+    /// Given the send of a landing's Approve or of Complete step, which returns true where it was done, so that the host
+    /// can say what follows. Null sends it as it is. Where given, a button held off only says it is disabled: a browser
+    /// drops the focus from a disabled one, and a refused press is to leave it there.
+    /// </summary>
+    [Parameter]
+    public Func<Func<System.Threading.Tasks.Task<bool>>, System.Threading.Tasks.Task>? Through { get; set; }
+
     /// <summary>Why the agent suggests <see cref="Only"/>.</summary>
     [Parameter]
     public string? Reason { get; set; }
@@ -418,19 +437,33 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     private RenderFragment PlanRow(RepositoryPlan shown, IPlanMoves moves, PlanMoveState state) => __builder =>
     {
         var plan = shown.Plan;
-        var acts = Acts.For(PlanStands(shown, state));
+        var stands = PlanStands(shown, state);
+        var acts = Acts.For(stands);
+        string? heldOff = null;
         // A suggested act is the plan's own button, drawn only where the plan offers it now and the person may press it.
         if (Only is { } only)
         {
-            acts = [.. acts.Where(a => a.Kind == only && a is { Withheld: false, Disabled: false } && (only != ActKind.AddBudget || Amount is not { } given || given > 0 && given <= plan.Spent?.Budget)).Select(a => a with { Main = false })];
+            // An offer's Approve is of one commit, so it says why it is held off where that commit still waits.
+            var moved = ShownCommit is not null && (plan.Landing is not { Waits: true } now || now.Commit != ShownCommit);
+            if (ShownCommit is not null && !moved && acts.FirstOrDefault(a => a is { Kind: ActKind.Approve, Disabled: true }) is { } off)
+            {
+                heldOff = stands.Unanswered > 0 ? off.Label : "A fork holds this landing";
+            }
+
+            acts = moved ? [] : [.. acts.Where(a => a.Kind == only && (OfferedPart is null || a.Part == OfferedPart) && a is { Withheld: false, Disabled: false } && (only != ActKind.AddBudget || Amount is not { } given || given > 0 && given <= plan.Spent?.Budget)).Select(a => a with { Main = false })];
         }
 
         // The landing drawn here is the one a press from this drawing is about.
-        var commit = plan.Landing?.Commit;
+        var commit = ShownCommit ?? plan.Landing?.Commit;
         var busy = state.Busy;
         var pressed = state.Pressed;
         var opened = acts.FirstOrDefault(a => a.Kind == _open && a.Part == _part);
         var mine = pressed is "approve" or "land" or "send back" or "revert" or "check" or "budget" or "end" || pressed?.StartsWith("done ", StringComparison.Ordinal) == true || pressed?.StartsWith("fail ", StringComparison.Ordinal) == true || pressed?.StartsWith("drop ", StringComparison.Ordinal) == true;
+
+        @if (heldOff is not null)
+        {
+            <p class="held-still">@heldOff</p>
+        }
 
         @if (_asking is ActKind.Abort or ActKind.AbortOwner && acts.Any(a => a.Kind == _asking))
         {
@@ -514,7 +547,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 else
                 {
                     <input type="text" aria-label="Note on the step" placeholder="Note, if any" disabled="@busy" @ref="_field" @bind="_note" />
-                    <button type="button" class="primary" disabled="@busy" @onclick="() => CompleteAsync(moves, state, opened.Part!)">@opened.Label</button>
+                    <button type="button" class="primary" disabled="@(busy && Through is null)" aria-disabled="@(busy && Through is not null ? "true" : null)" @onclick="() => CompleteAsync(moves, state, opened.Part!)">@opened.Label</button>
                 }
 
                 @if (pressed == MoveOf(opened))
@@ -551,7 +584,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                     }
                     else
                     {
-                        <button @key="(act.Kind, act.Part)" type="button" class="@Css(act)" disabled="@(IsPauseAct(act.Kind, null) ? _acting : act.Disabled || (busy && act.Kind != ActKind.Message))" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button, commit)">@act.Label</button>
+                        var off = IsPauseAct(act.Kind, null) ? _acting : act.Disabled || (busy && act.Kind != ActKind.Message);
+                        <button @key="(act.Kind, act.Part)" type="button" class="@Css(act)" disabled="@(off && Through is null)" aria-disabled="@(off && Through is not null ? "true" : null)" @attributes="Tip.On(act.Tip)" @onclick="() => PressPlanAsync(moves, state, button, commit)">@act.Label</button>
                     }
 
                     if (!marked && pressed is not null && pressed == MoveOf(act))
@@ -598,7 +632,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             case ActKind.Approve when Plan.Plan.Unapproved:
                 return ApprovePlanAsync(moves, state, null);
             case ActKind.Approve or ActKind.ApproveAgain:
-                return state.SendAsync(() => moves.ApproveLandingAsync(repository, address, commit), "land", landingGate: Plan.Plan.Landing?.Gate);
+                var gate = Plan.Plan.Landing?.Gate;
+                return SendThroughAsync(state, () => state.SendAsync(() => moves.ApproveLandingAsync(repository, address, commit), "land", landingGate: gate));
             case ActKind.CheckAgain:
                 return state.SendAsync(() => moves.RecheckAsync(repository, address), "check");
             case ActKind.CheckAllAgain:
@@ -647,8 +682,22 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
 
     private System.Threading.Tasks.Task CompleteAsync(IPlanMoves moves, PlanMoveState state, string letter)
     {
-        var (repository, address, note) = (Plan!.Repository, Plan.Plan.Address, _note);
-        return state.SendAsync(() => moves.MarkStepDoneAsync(repository, address, letter, note), $"done {letter}", step: Step);
+        var (repository, address, note, step) = (Plan!.Repository, Plan.Plan.Address, _note, Step);
+        return SendThroughAsync(state, () => state.SendAsync(() => moves.MarkStepDoneAsync(repository, address, letter, note), $"done {letter}", step: step));
+    }
+
+    private System.Threading.Tasks.Task SendThroughAsync(PlanMoveState state, Func<System.Threading.Tasks.Task> send)
+    {
+        if (Through is null)
+        {
+            return send();
+        }
+
+        return Through(async () =>
+        {
+            await send();
+            return state.Answer?.Done == true;
+        });
     }
 
     private System.Threading.Tasks.Task FailAsync(IPlanMoves moves, PlanMoveState state, string letter) =>

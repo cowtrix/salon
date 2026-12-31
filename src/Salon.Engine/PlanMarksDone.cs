@@ -162,6 +162,32 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
     /// </summary>
     private (string Branch, string Into, string Path, bool Landed, string From, PlanDocument Document) AtItsTurn(IRepository repository, Address plan, PlanState state, string letter)
     {
+        var press = Press(repository, plan, state);
+        var document = HumanSteps.Ticked(press.Read, state, press.OnInto);
+        if (HumanSteps.Refusal(document, state, letter, press.Met) is { } why)
+        {
+            throw Refused(why);
+        }
+
+        return (press.Branch, press.Into, press.Path, press.Landed, press.From, document);
+    }
+
+    /// <summary>
+    /// The plan as a press on one of its steps is judged, with the step's line as the plan's branch has it, null where
+    /// it has none, and why the step is not the person's to complete now, null where it is.
+    /// </summary>
+    public (PlanView View, PlanStep? Step, string? Refusal) Judged(IRepository repository, Address plan, PlanState state, string letter)
+    {
+        var press = Press(repository, plan, state);
+        return (
+            PlanView.Of(press.Read, state, "", press.Met, press.Tip, onInto: press.OnInto),
+            press.Read.Find(letter),
+            HumanSteps.Refusal(HumanSteps.Ticked(press.Read, state, press.OnInto), state, letter, press.Met));
+    }
+
+    private (string Branch, string Into, string Path, bool Landed, string Tip, string From, PlanDocument Read, PlanDocument? OnInto, Func<After, bool> Met) Press(
+        IRepository repository, Address plan, PlanState state)
+    {
         if (state is not { Approved: true, Branch: { } branch, Into: { } into, Document: { } path })
         {
             throw Refused($"{plan} is not approved.");
@@ -176,15 +202,10 @@ public sealed class PlanMarksDone(TimeProvider time, OutsideMet outside, LandedW
         var read = Plans.Read(plan, onBranch);
         var landed = HumanSteps.HasLanded(read, state);
         var from = landed ? repository.ResolveBranch(into) : tip;
-        var document = HumanSteps.Ticked(read, state, landed ? OnInto(repository, plan, state) : null);
         var unmet = false;
         var main = repository.ResolveBranch(into);
-        if (HumanSteps.Refusal(document, state, letter, after => outside.Holds(repository, from, after, ref unmet) || outside.Holds(repository, main, after, ref unmet)) is { } why)
-        {
-            throw Refused(why);
-        }
-
-        return (branch, into, path, landed, from, document);
+        return (branch, into, path, landed, tip, from, read, landed ? OnInto(repository, plan, state) : null,
+            after => outside.Holds(repository, from, after, ref unmet) || outside.Holds(repository, main, after, ref unmet));
     }
 
     private static SalonSetupException Refused(string why) => new(SetupError.NothingToActOn, why);

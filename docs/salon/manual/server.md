@@ -349,6 +349,11 @@ what is happening and what to do next.
   its turn ends the failure waits on the person, as an item in the Desk's conversation in the
   command bar, until the step is marked done or dropped, or mended. A Desk that cannot take the
   turn is treated as for any other matter passed up to it.
+- The Desk may offer you a press of your own at a step of a plan, told of it or not, by giving
+  `pass_up` the step's full address as `about`, such as `SAL-PL-100b`: **approve** for a gate
+  whose landing waits for your approval, and **complete step** for a `human` step or part that
+  you can complete. It is refused otherwise, and a second time for the same landing or the same
+  failure of the step. An offer approves and completes nothing.
 - The Desk ties a task to a failure by giving `propose_task` the step's full address, a part's
   too, as `mends`. It is refused for a step with no standing failure, together with `builds`,
   `rewrites` or `reshapes`, for a workflow that writes nothing, and while another proposal or

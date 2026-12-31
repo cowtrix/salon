@@ -1520,6 +1520,9 @@ public sealed record PlanState
     /// <summary>The landing the person sent back, until a task is merged into the plan's branch; null when none is.</summary>
     public LandingRevision? Revising { get; init; }
 
+    /// <summary>Every landing the person sent back or reverted, kept once <see cref="Revising"/> or <see cref="Rejected"/> is cleared.</summary>
+    public IReadOnlyList<PlanLanding> LandingsSentBack { get; init; } = [];
+
     /// <summary>The merged tasks the person sent back, each until a mend of the branch started after it is merged.</summary>
     public IReadOnlyList<TaskNote> SentBack { get; init; } = [];
 
@@ -1914,7 +1917,13 @@ public sealed record PlanState
             StepMended x => this with { StepMends = [.. StepMends, x] },
             BranchConflicted x => this with { Landing = null, HeldGate = null, Approving = x.ApprovalStands ? Approving : null, Conflict = new BranchConflict(x.Tip, x.From, x.Paths) { Pointers = x.Pointers, NotStarted = Conflict?.NotStarted } },
             MendNotStarted x => Conflict is { NotStarted: null } standing ? this with { Conflict = standing with { NotStarted = x } } : this,
-            LandingRevised x => this with { Landing = null, Approving = null, Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By) },
+            LandingRevised x => this with
+            {
+                Landing = null,
+                Approving = null,
+                Revising = new LandingRevision(x.Gate, x.Commit, x.Note, x.By),
+                LandingsSentBack = [.. LandingsSentBack, new PlanLanding(x.Gate, x.Commit)],
+            },
             LandingRejected x => this with
             {
                 HeldGate = null,
@@ -1923,6 +1932,7 @@ public sealed record PlanState
                 Approving = null,
                 Revising = null,
                 Rejected = new LandingRejection(x.Gate, x.Commit, x.Tag, x.To, x.Reason, x.By),
+                LandingsSentBack = [.. LandingsSentBack, new PlanLanding(x.Gate, x.Commit)],
                 Holds = x.To,
                 Answers = [.. Answers.Where(a => a.Gate is null ? a.Seq < LandedSeq : Landed.Any(l => l.Gate == a.Gate))],
                 // The branch was set back past the ticks made since the last landing.

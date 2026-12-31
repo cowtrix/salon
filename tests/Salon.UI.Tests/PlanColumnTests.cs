@@ -1360,6 +1360,211 @@ public class PlanColumnTests : PlaneContext
         Assert.Empty(cut.FindAll(".escalations .suggested"));
     }
 
+    /// <summary>The item of the Desk's offer, built as the feed builds it: from what its conversation recorded and the plans listed now.</summary>
+    private ConversationItem Offer(PassedOffer offer) => Assert.Single(OfferWidgets.Items(FakeFeed.Demo, _feed.Plans, ConversationState.Fold(
+    [
+        new TurnStarted { Turn = 1, SessionId = "s", Seq = 1, At = DateTimeOffset.UnixEpoch },
+        new Said { From = ConversationState.Agent, Text = "Ready.", Seq = 2, At = DateTimeOffset.UnixEpoch },
+        new PassedUp { Key = offer.Key, Line = "Ready.", Suggestion = new SuggestedAct(offer.Commit is null ? "complete step" : "approve", null, ""), Seq = 3, At = DateTimeOffset.UnixEpoch },
+    ])));
+
+    private IRenderedComponent<Salon.UI.World.Widgets.EscalationView> Draw(ConversationItem item) =>
+        Render<Salon.UI.World.Widgets.EscalationView>(p => p.Add(x => x.Item, item));
+
+    private static List<string> Offered(IRenderedComponent<Salon.UI.World.Widgets.EscalationView> item) => [.. item.FindAll(".toolbar button").Select(b => b.TextContent)];
+
+    private static PlanStepView Persons(string letter, string text) =>
+        new() { Letter = letter, Text = text, Human = true, YourTurn = true, MayMark = true, State = PlanStepState.Waiting };
+
+    private static readonly PassedOffer Landing = new(First, "d", "abc123");
+
+    [Fact]
+    public void An_offered_landing_sends_the_commit_it_showed_and_has_no_Approve_once_another_landing_waits()
+    {
+        var plan = Running() with { Landing = Waiting };
+        Column(true, plan);
+        var shown = Offer(Landing);
+        var cut = Draw(shown);
+        Assert.Equal("Approve the landing at TST-PL-1d", shown.Widget!.Summary);
+        Assert.Equal(["Approve"], Offered(cut));
+        var approve = cut.Find(".toolbar button");
+
+        _feed.Plans = [new RepositoryPlan(FakeFeed.Demo, plan with { Landing = Waiting with { Commit = "def456" } })];
+        approve.Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["abc123"], _moves.Named));
+        cut.Render();
+        Assert.Empty(Offered(cut));
+
+        var later = Offer(Landing);
+        Assert.False(later.Widget!.Open);
+        var ended = Draw(later);
+        Assert.Contains("Another landing waits", ended.Markup);
+        Assert.Empty(Offered(ended));
+    }
+
+    [Fact]
+    public void A_press_on_an_offer_that_is_refused_says_what_it_answered_in_the_item()
+    {
+        Column(true, Running() with { Landing = Waiting });
+        _moves.Refuses = true;
+        var cut = Draw(Offer(Landing));
+
+        cut.Find(".toolbar button").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Answered: approve demo TST-PL-1", cut.Find(".plan-answer").TextContent));
+    }
+
+    /// <summary>A Desk's conversation that holds the offer of a landing or of a person's step, and where asked another open card beneath it.</summary>
+    private IRenderedComponent<Salon.UI.World.ConversationView> Conversed(bool landing, bool another)
+    {
+        _feed.Plans = [new RepositoryPlan(FakeFeed.Demo, Running() with { Landing = landing ? Waiting : null, Steps = [Persons("b", "Look.")] })];
+        var offer = Offer(landing ? Landing : new PassedOffer(First, "b", null));
+        // The newest is drawn first.
+        var question = new ConversationItem("q1", Widget: new AskWidget("Desk", DateTimeOffset.UnixEpoch, "Which colour?", "", "", AskState.Open, []));
+        Open("quiet-task", _ => new OneConversationFeed(new Conversation(another ? [question, offer] : [offer])), show: false);
+        Services.AddSingleton<ITaskFeed>(_feed);
+        Services.AddSingleton<IPlanMoves>(_moves);
+        var desk = new WorldNode { Id = "demo/n", Kind = NodeKind.Desk, Label = "Desk", Repository = FakeFeed.Demo, MayBeTalkedTo = true };
+        return Render<Salon.UI.World.ConversationView>(p => p
+            .Add(x => x.Id, desk.Id)
+            .Add(x => x.Node, desk)
+            .Add(x => x.Commands, new FakeCommands())
+            .Add(x => x.Docked, true)
+            .Add(x => x.Writes, true));
+    }
+
+    private static void PressOffer(IRenderedComponent<Salon.UI.World.ConversationView> cut, bool landing)
+    {
+        cut.Find(".offer .toolbar button").Click();
+        if (!landing)
+        {
+            cut.Find(".offer .toolbar button.primary").Click();
+        }
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void After_a_done_press_on_an_offer_focus_goes_to_the_next_open_card_and_with_none_to_the_box(bool landing, bool another)
+    {
+        var cut = Conversed(landing, another);
+
+        PressOffer(cut, landing);
+
+        cut.WaitForAssertion(() => Assert.Equal(another ? "q1" : null, Assert.Single(Script.Of("focusAction"))[1]));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_refused_press_on_an_offer_leaves_the_focus_on_its_button(bool landing)
+    {
+        var cut = Conversed(landing, another: true);
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+
+        PressOffer(cut, landing);
+
+        // A browser drops the focus from a disabled button, which this renderer does not show.
+        var pressed = cut.Find(landing ? ".offer .toolbar button" : ".offer .toolbar button.primary");
+        Assert.Equal((false, "true"), (pressed.HasAttribute("disabled"), pressed.GetAttribute("aria-disabled")));
+        _moves.Held.SetResult(new CommandOutcome(false, "Not now."));
+        cut.WaitForAssertion(() => Assert.Equal("Not now.", cut.Find(".offer .plan-answer").TextContent));
+        Assert.Empty(Script.Of("focusAction"));
+    }
+
+    [Fact]
+    public void Opening_the_note_field_of_an_offered_step_does_not_move_the_focus_on()
+    {
+        var cut = Conversed(landing: false, another: true);
+
+        cut.Find(".offer .toolbar button").Click();
+
+        Assert.NotNull(cut.Find(".offer .toolbar input"));
+        Assert.Empty(Script.Of("focusAction"));
+    }
+
+    [Theory]
+    [InlineData(false, "1 choice to answer")]
+    [InlineData(true, "A fork holds this landing")]
+    public void An_offered_Approve_that_is_held_off_leaves_the_item_open_and_says_why_in_the_buttons_place(bool fork, string why)
+    {
+        Column(true, Running() with { Landing = fork ? Waiting with { Forks = [new ForkWait("TST-FK-1", "demo/@desk", "")] } : Waiting with { Choices = [Choice("d")] } });
+        var item = Offer(Landing);
+
+        var cut = Draw(item);
+
+        Assert.True(item.Widget!.Open);
+        Assert.Empty(Offered(cut));
+        Assert.Equal(why, cut.Find(".held-still").TextContent);
+    }
+
+    [Fact]
+    public void Of_a_step_with_two_parts_to_complete_only_the_offered_one_has_its_button_and_it_completes_that_part()
+    {
+        Column(true, new PlanView
+        {
+            Address = First,
+            Title = "T",
+            Landed = true,
+            Steps = [new PlanStepView { Letter = "b", Text = "Look.", Human = true, Parts = [Persons("b.1", "One."), Persons("b.2", "Two.")] }],
+        });
+        var cut = Draw(Offer(new PassedOffer(First, "b.2", null)));
+
+        Assert.Equal(["Complete b.2"], Offered(cut));
+        cut.Find(".toolbar button").Click();
+        cut.Find(".toolbar button.primary").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["done TST-PL-1b.2 ''"], _moves.Asked));
+    }
+
+    [Fact]
+    public async Task An_offered_step_of_the_persons_shows_its_text_failure_and_build_says_to_try_it_first_and_leads_to_the_step()
+    {
+        var failure = new StepFailure("b", "The list is empty.", "Robin", "page", 4, DateTimeOffset.UnixEpoch);
+        Column(true, new PlanView
+        {
+            Address = First,
+            Title = "T",
+            Landed = true,
+            Steps = [Persons("b", "Open the list.") with { Standing = failure, Failures = [failure], Build = new BuildHolding("0a1b2c3", false) }],
+        });
+        var cut = Draw(Offer(new PassedOffer(First, "b", null, 4)));
+
+        var text = cut.Find(".widget").TextContent;
+        Assert.All(["Open the list.", "The list is empty.", "Build 0a1b2c3 lacks this work", "Press only once you have tried the step."], said => Assert.Contains(said, text));
+        Assert.Equal(["Complete step"], Offered(cut));
+
+        await cut.InvokeAsync(() => cut.FindAll("button").Single(b => b.TextContent == "Details").Click());
+        Assert.Equal(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b"), Session.Selected);
+    }
+
+    [Fact]
+    public void An_open_offer_is_drawn_open_and_is_not_among_what_is_counted_as_waiting()
+    {
+        Column(true, Running() with { Landing = Waiting });
+
+        var item = Offer(Landing);
+
+        Assert.True(item.Widget!.Open);
+        Assert.Empty(new Conversation([item]).OpenWidgets);
+    }
+
+    [Fact]
+    public void An_offer_whose_plan_is_not_listed_is_ended_and_has_no_button()
+    {
+        Column(true, Running(Second));
+
+        var item = Offer(Landing);
+        var cut = Draw(item);
+
+        Assert.False(item.Widget!.Open);
+        Assert.Contains("Plan not listed", cut.Markup);
+        Assert.Empty(Offered(cut));
+    }
+
     private IRenderedComponent<Salon.UI.World.Widgets.EscalationView> Widget(IRenderedComponent<WorldColumn> column, PlanEscalationView escalation, EscalationState state = EscalationState.Open) =>
         Render<Salon.UI.World.Widgets.EscalationView>(p => p.Add(x => x.Item, new ConversationItem(
             EscalationWidgets.ItemId(First, escalation.Key),

@@ -427,7 +427,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             // As the Desk's conversation holds the escalations that wait on the person.
             if (conversation is not null && World.Find(id) is { Kind: NodeKind.Desk, Repository: { } repository })
             {
-                conversation = new Conversation([.. conversation.Items, .. EscalationWidgets.Items(repository, _shown.Plans, _escalations, Now)]);
+                conversation = new Conversation([.. conversation.Items, .. EscalationWidgets.Items(repository, _shown.Plans, _escalations, Now),
+                .. _offered.GetValueOrDefault(id) is { } offered ? OfferWidgets.Items(repository, _shown.Plans, offered) : []]);
             }
 
             // A paused Desk takes no turn, so what was last said to it waits.
@@ -482,6 +483,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     });
 
     private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
+
+    private readonly Dictionary<string, ConversationState> _offered = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The made-up turns of an agent: a task's agent has its step's attempts, its context standing for the tokens
@@ -1402,6 +1405,27 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// <summary>Gives the passed matter <paramref name="itemId"/> the Desk's message that answered it.</summary>
     internal void Replied(string conversationId, string itemId, string reply) =>
         Change(conversationId, itemId, w => w is PassedWidget matter ? matter with { Reply = reply } : w);
+
+    /// <summary>
+    /// An offer the Desk made with its message <paramref name="row"/>, recorded as its conversation holds one: its item is
+    /// then built as the page builds a real Desk's.
+    /// </summary>
+    internal void Offered(string conversationId, string row, PassedOffer offer, string title, string line)
+    {
+        var seq = int.Parse(row[1..], System.Globalization.CultureInfo.InvariantCulture);
+        _offered[conversationId] = (_offered.GetValueOrDefault(conversationId) ?? ConversationState.Initial)
+            .Apply(new TurnStarted { Turn = seq, SessionId = "s", Seq = seq, At = Now })
+            .Apply(new Said { From = ConversationState.Agent, Text = "", Seq = seq, At = Now })
+            .Apply(new PassedUp
+            {
+                Key = offer.Key,
+                Line = line,
+                Title = title,
+                Suggestion = new SuggestedAct(offer.Commit is null ? "complete step" : "approve", null, ""),
+                Seq = seq,
+                At = Now,
+            });
+    }
 
     /// <summary>A task the agent proposes, with the <c>SAL-PR-n</c> address given. Returns the item's id.</summary>
     internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null,

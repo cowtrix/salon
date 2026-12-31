@@ -639,7 +639,7 @@ button:where(:hover:not(:disabled)) { border-color: color-mix(in srgb, var(--tex
 /* An icon fills a line of text, so an icon button stands as tall as a text button of the same font beside it. */
 .icon-button { align-items: center; display: inline-flex; justify-content: center; line-height: 1; padding: 0.3rem; }
 .icon-button .icon { height: 1.45em; width: 1.45em; }
-button:disabled { cursor: default; opacity: 0.6; }
+button:disabled, .widget.offer button[aria-disabled="true"] { cursor: default; opacity: 0.6; }
 button.danger { border-color: var(--failed); color: var(--failed); }
 
 table { border-collapse: collapse; width: 100%; }
@@ -1126,9 +1126,12 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .plan-moves .plan-over ul { margin: 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves .plan-over + .plan-budget { margin-top: 0.8rem; }
 .column .plan-moves .plan-out { margin: 0.4rem 0 1rem; }
-.column .step-build.missing { color: var(--awaiting); }
-.column .step-failures h3 { color: var(--failed); }
-.column .step-failures h3.mended { color: var(--awaiting); }
+.column .step-build.missing, .widget.offer .step-build.missing { color: var(--awaiting); }
+.column .step-failures h3, .widget.offer .step-failures h3 { color: var(--failed); }
+.column .step-failures h3.mended, .widget.offer .step-failures h3.mended { color: var(--awaiting); }
+.widget.offer .step-failures h3 { font-size: 0.87rem; margin: 0; }
+.widget.offer .step-failures p { margin: 0.2rem 0 0; }
+.widget.offer .step-failures .failure-note { overflow-wrap: anywhere; white-space: pre-wrap; }
 .column .step-failures .step-mend { overflow-wrap: anywhere; }
 .column .step-failures .failure-note { overflow-wrap: anywhere; white-space: pre-wrap; }
 .column .step-failures li .failure-note, .column .step-failures li .muted { display: block; }
@@ -1145,14 +1148,14 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .plan-moves .plan-asks dd { margin: 0; overflow-wrap: anywhere; }
 .column .plan-moves .plan-account ul { margin: 0.3rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
 /* The status colour is the verdict's alone, and the edge of an answer that has no verdict. */
-.column .plan-moves .plan-answer, .bar-answer .plan-answer { border: 1px solid var(--line); border-radius: 8px; margin: 0.8rem 0; overflow-wrap: anywhere; padding: 0.6rem 0.9rem; }
-.column .plan-moves .plan-answer.plain, .bar-answer .plan-answer.plain { border-left: 4px solid var(--status); white-space: pre-wrap; }
-.column .plan-moves .plan-answer-facts, .bar-answer .plan-answer-facts { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0.5rem 0 0; }
-.column .plan-moves .plan-answer-facts dt, .bar-answer .plan-answer-facts dt { color: var(--muted); }
-.column .plan-moves .plan-answer-facts dd, .bar-answer .plan-answer-facts dd { margin: 0; unicode-bidi: isolate; }
-.column .plan-moves .plan-answer ul, .bar-answer .plan-answer ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
-.column .plan-moves .plan-answer details.about, .bar-answer .plan-answer details.about { margin: 0.5rem 0 0; }
-.column .plan-moves .plan-answer details li, .bar-answer .plan-answer details li { white-space: pre-wrap; }
+.column .plan-moves .plan-answer, .bar-answer .plan-answer, .widget.offer .plan-answer { border: 1px solid var(--line); border-radius: 8px; margin: 0.8rem 0; overflow-wrap: anywhere; padding: 0.6rem 0.9rem; }
+.column .plan-moves .plan-answer.plain, .bar-answer .plan-answer.plain, .widget.offer .plan-answer.plain { border-left: 4px solid var(--status); white-space: pre-wrap; }
+.column .plan-moves .plan-answer-facts, .bar-answer .plan-answer-facts, .widget.offer .plan-answer-facts { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0.5rem 0 0; }
+.column .plan-moves .plan-answer-facts dt, .bar-answer .plan-answer-facts dt, .widget.offer .plan-answer-facts dt { color: var(--muted); }
+.column .plan-moves .plan-answer-facts dd, .bar-answer .plan-answer-facts dd, .widget.offer .plan-answer-facts dd { margin: 0; unicode-bidi: isolate; }
+.column .plan-moves .plan-answer ul, .bar-answer .plan-answer ul, .widget.offer .plan-answer ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
+.column .plan-moves .plan-answer details.about, .bar-answer .plan-answer details.about, .widget.offer .plan-answer details.about { margin: 0.5rem 0 0; }
+.column .plan-moves .plan-answer details li, .bar-answer .plan-answer details li, .widget.offer .plan-answer details li { white-space: pre-wrap; }
 /* It does not shrink: the conversation beneath gives way, however long it is. */
 .bar-answer { flex: none; max-height: 35vh; max-height: 35dvh; overflow-y: auto; }
 .bar-answer-head { align-items: center; display: flex; gap: 0.5rem; justify-content: space-between; }

@@ -56,7 +56,10 @@ has none of the places.
   - a Specialist's questions and forks, in the Specialist's;
   - an escalation that waits on the person, with its suggested act, in that of whoever
     passed it up. A question a Specialist passes up is in the Desk's, under the
-    Specialist's name.
+    Specialist's name;
+  - a Desk's offer of "Approve" or "Complete step", in the Desk's, at the turn that made it.
+    It draws the toolbar's button for that one landing or part, or says why the toolbar holds
+    it off.
 - A repository's board is read and posted to in the bar. What the person sends there is a
   post, and each post can be withdrawn there. Expired posts are marked; archived ones are
   folded. The column draws no post, and a board never waits on the person.
@@ -138,9 +141,10 @@ has none of the places.
   word "salon" or that agent's name. A long one is drawn as one line that opens the whole in a
   dialog. A row's actions look and fold the same whoever wrote its message: they are never inside
   that line.
-- In the command bar, markers above and below the list count the open actions out of sight, and
-  a press goes to the nearest. They and "Newest ↑" stand outside the part that scrolls, in room
-  that is kept when they are not shown. Where the list does not scroll by itself, there are none.
+- In the command bar, markers above and below the list count the open actions out of sight, a
+  Desk's offer not among them, and a press goes to the nearest. They and "Newest ↑" stand
+  outside the part that scrolls, in room that is kept when they are not shown. Where the list
+  does not scroll by itself, there are none.
 - Once an open action is answered, the focus goes to the next open action of the same row, else
   of a later row, else to the box to write in; where there is no box, as on a task's own page,
   to the line of the one answered. After "Start now" or "Drop wait" it goes to that proposal's
@@ -172,9 +176,11 @@ has none of the places.
   card shut and pressing one never opens or folds it. A folded line with such links has its
   badge outside the button too. Where the row has no room, as on a phone, the badge and the
   links go under the title together, and a link that does not fit beside the badge wraps.
-- The closed bar always shows the count of the listener's open items, advice not among them,
-  also while a command is typed. Where other agents have open items, it shows their total and the first agent's
-  name. Pressing that points the bar there.
+- The closed bar always shows the count of the listener's open items, advice and a Desk's offers
+  not among them, also while a command is typed. Where other agents have open items, it shows
+  their total and the first agent's name. Pressing that points the bar there. An offer is not
+  counted or marked, and sends no phone notice, because the plan's gate or step already shows
+  the wait.
 - Pointing the bar elsewhere hides nothing and answers nothing. Each item stays in the
   conversation of the agent that put it.
 - The empty box reads "Message…", with `/` shown apart as a key.
@@ -214,8 +220,9 @@ has none of the places.
 - A question or a choice is not drawn or answered in the column.
 - A report's suggested act is drawn under the report, with its reason and a way to the bar,
   not a button that acts. It shows only while the toolbar offers that act. An escalation's
-  suggested act is a button of its item in the bar, and asks before it acts. The column
-  draws no suggested toolbar.
+  suggested act is a button of its item in the bar, and asks before it acts. A Desk's offer
+  has its button there too, which acts as the toolbar's does. The column draws no suggested
+  toolbar.
 - A Desk's column shows what needs attention before what has happened: its own problem, a
   failed read of its notes and what waits on the person come first, then four tabs: Status,
   Plans, Notes and Commits.

@@ -41,6 +41,55 @@ public enum MatterState
 /// <param name="Reason">Why the latest try failed; null unless <see cref="MatterState.NotAnswered"/>.</param>
 public sealed record MatterStanding(MatterState State, int? Turn = null, string? Reason = null);
 
+/// <summary>A press of the person's that a Desk offered them: approving a gate's landing, or completing a step of theirs.</summary>
+/// <param name="Letter">The gate, or the step or part.</param>
+/// <param name="Commit">The landing's commit, for a gate; null for a step.</param>
+/// <param name="Failure">The number of the event of the step's last failure when the offer was made; null where it had none, and for a gate.</param>
+public sealed record PassedOffer(Address Plan, string Letter, string? Commit, long? Failure = null)
+{
+    private const string AtLanding = "landing";
+    private const string AtFailure = "failure";
+    private const string Untried = "none";
+
+    /// <summary>What the Desk's conversation keeps the offer under: another for another landing, or a newer failure.</summary>
+    public string Key => Commit is { } commit
+        ? $"{Escalations.OfferKeys}{Plan}:{Letter}:{AtLanding}:{commit}"
+        : $"{Escalations.OfferKeys}{Plan}:{Letter}:{AtFailure}:{Failure?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? Untried}";
+
+    /// <summary>The offer a key is of; null for a key of anything else.</summary>
+    public static PassedOffer? Read(string key)
+    {
+        if (!key.StartsWith(Escalations.OfferKeys, StringComparison.Ordinal)
+            || key[Escalations.OfferKeys.Length..].Split(':') is not [var address, var letter, var kind, var at]
+            || Addresses.Parse(address) is not { Kind: Addresses.Plan } plan)
+        {
+            return null;
+        }
+
+        return kind switch
+        {
+            AtLanding => new(plan, letter, at),
+            AtFailure when at == Untried => new(plan, letter, null),
+            AtFailure when long.TryParse(at, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seq) => new(plan, letter, null, seq),
+            _ => null,
+        };
+    }
+}
+
+/// <summary>Whether the matter of an offer still stands, and if not what became of it.</summary>
+public enum OfferState
+{
+    Stands,
+    Landed,
+    AnotherLandingWaits,
+    SentBack,
+    StepDone,
+    StepFailed,
+    StepDropped,
+    PlanDeclined,
+    NoLongerWaiting,
+}
+
 /// <summary>
 /// How an escalation goes up: its plan's owner where it has a plan, then the Specialist that commissioned the work
 /// where one did, then the repository's Desk, then the user. No I/O.
@@ -88,6 +137,43 @@ public static class Escalations
         ["acts"] = string.Join(", ", AgentReports.Suggestible.Select(act => $"`{act}`")),
         ["longestReason"] = $"{AgentReports.LongestReason}",
     }).TrimEnd('\n');
+
+    /// <summary>What the key of a <see cref="PassedOffer"/> begins with. It wakes no one: the Desk itself made the offer.</summary>
+    public const string OfferKeys = "offer:";
+
+    /// <summary>Whether an offer's matter still stands, by its plan as it is now, and if not what became of it.</summary>
+    public static OfferState Offered(PlanView plan, PassedOffer offer) =>
+        offer.Commit is { } commit ? OfferedLanding(plan, offer.Letter, commit) : OfferedStep(plan, offer.Letter, offer.Failure);
+
+    private static OfferState OfferedLanding(PlanView plan, string gate, string commit)
+    {
+        var waits = plan.Landing is { Waits: true, Approved: false } landing ? landing : null;
+
+        if (waits is not null && waits.Gate == gate && waits.Commit == commit)
+        {
+            return OfferState.Stands;
+        }
+
+        return plan.LandingsSentBack.Contains(new PlanLanding(gate, commit)) ? OfferState.SentBack
+            : plan.LandedGates.Contains(gate) ? OfferState.Landed
+            : plan.Declined ? OfferState.PlanDeclined
+            : waits is not null ? OfferState.AnotherLandingWaits
+            : OfferState.NoLongerWaiting;
+    }
+
+    private static OfferState OfferedStep(PlanView plan, string letter, long? failure)
+    {
+        var (whole, step) = plan.Steps
+            .SelectMany(top => top.Parts.Prepend(top).Select(one => (Whole: top, Step: one)))
+            .FirstOrDefault(found => found.Step.Letter == letter);
+        return step is null ? (plan.Declined ? OfferState.PlanDeclined : OfferState.NoLongerWaiting)
+            : step.Dropped || whole.Dropped ? OfferState.StepDropped
+            : step.State == PlanStepState.Done ? OfferState.StepDone
+            : plan.Declined ? OfferState.PlanDeclined
+            : step.Failures.Count > 0 && step.Failures[^1].Seq > (failure ?? 0) ? OfferState.StepFailed
+            : step.MayMark ? OfferState.Stands
+            : OfferState.NoLongerWaiting;
+    }
 
     /// <summary>What the key of a failed step's escalation begins with.</summary>
     private const string FailureKeys = "failed:";

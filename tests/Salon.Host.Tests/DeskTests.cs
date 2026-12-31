@@ -1494,6 +1494,67 @@ public class DeskFeedTests : IDisposable
         Assert.Equal(("m2", PassedAt), (item.Row, item.Widget.At));
     }
 
+    private sealed class NoEnding : IPlanTaskEnding
+    {
+        public Task<bool> EndTaskAsync(string repository, string taskId, string reason) => Task.FromResult(false);
+    }
+
+    [Fact]
+    public async Task A_landing_approved_and_a_step_completed_from_the_column_each_end_their_offer_also_after_a_restart()
+    {
+        var (tasks, desks, key) = Feed();
+        var repo = _repos[0];
+        var plan = new Address("TST", "PL", 1);
+        const string document = "docs/salon/plans/TST-PL-1-first.md";
+        repo.ConfigureUserName("test");
+        repo.Write(document, "# First\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Look.\n- [ ] [[d]] {after c; human} More.\n");
+        repo.CommitPath(document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 100_000, ["src/**"], TimeProvider.System);
+        await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)))
+            .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        var scheduler = TestEngine.Of<PlanSchedulerFactory>(repo.Source)
+            .For(repo.Root, resources: null, dataFolder: null, root => TestEngine.Counting(root, repo.Source));
+        Assert.Empty(scheduler.Next(new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero)).Select(s => s.Step));
+        Assert.Null(await scheduler.CheckAsync(plan));
+        var column = new PlanMoves(new FixedRepositories(new ListedRepository("repo", repo.Root)), new NoEnding(), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source),
+            TestEngine.Of<PlanLandings>(repo.Source), TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source),
+            TestEngine.Of<PlanDeclines>(repo.Source), dataFolder: null, resources: null, changed: null);
+
+        var store = new EventStore(Path.Combine(_data, "desks", key, ConversationHost.LogFile));
+        var seq = 0;
+        void Offers(PassedOffer offer)
+        {
+            store.Append(new TurnStarted { Turn = ++seq, SessionId = "s", Fresh = true, UpTo = 0, Seq = seq, At = PassedAt });
+            store.Append(new Said { From = ConversationState.Agent, Text = "That one is yours.", Seq = ++seq, At = PassedAt });
+            store.Append(new PassedUp { Key = offer.Key, Line = "Ready.", Suggestion = new SuggestedAct(offer.Commit is null ? "complete step" : "approve", null, ""), Seq = ++seq, At = PassedAt });
+        }
+
+        // The item of the offer as this server draws it, and as one started later over the same folder does.
+        (string? Now, string? Restarted) Became(PassedOffer offer)
+        {
+            tasks.Refresh();
+            desks.Refresh();
+            var later = new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(repo.Source));
+            later.Refresh();
+            string? Drawn(DeskFeed feed) => ((OfferWidget)Assert.Single(feed.Conversation(WorldView.DeskNodeId(key))!.Items, i => i.Id == offer.Key).Widget!).Became;
+            return (Drawn(desks), Drawn(later));
+        }
+
+        tasks.Refresh();
+        var landing = new PassedOffer(plan, "b", Assert.Single(tasks.Plans).Plan.Landing!.Commit);
+        Offers(landing);
+        Assert.Equal((null, null), Became(landing));
+        Assert.True((await column.ApproveLandingAsync("repo", plan)).Done);
+        Assert.Equal(("Landed", "Landed"), Became(landing));
+
+        var step = new PassedOffer(plan, "c", null);
+        Offers(step);
+        Assert.Equal((null, null), Became(step));
+        Assert.True((await column.MarkStepDoneAsync("repo", plan, "c", "")).Done);
+        Assert.Equal(("Step completed", "Step completed"), Became(step));
+    }
+
     [Fact]
     public void A_proposal_carries_its_PR_address_and_one_with_an_older_id_carries_none()
     {

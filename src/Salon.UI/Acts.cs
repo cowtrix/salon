@@ -490,6 +490,7 @@ public static class Acts
     /// <summary>The act an agent names, as the toolbar words it; null for any the toolbar's list does not hold for suggestion.</summary>
     public static ActKind? OfSuggestion(string name) => name switch
     {
+        "complete step" => ActKind.CompleteStep,
         "approve" => ActKind.Approve,
         "send back" => ActKind.SendBack,
         "retry" => ActKind.Retry,

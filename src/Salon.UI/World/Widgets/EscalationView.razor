@@ -3,8 +3,9 @@
 @inject OptionalParts Parts
 @inject SentMoves Sent
 @inject WorldSession Session
+@implements IDisposable
 
-@* An escalation the Desk passed up to the person. Its suggested act is the toolbar's own button, so that pressing it is the move the toolbar makes. *@
+@* An escalation the Desk passed up to the person, or a Desk's offer. The act either suggests is the toolbar's own button, so that pressing it is the move the toolbar makes. *@
 @if (Item.Widget is EscalationWidget escalation)
 {
     var open = escalation.Open;
@@ -21,6 +22,10 @@
 
         <button type="button" class="as-link" @onclick="() => Session.Select(Subject(escalation))">Details</button>
     </PendingItem>
+}
+else if (Item.Widget is OfferWidget offer)
+{
+    @Offered(offer)
 }
 
 @code {
@@ -39,7 +44,90 @@
     [Parameter]
     public EventCallback<bool> OnExpand { get; set; }
 
+    [CascadingParameter]
+    private SendFromItem? Onwards { get; set; }
+
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
+
+    // What an offer's press answered is drawn here, above the toolbar that sent it.
+    protected override void OnInitialized() => Sent.Changed += OnMoved;
+
+    public void Dispose() => Sent.Changed -= OnMoved;
+
+    private void OnMoved() => _ = InvokeAsync(StateHasChanged);
+
+    private PlanMoveState MovesOf(string node)
+    {
+        if (!_planMoves.TryGetValue(node, out var state))
+        {
+            _planMoves[node] = state = new PlanMoveState(Sent, node);
+        }
+
+        return state;
+    }
+
+    /// <summary>A Desk's offer: what it asks, and while its matter stands the toolbar's own button for it.</summary>
+    private RenderFragment Offered(OfferWidget offer) => __builder =>
+    {
+        var open = offer.Open;
+        var (address, letter) = (offer.Offer.Plan, offer.Offer.Letter);
+        var asks = offer.Label;
+        var plan = Tasks.Plans.FirstOrDefault(p => p.Repository == offer.Repository && p.Plan.Address == address);
+        // The toolbar is drawn for a step, so an offered part is drawn by the step that holds it.
+        var whole = plan?.Plan.Steps.FirstOrDefault(one => one.Parts.Prepend(one).Any(part => part.Letter == letter));
+        var step = whole?.Parts.Prepend(whole).First(part => part.Letter == letter);
+        var act = offer.Suggestion is { } suggested ? Acts.OfSuggestion(suggested.Act) : null;
+        <PendingItem State="offer.Pending" Kind="@asks" From="@offer.From" Class="@(open ? "offer open" : "offer ended")"
+                     Label="@($"{asks} offered by {offer.From}: {offer.Title}")" Headline="@offer.Title"
+                     BadgeKind="@(open ? "awaiting" : "waiting")" BadgeText="@(open ? "Waiting on you" : "Ended")" Said="@offer.Became">
+            <p class="fork">@offer.Title <span class="tag">@address</span></p>
+            <p class="why">@offer.Line</p>
+            @if (open && offer.Offer.Commit is null && step is { Human: true })
+            {
+                <LongText Title="@($"Step {address}{letter}")" Text="@step.Text" />
+                @if (step.Standing is { } standing)
+                {
+                    <section class="step-failures" aria-label="Failures">
+                        <h3 class="@(step.Mend is null ? null : "mended")">@(step.Mend is null ? "Failed" : "Mended, try again")</h3>
+                        <p class="failure-note">@standing.Note</p>
+                        <p class="muted">@(standing.By.Length > 0 ? $"{standing.By} · {Format.Day(standing.At)}" : Format.Day(standing.At))</p>
+                    </section>
+                }
+                @if (step.Build is { } build)
+                {
+                    <p class="@(build.Holds ? "step-build" : "step-build missing")">@build.Said</p>
+                }
+                <p class="muted">Press only once you have tried the step.</p>
+            }
+
+            <button type="button" class="as-link" @onclick="() => Session.Select(Subject(offer))">Details</button>
+            @if (open && act is { } kind && plan is not null && Parts.Moves is { } moves)
+            {
+                var node = WorldView.PlanNodeId(plan.Repository, address);
+                var state = MovesOf(node);
+                // A step offer names the step that holds what was offered; a landing's gate is that step itself.
+                var drawn = offer.Offer.Commit is null ? whole?.Letter : letter;
+                @if (drawn is not null)
+                {
+                    <Toolbar @key="@($"offered {Item.Id}")" Plan="plan" Moves="moves" MoveState="state" Step="@drawn" Only="kind"
+                             OfferedPart="@(offer.Offer.Commit is null ? letter : null)" ShownCommit="@offer.Offer.Commit"
+                             Through="@(Onwards is null ? null : send => Onwards(Item.Id, send))" />
+                    var mine = offer.Offer.Commit is null ? state.MarkedFrom == drawn : state.LandingGate == letter;
+                    @if (mine && state.Answer is { } answer)
+                    {
+                        <PlanAnswer Answer="answer" />
+                    }
+                }
+            }
+        </PendingItem>
+    };
+
+    /// <summary>The step or gate the offer is of, where that is in the world, the plan otherwise.</summary>
+    private string Subject(OfferWidget offer)
+    {
+        var about = WorldView.PlanStepNodeId(offer.Repository, offer.Offer.Plan, offer.Offer.Letter);
+        return Session.World.Find(about) is not null ? about : WorldView.PlanNodeId(offer.Repository, offer.Offer.Plan);
+    }
 
     /// <summary>The node whose column holds the escalation's detail: what it is about where that is in the world, the plan otherwise.</summary>
     private string Subject(EscalationWidget escalation)
@@ -63,11 +151,7 @@
         }
         else if (Parts.Moves is { } moves && Tasks.Plans.FirstOrDefault(p => p.Repository == escalation.Repository && p.Plan.Address == escalation.Plan) is { } plan)
         {
-            var node = WorldView.PlanNodeId(plan.Repository, plan.Plan.Address);
-            if (!_planMoves.TryGetValue(node, out var state))
-            {
-                _planMoves[node] = state = new PlanMoveState(Sent, node);
-            }
+            var state = MovesOf(WorldView.PlanNodeId(plan.Repository, plan.Plan.Address));
 
             <Toolbar @key="@($"suggested {Item.Id}")" Plan="plan" Moves="moves" MoveState="state" Only="act" Reason="@suggestion.Reason" Amount="suggestion.Amount" />
         }

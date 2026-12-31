@@ -307,6 +307,30 @@ public sealed record EscalationWidget(
     public override string Summary => Title;
 }
 
+/// <summary>
+/// The toolbar's Approve or Complete step, as a Desk offered it to the person. It is open while the matter stands, and
+/// ended once <see cref="Became"/> says what became of it.
+/// </summary>
+public sealed record OfferWidget(
+    string From,
+    DateTimeOffset At,
+    string Title,
+    string Line,
+    string Repository,
+    Salon.Core.PassedOffer Offer,
+    SuggestedAct? Suggestion,
+    string? Became) : Widget(Widgets.PassUp, From, At)
+{
+    public override PendingState Pending => Became is null ? PendingState.Open : PendingState.Ended;
+
+    /// <summary>The plan's gate or step already shows the wait, so an offer is neither counted nor marked again.</summary>
+    public override bool WaitsHere => false;
+
+    public override string Label => Offer.Commit is null ? "Complete step" : "Approve";
+
+    public override string Summary => Title;
+}
+
 /// <summary>Where a change to a plan stands: it waits on the person, or how it ended.</summary>
 public enum ChangeState { Open, Approved, Declined, TakenBack, Replaced }
 

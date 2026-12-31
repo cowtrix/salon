@@ -604,6 +604,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             .Concat(agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } desk
                 ? EscalationWidgets.Items(desk.Key, _tasks.Plans, _escalations, _time.GetUtcNow(), state,
                     task => _tasks.Tasks.FirstOrDefault(t => t.Repository == desk.Key && t.TaskId == task)?.Reference ?? task)
+                    .Concat(OfferWidgets.Items(desk.Key, _tasks.Plans, state))
                 : [])
             .ToList();
         if (agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } told

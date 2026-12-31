@@ -29,13 +29,15 @@ public sealed class DeskRoom
     private readonly TimeProvider _time;
     private readonly IPauses _pauses;
     private readonly RoomReading _reading;
+    private readonly PlanMarksDone _marks;
 
     /// <param name="dataFolder">Salon's data folder on this machine, where a Desk's conversation is kept.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     internal DeskRoom(
         string dataFolder, string repository, string repositoryRoot, IReadOnlyList<string> workflows, string model,
-        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaits waits, RepositoryReader lastCommit, TaskRecordsFactory records, SalonConfig? config)
+        Salon.SourceControl.ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, CatalogueFactory catalogues, SpendingLimitFactory spending, PausesMaker pauses, LandedWork landedWork, ProposalWaits waits, RepositoryReader lastCommit, TaskRecordsFactory records, PlanMarksDone marks, SalonConfig? config)
     {
+        _marks = marks;
         _lastCommit = lastCommit;
         _waits = waits;
         _pauses = pauses(dataFolder);
@@ -586,6 +588,11 @@ public sealed class DeskRoom
                 return Refused($"The line is {line.Length} characters, and may be at most {Escalations.LineLimit}.");
             }
 
+            if (Addresses.ParseStep(about.Trim()) is { } step)
+            {
+                return Offer(step, line, title, act);
+            }
+
             var parts = about.Trim().Split('/', 2);
             if (parts.Length == 2 && parts[0] == Escalations.Specialist)
             {
@@ -648,6 +655,98 @@ public sealed class DeskRoom
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
                 return Refused($"The plan's log could not be read just now: {e.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Records that the Desk offers the user a press of their own at a step, told of it or not: approving the
+        /// landing that waits at a gate, or completing a step that is theirs to complete.
+        /// </summary>
+        private ToolCallResult Offer(StepAddress step, string line, string title, string act)
+        {
+            var (plan, letter) = (step.Plan, step.Letter);
+            var address = $"{plan}{letter}";
+            if (!string.IsNullOrWhiteSpace(act))
+            {
+                return Refused("Give no `suggest` with a step's address. Salon suggests `approve` for a gate, and `complete step` for a step of the user's.");
+            }
+
+            var (note, noted) = Escalations.Noted(title, "", budget: null);
+            if (noted is not null)
+            {
+                return Refused(noted);
+            }
+
+            try
+            {
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(repository.MainRootFolder)).Prefix, Path.GetFileName(repository.MainRootFolder));
+                if (plan.Prefix != prefix)
+                {
+                    return Refused($"{address} is not in this repository, whose addresses begin {prefix}.");
+                }
+
+                var state = new PlanLog(room._archive.Root, plan).State();
+                if (!state.Approved)
+                {
+                    return Refused($"{plan} is not approved.");
+                }
+
+                if (state.Declined is not null)
+                {
+                    return Refused($"{plan} is declined.");
+                }
+
+                var (view, found, notTheirs) = room._marks.Judged(repository, plan, state, letter);
+                PassedOffer offer;
+                if (found is { Gate: true })
+                {
+                    var (landing, why) = PlanLandings.WaitingNow(repository, plan, state);
+                    if (landing is null)
+                    {
+                        return Refused(why!);
+                    }
+
+                    if (landing.Gate != letter)
+                    {
+                        return Refused($"No landing waits at {address}: {plan} waits at gate {landing.Gate}.");
+                    }
+
+                    if (state.Approving == landing)
+                    {
+                        return Refused($"The landing at {address} is approved already.");
+                    }
+
+                    offer = new(plan, letter, landing.Commit);
+                }
+                else if (notTheirs is not null)
+                {
+                    return Refused(notTheirs);
+                }
+                else
+                {
+                    offer = new(plan, letter, null, state.Failures.LastOrDefault(failure => failure.Letter == letter)?.Seq);
+                }
+
+                if (ConversationHost.Read(room.Settings.Directory).Passed.ContainsKey(offer.Key))
+                {
+                    return Refused($"You have offered this at {address} already, and the user has your line.");
+                }
+
+                if (Escalations.Offered(view, offer) != OfferState.Stands)
+                {
+                    return Refused($"Nothing waits on the user at {address}.");
+                }
+
+                var suggested = new SuggestedAct(offer.Commit is null ? "complete step" : "approve", null, "");
+                host.Record(room.Settings, new PassedUp { Key = offer.Key, Line = line, Title = note!.Title, Suggestion = suggested });
+                return new ToolCallResult(offer.Commit is null
+                    ? $"Recorded. You offered the user the completion of {address}. Only the user completes it."
+                    : $"Recorded. You offered the user the approval of the landing at {address}. Only the user approves it.", 0);
+            }
+            catch (Exception e) when (e is SalonSetupException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return Refused(e is SalonSetupException ? e.Message : $"The plan could not be read just now: {e.Message}");
             }
         }
 

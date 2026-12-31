@@ -275,6 +275,7 @@ public static class Scenes
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
         (new("specialists", "two Specialists of one repository: one with delegated tasks, notes, spending, a last sample with its cost and a question passed to the Desk, and one with a sample that waits for its turn", false), Specialists),
+        (new("offers", "a Desk's offers of Approve and Complete step: a landing, one a choice holds off, a step to try with its build, a failed step, and one ended", false), Offers),
         (new("passed-up", "a Desk's conversation with matters its Specialists passed up: answered with the Desk's reply, not answered, ended, being answered and waiting for the Desk's turn", false), PassedUp),
         (new("specialist-asks", "a Specialist with an open question and an open fork, both answered in the chat bar, and a column that only says they wait", false), SpecialistAsks),
         (new("forks-set-aside", "a Desk's forks and questions: dismissed with and without a reason, answered and still holding work with a button to release it, and one that says what it blocks", false), ForksSetAside),
@@ -593,6 +594,56 @@ public static class Scenes
         world.Say(reportsNode, "Reports", "Nothing is left for me to start. I will wake when a plan holds me or a sample is drawn.");
         world.Passed(desk, new PassedWidget("Exports", world.Clock, "Export file format",
             "The yearly archive may need a second file format. Should the Desk ask you?", PassedState.Waiting, PassedMatter.Gap));
+    }
+
+    /// <summary>
+    /// A Desk's offers of the toolbar's buttons: a landing; one a choice holds off; a person's step to try, with its build; one
+    /// that failed; and, ended, a landing another replaced.
+    /// </summary>
+    private static void Offers(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Watching the exports.");
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+
+        static PlanStepView[] Gated() =>
+        [
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done),
+            Step("b", "**The landing.** The record lands.", PlanStepState.AtGate, gate: true) with { After = ["a"] },
+        ];
+        static PlanStepView[] Tried() =>
+        [
+            Step("a", "**Look at the page.** Open the exports page and resume a broken export. It goes on from its record.", PlanStepState.Waiting),
+        ];
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: null, Gated());
+        world.AddPlan("demo", "Reports are kept", finished: false, budget: null, Gated());
+        world.AskingAtGate(new GateChoice("b", "How long is a record kept?",
+        [
+            new("a", true, "A week", "Older records are cleared each night", "A setting"),
+            new("b", false, "For ever", "Nothing is cleared", "A clean-up to write"),
+        ])
+        {
+            Text = "**How long is a record kept?**",
+        });
+        world.AddPlan("demo", "The page is looked over", finished: false, budget: null, Tried());
+        world.LeftToYou("a");
+        world.ShownAs(plan => plan with { Steps = [plan.Steps[0] with { Build = new BuildHolding("0a1b2c3", false) }] });
+        world.AddPlan("demo", "The archive is read back", finished: false, budget: null, Tried());
+        world.LeftToYou("a");
+        var failure = new StepFailure("a", "The last month is missing from the archive.", "Robin Vale", "page", 3, MockWorld.Start - TimeSpan.FromHours(2));
+        world.ShownAs(plan => plan with { Steps = [plan.Steps[0] with { Standing = failure, Failures = [failure] }] });
+        world.AddPlan("demo", "The importer reads dates", finished: false, budget: null, Gated());
+
+        static Address Plan(int number) => new("DEM", Addresses.Plan, number);
+        void Offer(PassedOffer offer, string said, string line, string title = "") =>
+            world.Offered(desk, world.Say(desk, "Desk", said), offer, title, line);
+
+        world.Say(desk, "you", "What waits on me?", mine: true);
+        Offer(new(Plan(5), "b", "1111aaaa2222"), "The importer's landing is ready.", "The dates are read in every format the old files use.");
+        Offer(new(Plan(1), "b", "0a1b2c3d4e5f"), "The export record is ready to land.", "Its checks passed and no choice waits.", "Land the export record");
+        Offer(new(Plan(2), "b", "0a1b2c3d4e5f"), "Reports asks something first.", "The landing waits on how long a record is kept.");
+        Offer(new(Plan(3), "a", null), "The page is yours to look at.", "Resume a broken export on the page.");
+        Offer(new(Plan(4), "a", null, 3), "The archive was tried once.", "It failed on the month boundary. Try it again, then complete it.");
     }
 
     /// <summary>

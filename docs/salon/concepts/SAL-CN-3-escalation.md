@@ -188,6 +188,20 @@ agent's words. A Desk's draft (`draft_act`, in the manual's server page under "A
 Desk") is the one exception: a text the Desk wrote for a retry with a note, a send back or a
 message, which the person reads, may edit and sends; nothing is sent without their press. Calls with only `about` and
 `line`, and escalations and logs from before the title, still work and are drawn as they were.
+
+A Desk may also give a step's full address as `about`, such as `SAL-PL-100b`, without having
+been told of it, to offer the person a press of their own. A gate is taken only while its
+landing waits for the person's approval. A `human` step or part is taken while the person can
+complete it, tried or not, with a failure standing or not. The call gives no suggested act:
+salon suggests `approve` for a gate and `complete step` for a step. It is refused where nothing
+waits, where the step is neither a gate nor the person's, and where the same offer was made.
+The offer is bound to the landing's commit, or to the step's last failure, so a newer landing
+or failure is another matter. One rule reads from the plan whether that matter still stands,
+and if not what became of it: the landing was sent back or landed, another landing waits, the
+step is done, dropped or failed again, the plan was declined, or else it no longer waits. A
+reverted landing counts as sent back.
+The owner and a Specialist offer nothing this way.
+
 The person answers in the command bar: an escalation that waits on the person is a pending
 item in the conversation of the one who passed it up. It stands inside the Desk's message of the
 turn that passed it up, at that time; with none it stands in a row of its own saying what it
@@ -203,5 +217,6 @@ The Desk's one power over a plan is `add_plan_budget`: once for a plan, when the
 budget being used up has reached it, by at most the part `"escalation": { "topUp": 0.25 }`
 gives of the plan's budget, by more than the plan is over, and by no more than the
 repository has left of its limit. The server adds it at its next look and resumes the
-plan's tasks that had stopped for the budget. The Desk is also told in one line, with no
+plan's tasks that had stopped for the budget. Offering a press at a step adds no power: the
+person presses, and the Desk still approves no gate and completes no step. The Desk is also told in one line, with no
 turn of its own, when a plan lands, waits at a gate or is declined.

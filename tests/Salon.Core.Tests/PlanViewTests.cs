@@ -438,6 +438,83 @@ public class PlanViewTests
     }
 
     [Fact]
+    public void An_offer_of_a_landing_stands_while_that_landing_waits_and_then_says_what_became_of_it()
+    {
+        var offer = new PassedOffer(One, "h", "c1");
+        OfferState Of(PlanState state, string tip, string? text = null) =>
+            Escalations.Offered(PlanView.Of(Read(text ?? Unticked(AllTicked)), state, "", tip: tip), offer);
+
+        var shown = AtLanding(new LandingChecked { Seq = 2, Gate = "h", Commit = "c1" });
+        Assert.Equal(OfferState.Stands, Of(shown, "c1"));
+        // The gate's step is ticked and its landing still to come.
+        Assert.Equal(OfferState.NoLongerWaiting, Of(AtLanding(), "c1", AllTicked));
+        Assert.Equal(OfferState.AnotherLandingWaits, Of(shown.Apply(new LandingChecked { Seq = 3, Gate = "h", Commit = "c3" }), "c3"));
+        var approved = shown.Apply(new LandingApproved { Seq = 3, Gate = "h", Commit = "c1" });
+        Assert.Equal(OfferState.NoLongerWaiting, Of(approved, "c1"));
+        Assert.Equal(OfferState.Landed, Of(approved.Apply(new LandingMerged { Seq = 4, Gate = "h", Commit = "c2", From = "m1" }), "c2"));
+        Assert.Equal(OfferState.PlanDeclined, Of(shown.Apply(new PlanDeclined { Seq = 3, Commit = "c1", Tag = "t" }), "c1"));
+
+        var revised = shown.Apply(new LandingRevised { Seq = 3, Gate = "h", Commit = "c1", Note = "No." });
+        Assert.Equal(OfferState.SentBack, Of(revised, "c1"));
+        var mended = revised
+            .Apply(new TaskDispatched { Seq = 4, TaskId = "t", Address = "TST-TK-2", Steps = [] })
+            .Apply(new TaskMerged { Seq = 5, TaskId = "t", Commit = "c3" })
+            .Apply(new LandingChecked { Seq = 6, Gate = "h", Commit = "c3" });
+        Assert.Null(mended.Revising);
+        Assert.Equal(OfferState.SentBack, Of(mended, "c3"));
+
+        var reverted = shown.Apply(new LandingRejected { Seq = 3, Gate = "h", Commit = "c1", Tag = "t", To = "m1" });
+        Assert.Equal(OfferState.SentBack, Of(reverted, "m1"));
+        var redone = reverted
+            .Apply(new ChangeApproved { Seq = 4, Change = 1, Steps = [.. Read(Unticked(AllTicked)).Steps.Select(ApprovedStep.Of)], Commit = "c3" })
+            .Apply(new LandingChecked { Seq = 5, Gate = "h", Commit = "c3" })
+            .Apply(new LandingApproved { Seq = 6, Gate = "h", Commit = "c3" })
+            .Apply(new LandingMerged { Seq = 7, Gate = "h", Commit = "c4", From = "m1" });
+        Assert.Null(redone.Rejected);
+        Assert.Equal(OfferState.SentBack, Of(redone, "c4"));
+    }
+
+    [Fact]
+    public void An_offer_of_a_step_stands_until_the_step_is_done_failed_again_or_dropped()
+    {
+        const string text = "- [ ] [[a]] {human} Decide.\n- [ ] [[h]] {gate} Land.\n";
+        var untried = new PassedOffer(One, "a", null);
+        OfferState Of(PassedOffer offer, PlanState state, string? now = null) => Escalations.Offered(PlanView.Of(Read(now ?? text), state, ""), offer);
+
+        var approved = Approved(text);
+        Assert.Equal(OfferState.Stands, Of(untried, approved));
+
+        var failed = approved.Apply(new StepFailed { Seq = 2, Step = "a", Note = "Blank.", By = "test", How = "page" });
+        Assert.Equal(OfferState.StepFailed, Of(untried, failed));
+        var tried = untried with { Failure = 2 };
+        Assert.Equal(OfferState.Stands, Of(tried, failed));
+        Assert.Equal(OfferState.StepFailed, Of(tried, failed.Apply(new StepFailed { Seq = 3, Step = "a", Note = "Still.", By = "test", How = "page" })));
+
+        Assert.Equal(OfferState.StepDone, Of(untried, approved, text.Replace("- [ ] [[a]]", "- [x] [[a]]")));
+        Assert.Equal(OfferState.StepDropped, Of(untried, approved, text.Replace("{human}", "{human; dropped}")));
+        Assert.Equal(OfferState.PlanDeclined, Of(untried, approved.Apply(new PlanDeclined { Seq = 2, Commit = "c1", Tag = "t" })));
+        Assert.Equal(OfferState.NoLongerWaiting, Of(untried with { Letter = "z" }, approved));
+
+        // A part is the person's by its step's mark, and goes when its step is dropped.
+        const string parts = "- [ ] [[a]] {human} Decide.\n  - [ ] [[a.1]] First.\n- [ ] [[h]] {gate} Land.\n";
+        var part = untried with { Letter = "a.1" };
+        Assert.Equal(OfferState.Stands, Of(part, Approved(parts), parts));
+        Assert.Equal(OfferState.StepDropped, Of(part, Approved(parts), parts.Replace("{human}", "{human; dropped}")));
+    }
+
+    [Theory]
+    [InlineData("h", "abc", null)]
+    [InlineData("b.1", null, null)]
+    [InlineData("a", null, 12L)]
+    public void An_offers_key_reads_back_as_the_offer_and_gives_the_Desk_no_turn(string letter, string? commit, long? failure)
+    {
+        var offer = new PassedOffer(One, letter, commit, failure);
+
+        Assert.Equal(offer, PassedOffer.Read(offer.Key));
+        Assert.False(Escalations.Wakes(offer.Key));
+    }
+
+    [Fact]
     public void A_gate_whose_landings_checks_failed_is_not_running()
     {
         var failed = AtLanding(Checks(BranchFailure.ForLanding), new LandingChecked { Seq = 3, Gate = "h", Commit = "c1", Failed = "test", Output = "x" });
