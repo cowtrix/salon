@@ -292,6 +292,16 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             ? Task.Run(() => Quietly(() => archive.Size(from, to)))
             : Task.FromResult<ChangeSize?>(null);
 
+    public Task<IReadOnlyList<LandingTask>?> LandingTasksAsync(string repository, Address plan, PlanLanding landing) =>
+        _snapshot.Repositories.FirstOrDefault(r => r.Key == repository) is { Path: var path }
+            ? Task.Run(() => Quietly(() => GateQuoting.LandingTasks(PlanLandings.Open(path, _sourceControl), new PlanLog(path, plan), landing)))
+            : Task.FromResult<IReadOnlyList<LandingTask>?>(null);
+
+    public Task<LandingDiff?> LandingDiffAsync(string repository, Address plan, PlanLanding landing) =>
+        _snapshot.Repositories.FirstOrDefault(r => r.Key == repository) is { Path: var path }
+            ? Task.Run(() => Quietly(() => PlanLandings.ReadDiff(new PlanLog(path, plan), landing)))
+            : Task.FromResult<LandingDiff?>(null);
+
     public Task<WrittenPlan?> PlanAsync(string repository, string taskId) =>
         Find(repository, taskId) is { WritesPlan: { } plan, BaseCommit: { } from, WorkHead: { } to } task && Archive(repository) is { } archive
             ? Task.Run(() => Quietly(() => archive.Plan(task.RewrittenDocument, plan, from, to)))

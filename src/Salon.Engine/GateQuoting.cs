@@ -221,6 +221,58 @@ public sealed class GateQuoting(TimeProvider time)
         return logged.Concat(ticked).DistinctBy(t => t.TaskId);
     }
 
+    /// <summary>
+    /// The tasks a landing brings: those of the steps its gate waits on, directly or through other steps, without
+    /// what an earlier gate landed. Each is under the first of its steps, a part before the step it is a part of.
+    /// Null where the log has no such landing, or the plan cannot be read.
+    /// </summary>
+    internal static IReadOnlyList<LandingTask>? LandingTasks(IRepository repository, PlanLog log, PlanLanding landing)
+    {
+        try
+        {
+            var state = log.State();
+            if ((state.Landing != landing && state.Approving != landing) || Document(repository, state, log.Plan, landing.Commit) is not { } text)
+            {
+                return null;
+            }
+
+            var document = Plans.Read(log.Plan, state.WithAdded(text));
+            if (document.Find(landing.Gate) is not { } gate)
+            {
+                return null;
+            }
+
+            var archive = TaskArchive.OfMain(repository);
+            var landed = state.Tasks.Where(t => t.Landed).Select(t => t.TaskId).ToHashSet();
+            // A task that only a tick names is not in the log, so no mark says it has landed: the tick does, where
+            // the commit the landing's diff starts from already had it.
+            if (state.Holds is { } holds && Document(repository, state, log.Plan, holds) is { } before)
+            {
+                landed.UnionWith(Plans.Read(log.Plan, before).Steps.Select(s => s.By).OfType<Address>()
+                    .Select(archive.TaskIdOf).OfType<string>()
+                    .Where(taskId => state.Tasks.All(t => t.TaskId != taskId)));
+            }
+
+            var waited = document.ComesAfter(gate);
+            var steps = document.Steps.Where(s => waited.Contains(s.Letter)).ToList();
+            return
+            [
+                .. steps.OrderBy(s => document.PartsOf(s.Letter).Count > 0)
+                    .SelectMany(step => TasksOf(repository, archive, state, new StepAddress(log.Plan, step.Letter), landing.Commit)
+                        .Select(task => (Step: step, task.Name, task.TaskId)))
+                    .DistinctBy(t => t.TaskId)
+                    .Where(t => !landed.Contains(t.TaskId))
+                    .OrderBy(t => steps.IndexOf(t.Step))
+                    .Select(t => new LandingTask(new StepAddress(log.Plan, t.Step.Letter).ToString(), t.Name, t.TaskId)),
+            ];
+        }
+        // Json gives NotSupportedException for a line that names no kind of event.
+        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A plan's document as the commit holds it. The checkout says only where the document of a plan with no run is.</summary>
     private static string? Document(IRepository repository, PlanState state, Address plan, string commit)
     {

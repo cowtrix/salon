@@ -241,6 +241,14 @@
   What the plan's owner found is listed there, each finding marked "Owner". A choice the owner
   added stands with the gate's choices and names the steps it holds (SAL-CN-12). The gate is
   not shown until the owner's turn about it has ended.
+  The section also shows the work behind the landing (SAL-CN-10, "What a landing shows"), in
+  this order: the gate's text, the quotations, then **Pictures**, those the landing's tasks
+  chose, grouped under each step's address; the owner's findings; **Unsettled** with its
+  count, what those tasks' reviews and last reports left, each naming the step's address and
+  the task's step; the checks carried, skipped and left out; and last **Diff** with the number
+  of files and lines, folded, which opens the diff as a task's Change is drawn. A part with
+  nothing in it has no heading. A task that cannot be read is named with its step, and a diff
+  that cannot be read leaves "Size cannot be read" in the fold's place.
 - **An escalation shows its detail in the column and is answered in the bar.** The column
   shows the title its agent gave, or its kind where it gave none, who has it, and the full
   text from a button, and a `.waits` button that points the bar at the selection's speaker, the owner on a plan.
@@ -996,6 +1004,7 @@
   - `landing-paused`
   - `landing-refused`
   - `landing-requoted`
+  - `landing-shows`
   - `landing-skipped`
   - `large-plans`
   - `long-change` (a task at its gate whose change edits words in long Markdown paragraphs)

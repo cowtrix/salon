@@ -10,6 +10,16 @@ public sealed record ShownPicture(LookPicture Look, string Address, int Attempt,
 {
     /// <summary>Set where an agent chose the picture to show; null for one a <c>look</c> call's own grid shows.</summary>
     public ChosenNote? Chosen { get; init; }
+
+    /// <summary>A picture that an attempt of a task chose.</summary>
+    public static ShownPicture Of(SummaryPicture picture, string repository, string taskId) => new(
+        picture.Look ?? new LookPicture(picture.Name, "", "", 0, 0, false) { NotKept = "No look call records it." },
+        LookPlace.Picture(repository, taskId, picture.Name),
+        picture.Attempt,
+        picture.Commit)
+    {
+        Chosen = new ChosenNote(picture.Caption, picture.StepId, picture.WorkChanged),
+    };
 }
 
 /// <summary>What is said beside a picture an agent chose.</summary>

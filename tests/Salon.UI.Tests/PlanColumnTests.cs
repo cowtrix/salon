@@ -476,7 +476,8 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(["Approve", "Send back", "Revert…"], Buttons(cut).Where(label => label != "Message"));
         Assert.Empty(cut.FindAll(".meter"));
         Assert.Equal("Landing", cut.Find(".plan-landing h3").TextContent);
-        Assert.Empty(cut.FindAll(".plan-landing p"));
+        // This feed reads neither the landing's tasks nor its diff.
+        Assert.Equal(["The tasks cannot be read", "Size cannot be read"], cut.FindAll(".plan-landing p").Select(p => p.TextContent.Trim()));
         Assert.Single(cut.FindAll(".step-text"));
         Assert.Empty(cut.FindAll(".plan-budget"));
         Decides(cut);

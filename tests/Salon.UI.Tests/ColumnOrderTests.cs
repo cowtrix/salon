@@ -51,6 +51,7 @@ public class ColumnOrderTests : PlaneContext
     [InlineData("questions")]
     [InlineData("quiet-task")]
     [InlineData("failing-checks")]
+    [InlineData("landing-shows")]
     public void In_every_scene_what_waits_on_the_person_comes_before_the_figures_and_folds_have_summaries(string scene)
     {
         Open(scene);

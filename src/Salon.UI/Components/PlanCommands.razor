@@ -179,6 +179,8 @@
                            Reference="Questions is not null && landing is { Waits: true, Approved: false } ? position => landing.ReferenceTo(repository, address, position) : null"
                            OnAsk="(about, source) => Questions?.Ask(about, source, From)" Evidence="EvidenceOf(landing)" />
 
+            <LandingWork @key='(repository, address, landing.Gate, landing.Commit, "work")' Repository="@repository" Plan="address" Landing="new PlanLanding(landing.Gate, landing.Commit)">
+                <Findings>
             @if (landing.Findings.Count > 0)
             {
                 <ul aria-label="Owner's findings">
@@ -188,7 +190,8 @@
                     }
                 </ul>
             }
-
+                </Findings>
+                <ChildContent>
             @if (landing.Carried is { Checks.Count: > 0 } carried)
             {
                 <p class="muted">@(!carried.NoneRan ? "Carried checks:" : carried.Skipped.Count == 0 && landing.LeftOut.Count == 0 ? "No check run. All carried:" : "No check run. Carried:")</p>
@@ -224,6 +227,8 @@
                     <p>@refused.Clears</p>
                 }
             }
+                </ChildContent>
+            </LandingWork>
         </section>
     }
 

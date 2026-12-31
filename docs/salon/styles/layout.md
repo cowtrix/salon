@@ -270,6 +270,10 @@ has none of the places.
   the address opens the fork in the agent's conversation in the bar; the fork is not drawn in the
   column.
 - A plan's checks and a gate's checks are drawn as a task's checks are.
+- A landing is what waits on the person, and holds, in this order: the gate's text, the
+  quotations, the chosen pictures, the owner's findings, what the reviews left unsettled, the
+  carried checks and the checks left out, and last its size, which opens the diff. Only the
+  diff is folded.
 - An escalation shows in the column its title, who has it and what was said in passing it
   up, with its full text behind a button.
 

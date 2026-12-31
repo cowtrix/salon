@@ -171,6 +171,16 @@ public sealed record PlanChoiceView(GateChoice Choice, ChoiceAnswered? Answer, b
         one.Count == other.Count && one.Zip(other).All(p => p.First.Same(p.Second));
 }
 
+/// <summary>A task whose work a landing brings, and the step it built.</summary>
+/// <param name="Step">The step's address.</param>
+/// <param name="Task">The task's address, or its id where it has none.</param>
+public sealed record LandingTask(string Step, string Task, string TaskId);
+
+/// <summary>The difference a landing brings.</summary>
+/// <param name="Size">Counted on the whole of it.</param>
+/// <param name="Text">Cut where it is long, and saying how much was cut.</param>
+public sealed record LandingDiff(ChangeSize Size, string Text);
+
 /// <summary>A landing of a plan that the person has been asked about, or has approved and that is not merged.</summary>
 /// <param name="Text">The line of the gate's step.</param>
 /// <param name="Commit">The commit of the plan's branch it is of.</param>

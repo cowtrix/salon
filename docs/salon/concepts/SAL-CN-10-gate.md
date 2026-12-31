@@ -110,6 +110,30 @@ The findings of a gate also include, for each step it waits on that lists its fi
 item (SAL-CN-7), each file the step's task changed that the step did not list, whatever the
 gate's `Read:` lines are. The plan's own document is not counted. No step is refused for it.
 
+## What a landing shows
+
+The landing's section, on the plan and on the gate's step, shows in this order: the gate's
+text, the quotations, the pictures the landing's tasks chose, the owner's findings, what the
+reviews left unsettled, the carried checks and the checks left out, and last the landing's
+size, which opens its diff. A part with nothing in it has no heading.
+
+The **landing's tasks** are those whose accounts would be quoted (above) for the steps the
+gate waits on, directly or through other steps, without what an earlier gate landed. A task
+in the plan's log has landed once a landing that holds its merge is merged. A task that only a
+tick names has landed where the plan's document already had the tick at the commit the
+landing's diff starts from. A task that mends the branch belongs to no step and is not shown.
+
+Each task is read whole, as for its approval summary. The pictures it chose are grouped under
+the step's address. What is unsettled is what that summary says is: the findings to fix,
+unverified and to follow up of its last work and reviews, each under its step's address. A task
+that cannot be read is named as such with its step, and the others are shown. Where the plan or
+its log cannot be read, the landing says that the tasks cannot be read.
+
+The size is counted from the whole of the difference salon writes for the gate. The diff
+shown is cut after 200,000 characters and says how many more were removed. Where that file
+cannot be read, or was written for an earlier commit than the landing's, the landing says
+that its size cannot be read and shows everything else.
+
 ## Rules
 
 A landing's checks wait, as they do for checks owed after a taking in, while the checks of a

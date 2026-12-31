@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Salon.Core;
 using Salon.SourceControl;
 
@@ -33,6 +34,9 @@ public sealed class PlanLandings(
 
     /// <summary>The difference a landing shows, in the plan's folder.</summary>
     public static string DiffOf(PlanLog log, string gate) => Path.Combine(log.Directory, $"landing-{gate}.diff");
+
+    /// <summary>Holds the commit <see cref="DiffOf"/> was written for, and only once it was written whole.</summary>
+    private static string CommitOfDiff(PlanLog log, string gate) => Path.Combine(log.Directory, $"landing-{gate}.commit");
 
     /// <summary>
     /// Records that the person approves the landing that waits, takes a place in the repository's branch's queue, and
@@ -780,12 +784,41 @@ public sealed class PlanLandings(
                 return false;
             }
 
+            // What an earlier landing at the gate left must not be taken for this one's where the writing fails.
+            File.Delete(CommitOfDiff(log, landing.Gate));
+            File.Delete(DiffOf(log, landing.Gate));
             repository.WriteDiff(holds, landing.Commit, DiffOf(log, landing.Gate));
+            File.WriteAllText(CommitOfDiff(log, landing.Gate), landing.Commit);
             return true;
         }
         catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
         {
             return false;
+        }
+    }
+
+    /// <summary>
+    /// What <see cref="WriteDiff"/> wrote for the landing: its size, counted on the whole text, and the text as
+    /// <see cref="TaskArchive.Change"/> cuts one. Null where the log waits on no such landing, or the file cannot be read
+    /// or was not written for the landing's commit.
+    /// </summary>
+    internal static LandingDiff? ReadDiff(PlanLog log, PlanLanding landing)
+    {
+        try
+        {
+            // The file is the gate's, and an earlier landing's stays until this one's is written.
+            if (log.State().Landing != landing || File.ReadAllText(CommitOfDiff(log, landing.Gate)) != landing.Commit)
+            {
+                return null;
+            }
+
+            var whole = File.ReadAllText(DiffOf(log, landing.Gate));
+            return new LandingDiff(ChangeSize.Of(whole), TaskArchive.Cut(whole));
+        }
+        // Json gives NotSupportedException for a line that names no kind of event.
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        {
+            return null;
         }
     }
 

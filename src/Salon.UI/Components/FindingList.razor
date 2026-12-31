@@ -1,0 +1,41 @@
+@* What was left unsettled: each finding with its kind, its title, who it is from and its detail behind a press. *@
+<ul class="findings">
+    @foreach (var (finding, from) in Findings)
+    {
+        <li class="@Css(finding.Kind)">
+            <span class="finding-kind">@Kind(finding.Kind)</span>
+            <span class="finding-title">@finding.Title <span class="muted">@from</span></span>
+            @if (finding.Detail.Length > 0)
+            {
+                <LongText Title="@finding.Title" Text="@finding.Detail" ClosedLabel="Detail" ClosedName="@($"Detail of {finding.Title}")" OnOpenChanged="OnOpenChanged" />
+            }
+        </li>
+    }
+    @ChildContent
+</ul>
+
+@code {
+    [Parameter, EditorRequired]
+    public IEnumerable<(Finding Finding, string From)> Findings { get; set; } = [];
+
+    /// <summary>Further items of the list.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnOpenChanged { get; set; }
+
+    private static string Css(FindingKind kind) => kind switch
+    {
+        FindingKind.ToFix => "failed",
+        FindingKind.Unverified => "escalated",
+        _ => "awaiting",
+    };
+
+    private static string Kind(FindingKind kind) => kind switch
+    {
+        FindingKind.ToFix => "To fix",
+        FindingKind.Unverified => "Unverified",
+        _ => "Follow-up",
+    };
+}

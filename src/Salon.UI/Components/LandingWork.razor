@@ -1,0 +1,141 @@
+@inject ITaskFeed Feed
+
+@* What a landing's tasks show of their work, set among what the landing says itself: the pictures they chose, the
+   owner's findings, what was left unsettled, the checks, and last the size, which opens the diff. It is drawn for one
+   landing and keyed by it, so an answer that comes late is never drawn under another. *@
+@if (!_read)
+{
+    <p class="muted">Reading the tasks…</p>
+}
+else if (_tasks is null)
+{
+    <p class="landing-unread">The tasks cannot be read</p>
+}
+else
+{
+    @foreach (var (task, _) in _tasks.Where(one => one.Summary is null))
+    {
+        <p class="landing-unread">@task.Step: task @task.Task cannot be read</p>
+    }
+
+    @if (_pictures.Count > 0)
+    {
+        <h4>Pictures</h4>
+        @foreach (var step in _pictures)
+        {
+            <h5 @key="step.Key">@step.Key</h5>
+            <PictureGrid @key='(step.Key, "grid")' Pictures="step.ToList()" />
+        }
+    }
+}
+
+@Findings
+
+@if (_unsettled.Count > 0)
+{
+    <h4>Unsettled <span class="count">@_unsettled.Count</span></h4>
+    <FindingList Findings="_unsettled" />
+}
+
+@ChildContent
+
+@if (!_counted)
+{
+    <p class="muted">Counting…</p>
+}
+else if (_diff is not { Size.Files: > 0 })
+{
+    <p class="landing-size muted"><SizeSaid Size="_diff?.Size" /></p>
+}
+else
+{
+    <details class="about landing-diff">
+        <summary @onclick="() => _opened = true">Diff <span class="change-size"><SizeSaid Size="_diff.Size" /></span></summary>
+        @* Drawn once asked for: a long one is a great many lines. *@
+        <div>
+            @if (_opened)
+            {
+                <DiffView Text="@_diff.Text" />
+            }
+        </div>
+    </details>
+}
+
+@code {
+    private IReadOnlyList<(LandingTask Task, ApprovalSummary? Summary)>? _tasks;
+    private IReadOnlyList<IGrouping<string, ShownPicture>> _pictures = [];
+    private IReadOnlyList<(Finding Finding, string From)> _unsettled = [];
+    private LandingDiff? _diff;
+    private bool _asked;
+    private bool _read;
+    private bool _counted;
+    private bool _counting;
+    private bool _opened;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    [Parameter, EditorRequired]
+    public Address Plan { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public PlanLanding Landing { get; set; } = default!;
+
+    /// <summary>What the plan's owner found.</summary>
+    [Parameter]
+    public RenderFragment? Findings { get; set; }
+
+    /// <summary>What is said of the checks.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_asked)
+        {
+            _asked = true;
+            // Neither answer waits for the other.
+            await Task.WhenAll(ReadTasksAsync(), CountAsync());
+        }
+        // The diff is written after the gate is recorded, so one not there yet is asked for again.
+        else if (_counted && _diff is null)
+        {
+            await CountAsync();
+        }
+    }
+
+    private async Task CountAsync()
+    {
+        if (_counting)
+        {
+            return;
+        }
+
+        _counting = true;
+        _diff = await Feed.LandingDiffAsync(Repository, Plan, Landing);
+        (_counted, _counting) = (true, false);
+        StateHasChanged();
+    }
+
+    private async Task ReadTasksAsync()
+    {
+        if (await Feed.LandingTasksAsync(Repository, Plan, Landing) is { } tasks)
+        {
+            var read = await Task.WhenAll(tasks.Select(async task =>
+                (Task: task, Summary: await Feed.WholeAsync(Repository, task.TaskId) is { } whole ? ApprovalSummary.Of(whole) : null)));
+            _tasks = read;
+            _pictures =
+            [
+                .. read.SelectMany(one => (one.Summary?.Pictures ?? []).Select(picture => (one.Task.Step, Shown: ShownPicture.Of(picture, Repository, one.Task.TaskId))))
+                    .GroupBy(one => one.Step, one => one.Shown),
+            ];
+            _unsettled =
+            [
+                .. read.SelectMany(one => (one.Summary?.Unsettled ?? []).Select(found => (found.Finding, $"{one.Task.Step} · {found.StepId}"))),
+            ];
+        }
+
+        _read = true;
+        StateHasChanged();
+    }
+}

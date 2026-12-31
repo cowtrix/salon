@@ -292,6 +292,21 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
     public Task<string?> ChangeAsync(string repository, string taskId) => Task.FromResult(Diff(repository, taskId));
 
+    private readonly Dictionary<(string Repository, Address Plan, string Gate), (IReadOnlyList<LandingTask>? Tasks, string? Diff)> _landings = [];
+
+    /// <summary>The landing at the gate brings these tasks and this diff. Where either is null, it cannot be read.</summary>
+    internal void Lands(string repository, Address plan, string gate, IReadOnlyList<LandingTask>? tasks, string? diff) =>
+        _landings[(repository, plan, gate)] = (tasks, diff);
+
+    private (IReadOnlyList<LandingTask>? Tasks, string? Diff) Landing(string repository, Address plan, string gate) =>
+        _landings.TryGetValue((repository, plan, gate), out var set) ? set : ([], "diff --git a/docs/notes.md b/docs/notes.md\n--- a/docs/notes.md\n+++ b/docs/notes.md\n@@ -1 +1 @@\n-Notes.\n+Notes, landed.\n");
+
+    public Task<IReadOnlyList<LandingTask>?> LandingTasksAsync(string repository, Address plan, PlanLanding landing) =>
+        Task.FromResult(Landing(repository, plan, landing.Gate).Tasks);
+
+    public Task<LandingDiff?> LandingDiffAsync(string repository, Address plan, PlanLanding landing) =>
+        Task.FromResult(Landing(repository, plan, landing.Gate).Diff is { } diff ? new LandingDiff(ChangeSize.Of(diff), diff) : null);
+
     public Task<ChangeSize?> ChangeSizeAsync(string repository, string taskId) =>
         Task.FromResult(Diff(repository, taskId) is { } diff ? ChangeSize.Of(diff) : null);
 

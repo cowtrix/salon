@@ -63,6 +63,13 @@ public interface ITaskFeed
     /// <summary>The size of the whole change <see cref="ChangeAsync"/> shows. Null where it cannot be read.</summary>
     Task<ChangeSize?> ChangeSizeAsync(string repository, string taskId) => Task.FromResult<ChangeSize?>(null);
 
+    /// <summary>The tasks whose work a landing brings, what earlier gates landed left out. Null where they cannot be read.</summary>
+    Task<IReadOnlyList<LandingTask>?> LandingTasksAsync(string repository, Address plan, PlanLanding landing) =>
+        Task.FromResult<IReadOnlyList<LandingTask>?>(null);
+
+    /// <summary>The size and the diff of what a landing brings. Null where they cannot be read.</summary>
+    Task<LandingDiff?> LandingDiffAsync(string repository, Address plan, PlanLanding landing) => Task.FromResult<LandingDiff?>(null);
+
     /// <summary>
     /// The plan document a planning task wrote, at the end of its work: the commit to be approved. Null for any other
     /// task, and where it cannot be read.

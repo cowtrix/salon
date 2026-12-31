@@ -307,16 +307,10 @@ public sealed class TaskArchive
     }
 
     /// <summary>The diff between two commits as text, cut to <see cref="ChangeLimit"/> characters. Null when git cannot produce it.</summary>
-    public string? Change(string from, string to)
-    {
-        var text = Diff(from, to);
-        if (text is null)
-        {
-            return null;
-        }
+    public string? Change(string from, string to) => Diff(from, to) is { } text ? Cut(text) : null;
 
-        return text.Length <= ChangeLimit ? text : $"{text[..ChangeLimit]}\n[{text.Length - ChangeLimit} more characters removed]\n";
-    }
+    internal static string Cut(string text) =>
+        text.Length <= ChangeLimit ? text : $"{text[..ChangeLimit]}\n[{text.Length - ChangeLimit} more characters removed]\n";
 
     /// <summary>The size of the whole change between two commits, however long its text. Null when git cannot produce it.</summary>
     public ChangeSize? Size(string from, string to) => Diff(from, to) is { } diff ? ChangeSize.Of(diff) : null;

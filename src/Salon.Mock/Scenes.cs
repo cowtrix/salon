@@ -257,6 +257,7 @@ public static class Scenes
         (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
         (new("landing-skipped", "a plan whose landing waits with one check carried and one skipped, so that none was run", false), LandingSkipped),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
+        (new("landing-shows", "gate-asks with a gate after two steps whose tasks chose pictures, one of them removed, and left findings, and with the landing's checks, size and diff", false), LandingShows),
         (new("landing-accounts", "a plan at a gate that quotes only accounts, three with one opening, and a plan whose gate mixes an account, a file passage with a wide table and a link, an account of another plan's step and one of a step it does not have", false), LandingAccounts),
         (new("landing-ask", "a plan at a gate that quotes a passage, names one that is not there and quotes a cut one, whose Desk has answered two questions about them in one reply, one source no longer readable", false), world => LandingAsk(world)),
         (new("landing-evidence", "landing-ask, whose account claims that the checks passed and the keyboard was tried, behind which the evidence of a restarted attempt of two starts bears out the checks only, with a made-up Desk reply that links to what it read, and an account taken from two attempts", false), LandingEvidence),
@@ -3288,13 +3289,107 @@ public static class Scenes
     /// A running plan at a gate that quotes one passage, names another that is not there and asks three choices, the
     /// last of them of ticks, and that asks a fourth away from the gate. Its owner's conversation holds the choices.
     /// </summary>
-    private static void GateAsks(MockWorld world)
+    private static void GateAsks(MockWorld world) => GateAsks(world, []);
+
+    /// <summary>
+    /// gate-asks, its gate after two steps whose tasks chose pictures, one of them removed since, and whose author
+    /// and reviewer left findings, with the diff the landing brings.
+    /// </summary>
+    private static void LandingShows(MockWorld world)
+    {
+        GateAsks(world, Step("i", "**The export shows.** The page shows how far an export got.", PlanStepState.Done) with { After = ["a"] });
+        // Recorded as kept, and no longer there.
+        const string removed = "1-1-2.png";
+        var record = Picturing(world, 5, 150,
+            [new("1-1-1.png", "/exports", "home", 1440, 900, false), new(removed, "/exports?id=7", "home", 1440, 900, false)],
+            [new("1-1-1.png", "The list of exports"), new(removed, "One export")],
+            [new(FindingKind.Unverified, "A resume was not tried on a large export", "No export of that size is at hand here.")],
+            [],
+            removed);
+        var page = Picturing(world, 6, 90,
+            [new("1-1-1.png", "/exports", "home", 390, 844, true)],
+            [new("1-1-1.png", "The progress, on a phone in dark")],
+            [new(FindingKind.FollowUp, "The old progress bar is still drawn elsewhere", "The import page has its own.")],
+            [new(FindingKind.ToFix, "The progress bar has no spoken name", "A screen reader says only that it is a progress bar.")],
+            null);
+        world.ShownAs(shown => shown with
+        {
+            Landing = shown.Landing! with
+            {
+                Carried = new CarriedRun(shown.Landing.Commit, [new CarriedCheck("build", "59e2620f13aa", 2)], false) { Skipped = ["test"] },
+                LeftOut = ["slow"],
+            },
+        });
+        var plan = new Address("DEM", Addresses.Plan, 1);
+        world.Lands("demo", plan, "b",
+            [new($"{plan}a", record.TaskId, record.TaskId), new($"{plan}i", page.TaskId, page.TaskId)],
+            """
+            diff --git a/src/Export/Progress.cs b/src/Export/Progress.cs
+            new file mode 100644
+            --- /dev/null
+            +++ b/src/Export/Progress.cs
+            @@ -0,0 +1,3 @@
+            +namespace Demo.Export;
+            +
+            +public sealed record Progress(string Export, int Row);
+            diff --git a/src/Web/Exports.razor b/src/Web/Exports.razor
+            --- a/src/Web/Exports.razor
+            +++ b/src/Web/Exports.razor
+            @@ -1,2 +1,2 @@
+             <h1>Exports</h1>
+            -<p>Running</p>
+            +<p>Running, row @progress.Row of the export that was started last, and written after each batch of five hundred rows</p>
+
+            """.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>A task whose author and reviewer reported, the author choosing pictures to show, merged into the plan's branch.</summary>
+    private static MockTask Picturing(
+        MockWorld world, int n, int minutes, LookPicture[] pictures, ChosenPicture[] shown, Finding[] authors, Finding[] reviewers, string? removed)
+    {
+        var workflow = MockWorkflows.Reviewed;
+        var (implement, check, review) = (workflow.FindStep("implement")!, workflow.FindStep("check")!, workflow.FindStep("review")!);
+        List<Beat> script =
+        [
+            task =>
+            {
+                task.Begin();
+                task.Start(implement);
+                var attempt = task.Attempt(implement);
+                var call = task.Record(new ToolCallStarted { StepId = implement.Id, Attempt = attempt, Tool = ToolCommands.Look, Select = [.. pictures.Select(picture => picture.Page)] });
+                task.Record(new ToolCallFinished { StepId = implement.Id, Attempt = attempt, Call = call, ExitCode = 0, End = ToolCallFinished.Completed, Output = $"Took {pictures.Length} pictures.", DurationMs = 8_200, Pictures = pictures });
+                task.Record(new ReportSent { StepId = implement.Id, Attempt = attempt, Verdict = ReportVerdict.Done, Findings = authors, Shown = shown });
+                task.Finish(implement, true, "Done as the step asks.");
+                task.Start(check);
+                task.Check(check, "build", true);
+                task.Finish(check, true, "The check passed.");
+                task.Start(review);
+                task.Record(new ReportSent { StepId = review.Id, Attempt = task.Attempt(review), Findings = reviewers });
+                task.Finish(review, true, "The work does what was asked.");
+                task.Open(workflow.FindStep("approve")!);
+            },
+        ];
+        var made = world.AddTask("demo", workflow, Want(n), script, 1, Minutes(minutes));
+        made.Decide(true, "you", "", MockWorld.Start - Minutes(minutes) + Minutes(20));
+        foreach (var picture in pictures.Where(picture => picture.Name != removed))
+        {
+            var narrow = picture.Width < 640;
+            world.Keeps("demo", made.TaskId, picture.Name, MadeUpPicture.Screen(narrow ? 390 : 720, narrow ? 844 : 450));
+        }
+
+        return made;
+    }
+
+    private static void GateAsks(MockWorld world, params PlanStepView[] between)
     {
         world.AddRepository("demo");
         world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
-            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
-            Step("b", "**First landing.** The record lands.", PlanStepState.AtGate, gate: true) with { After = ["a"] },
-            Step("f", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Waiting));
+            [
+                Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done, false, Merged(world, 4, 200)),
+                .. between,
+                Step("b", "**First landing.** The record lands.", PlanStepState.AtGate, gate: true) with { After = [between is [.., var last] ? last.Letter : "a"] },
+                Step("f", "**Broken exports resume.** A broken export is taken up where it stopped.", PlanStepState.Waiting),
+            ]);
         world.Quoting(
             new GateQuote("`docs/export.md`, \"What a record holds\"",
                 "A record names the export and the last row written:\n\n- `export`: the export's id\n- `row`: the last row written, counted from **one**\n\nA record is written after each batch of 500 rows, so a broken export repeats at most one batch.",

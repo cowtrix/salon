@@ -45,20 +45,7 @@
     }
     else
     {
-        <button type="button" class="as-link change-size" @onclick="OnChange">
-            @if (_size is null)
-            {
-                <text>Size cannot be read</text>
-            }
-            else if (_size.Files == 0)
-            {
-                <text>No files changed</text>
-            }
-            else
-            {
-                <text>@(_size.Files == 1 ? "1 file" : $"{_size.Files} files") · <span class="added">+@_size.Added</span> <span class="removed">−@_size.Removed</span></text>
-            }
-        </button>
+        <button type="button" class="as-link change-size" @onclick="OnChange"><SizeSaid Size="_size" /></button>
     }
 
     @if (summary.Work is { } work)
@@ -91,19 +78,7 @@
     @if (unsettled > 0)
     {
         <h3>Unsettled <span class="count">@unsettled</span></h3>
-        <ul class="findings">
-            @foreach (var found in summary.Unsettled)
-            {
-                var finding = found.Finding;
-                <li class="@Css(finding.Kind)">
-                    <span class="finding-kind">@Kind(finding.Kind)</span>
-                    <span class="finding-title">@finding.Title <span class="muted">@found.StepId</span></span>
-                    @if (finding.Detail.Length > 0)
-                    {
-                        <LongText Title="@finding.Title" Text="@finding.Detail" ClosedLabel="Detail" ClosedName="@($"Detail of {finding.Title}")" OnOpenChanged="OnOpenChanged" />
-                    }
-                </li>
-            }
+        <FindingList Findings="summary.Unsettled.Select(found => (found.Finding, found.StepId))" OnOpenChanged="OnOpenChanged">
             @foreach (var question in summary.OpenQuestions)
             {
                 <li class="awaiting">
@@ -111,7 +86,7 @@
                     <span class="finding-title"><LongText Title="Question" Text="@Asked(question)" OnOpenChanged="OnOpenChanged" /></span>
                 </li>
             }
-        </ul>
+        </FindingList>
     }
 
     @if (summary.Pictures.Count + summary.OtherPictures > 0)
@@ -213,20 +188,6 @@
         run.Checks.Select(check => $"{check.Name} {(check.Passed ? "passed" : "failed")}")
             .Concat(run.Skipped.Select(name => $"{name} skipped")));
 
-    private static string Css(FindingKind kind) => kind switch
-    {
-        FindingKind.ToFix => "failed",
-        FindingKind.Unverified => "escalated",
-        _ => "awaiting",
-    };
-
-    private static string Kind(FindingKind kind) => kind switch
-    {
-        FindingKind.ToFix => "To fix",
-        FindingKind.Unverified => "Unverified",
-        _ => "Follow-up",
-    };
-
     private static string Asked(QuestionThread thread) => thread.Put switch
     {
         QuestionAsked asked => asked.Question,
@@ -235,14 +196,5 @@
     };
 
     private IReadOnlyList<ShownPicture> Shown(ApprovalSummary summary) =>
-    [
-        .. summary.Pictures.Select(picture => new ShownPicture(
-            picture.Look ?? new LookPicture(picture.Name, "", "", 0, 0, false) { NotKept = "No look call records it." },
-            LookPlace.Picture(Repository, Task.TaskId, picture.Name),
-            picture.Attempt,
-            picture.Commit)
-        {
-            Chosen = new ChosenNote(picture.Caption, picture.StepId, picture.WorkChanged),
-        }),
-    ];
+        [.. summary.Pictures.Select(picture => ShownPicture.Of(picture, Repository, Task.TaskId))];
 }

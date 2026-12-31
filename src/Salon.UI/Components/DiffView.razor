@@ -1,0 +1,134 @@
+@using Microsoft.AspNetCore.Components.Rendering
+@using Microsoft.JSInterop
+@inject IJSRuntime Script
+
+@* A diff: a head with the box that wraps its lines, then its files and its lines. A task's change and a landing's are
+   drawn by this, and share the box's stored choice. *@
+<header class="panel-head">
+    @Head
+    @if (_lines.Count > 0)
+    {
+        <label class="wrap-lines"><input type="checkbox" checked="@_wrap" @onchange="WrapAsync" /> Wrap lines</label>
+    }
+</header>
+
+@if (_lines.Count == 0)
+{
+    @None
+}
+else
+{
+    <FileTree Paths="[.. _byPath.Keys]" Kinds="_byPath.ToDictionary(f => f.Key, f => f.Value.Kind)">
+        <Detail Context="path"><span class="muted">+@_byPath[path].Added −@_byPath[path].Removed</span></Detail>
+    </FileTree>
+    <pre class="diff @(_wrap ? "wrap" : null)">@foreach (var line in _lines)
+        {
+            <span class="@Css(line.Kind)">@Words(line)</span>
+        }</pre>
+}
+
+@code {
+    private const string WrapKey = "salon.diff.wrap";
+
+    private bool _wrap = true;
+    private bool _chosen;
+    private IReadOnlyList<DiffLine> _lines = [];
+    private Dictionary<string, ChangedFile> _byPath = [];
+    private string? _read;
+
+    /// <summary>The diff; null or empty where there are no lines to draw.</summary>
+    [Parameter]
+    public string? Text { get; set; }
+
+    /// <summary>What the head holds before the box.</summary>
+    [Parameter]
+    public RenderFragment? Head { get; set; }
+
+    /// <summary>What stands in the lines' place where there are none.</summary>
+    [Parameter]
+    public RenderFragment? None { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(_read, Text))
+        {
+            return;
+        }
+
+        _read = Text;
+        _lines = string.IsNullOrEmpty(Text) ? [] : DiffLine.Read(Text);
+        _byPath = ChangedFile.Parse(Text).GroupBy(f => Globs.Normalize(f.Path), StringComparer.Ordinal).ToDictionary(
+            g => g.Key,
+            g => g.First() with { Added = g.Sum(f => f.Added), Removed = g.Sum(f => f.Removed) },
+            StringComparer.Ordinal);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        try
+        {
+            var stored = await Script.InvokeAsync<string?>("localStorage.getItem", WrapKey);
+            // A choice made while storage was being read stands.
+            if (!_chosen && stored == "off")
+            {
+                _wrap = false;
+                StateHasChanged();
+            }
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task WrapAsync(ChangeEventArgs change)
+    {
+        _wrap = change.Value is true;
+        _chosen = true;
+        try
+        {
+            await Script.InvokeVoidAsync("localStorage.setItem", WrapKey, _wrap ? "on" : "off");
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    private static string Css(DiffLineKind kind) => kind switch
+    {
+        DiffLineKind.File => "file",
+        DiffLineKind.FileStart => "file start",
+        DiffLineKind.Hunk => "hunk",
+        DiffLineKind.Added => "add",
+        DiffLineKind.Removed => "del",
+        _ => "",
+    };
+
+    // Built by hand, since the markup's own white space would be part of the preformatted text.
+    private static RenderFragment Words(DiffLine line) => (RenderTreeBuilder builder) =>
+    {
+        if (line.Text.Length == 0)
+        {
+            builder.AddContent(0, " ");
+            return;
+        }
+
+        foreach (var part in line.Parts)
+        {
+            if (part.Changed)
+            {
+                builder.OpenElement(1, "mark");
+                builder.AddContent(2, part.Text);
+                builder.CloseElement();
+            }
+            else
+            {
+                builder.AddContent(3, part.Text);
+            }
+        }
+    };
+}

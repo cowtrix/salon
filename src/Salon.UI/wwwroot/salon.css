@@ -894,8 +894,8 @@ button.link:hover { text-decoration: underline; }
 .plan-document > .markdown + .markdown > :is(h4, h5, h6):first-child { margin-top: 0.7rem; }
 .summary-said .icon { align-self: center; color: var(--status); }
 /* The detail goes beneath the title; a narrow window has one column only. */
-.approval-summary .findings > li > .long-text { grid-column: 2; justify-self: start; min-width: 0; }
-@media (max-width: 640px) { .approval-summary .findings > li > .long-text { grid-column: 1; } }
+:is(.approval-summary, .plan-landing) .findings > li > .long-text { grid-column: 2; justify-self: start; min-width: 0; }
+@media (max-width: 640px) { :is(.approval-summary, .plan-landing) .findings > li > .long-text { grid-column: 1; } }
 .change-size .added { color: var(--passed); }
 .change-size .removed { color: var(--failed); }
 .picture-thumb { background: var(--bg); height: 5.5rem; overflow: hidden; padding: 0; width: 8.5rem; }
@@ -1146,6 +1146,11 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .task-head .badge { display: none; }
 .column .panel { margin-top: 1rem; }
 .column h3 { font-size: 0.95rem; margin: 1.4rem 0 0.5rem; }
+.column .plan-landing h4 { font-size: 0.85rem; margin: 1rem 0 0.4rem; }
+.column .plan-landing h5 { color: var(--muted); font-size: 0.8rem; margin: 0.6rem 0 0.3rem; }
+.column .plan-landing .landing-unread { color: var(--failed); overflow-wrap: anywhere; }
+.column .plan-landing .landing-diff summary .change-size { margin-left: 0.3rem; }
+.column .plan-landing .finding-title .muted { white-space: nowrap; }
 .column .doing { margin: 0 0 0.8rem; }
 .column .plan-moves .difference { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
 .column .plan-moves .plan-budget { margin-top: 1.4rem; }
