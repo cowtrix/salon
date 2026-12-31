@@ -28,7 +28,7 @@ that may write anything may write the whole territory, whatever its workflow's o
 step that may write nothing still may not, and protected paths are refused as before.
 Its workflow runs without the gate at its end, so it must have a review of its own (SAL011,
 SAL012). When the review passes, the task's own process merges its branch into the plan's
-branch, ticks there the task's steps it neither ticked nor split, with `by`, and runs the
+branch, in turn with the plan's other tasks (SAL-CN-20), ticks there the task's steps it neither ticked nor split, with `by`, and runs the
 workflow's checks on that branch; a failure is recorded in the plan's log as an escalation
 about the branch. Nothing is checked out, and the repository's branch does not move. Work that
 conflicts with the plan's branch escalates the task before it ends.
@@ -79,6 +79,10 @@ such time. Nor is it due while the checks of a taking in are owed, as moving the
 stop their run. It is due all the same where only the repository's branch holds what the step
 comes after. What a ticked `human` step before it, or a part of one, comes after counts too, as
 such a step can be marked done while only the repository's branch holds that (SAL-CN-7).
+
+While a task has a place in the merge queue of the plan's branch (SAL-CN-20), a taking in that is
+due is put off. A ready step that would start only after it waits, and one that may start on the
+branch as it stands still starts.
 
 The server looks every five seconds and starts a `reviewed` task for each ready step, its
 description the step's line and a sentence naming the step and the plan, as far as

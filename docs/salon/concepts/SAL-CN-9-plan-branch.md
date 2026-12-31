@@ -33,7 +33,8 @@ again.
 
 A commit on the repository's branch brings nothing about while no step would start and the plan
 is at no gate. A plan's branch that is checked out is not moved, and a step or landing that
-needs the taking in waits.
+needs the taking in waits. So does one while a task has a place in the merge queue of the plan's
+branch (SAL-CN-20): the head merges against the branch as it stands.
 
 ## Conflicts and mends
 
@@ -45,6 +46,9 @@ document with the task's ticks and splits made again, and the author the last st
 to runs again, followed by the steps after it. A task does this at most twice. It escalates
 instead where it has done so twice, where its workflow's last step has no loop to an author,
 where that author may not write a file in conflict, or where the document cannot be written.
+The task looks for the conflict only at the head of the merge queue of the plan's branch, and
+keeps the place until it has merged (SAL-CN-20), so no other task or taking in moves the branch
+under it.
 
 Where the plan's document is all that conflicts, and salon can write it with the ticks and
 splits of both sides, salon makes the merge itself. No author, check or review runs again, it
@@ -63,7 +67,7 @@ and keeps the place until it has merged (SAL-CN-20). An escalation withdraws its
 gives the place up.
 
 At a reached gate, and for an approved landing, the plan's branch likewise takes in the
-repository's branch only while the plan is the head of that queue.
+repository's branch only while the plan is the head of the queue of the repository's branch.
 
 ### The plan's branch and the repository's
 
@@ -72,10 +76,11 @@ server starts no step of the plan, and it starts one mend: a `reviewed` task of 
 step, whose branch begins at a merge of the two with the marks left in the files. Its author
 resolves them as changes to files and runs no git, and a mend that leaves a mark escalates.
 Once its merge is in the plan's branch the conflict is over and the checks are run, as after
-any taking in; a pass of a check at that commit serves the merge and the taking in. The server starts a mend once for a conflict; after that
-`salon task <workflow> --mend SAL-PL-1` starts one. It starts none where a file in conflict
-is outside the plan's territory or is the plan's document: that merge is made by hand into
-the plan's branch, and the server finds it there.
+any taking in; a pass of a check at that commit serves the merge and the taking in. The mend
+merges in turn, as any task of the plan does (SAL-CN-20). The server starts a mend once for a
+conflict; after that `salon task <workflow> --mend SAL-PL-1` starts one. It starts none where a
+file in conflict is outside the plan's territory or is the plan's document: that merge is made by
+hand into the plan's branch, and the server finds it there.
 
 The server's mend waits for a free place among the running tasks
 ([SAL-CN-5](SAL-CN-5-running.md), which says when one starts past the limit), for a pause to end

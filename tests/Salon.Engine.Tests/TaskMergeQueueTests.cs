@@ -6,7 +6,7 @@ using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
 
-/// <summary>A task of no plan merges only as the head of the queue of the branch its merge goes to.</summary>
+/// <summary>A task of no plan merges only as the head of the queue of the branch its merge goes to; a plan's task asks for no place in it.</summary>
 public sealed class TaskMergeQueueTests : IDisposable
 {
     private static Workflow Reviewed => Templates.Load("reviewed");
@@ -383,7 +383,7 @@ public sealed class TaskMergeQueueTests : IDisposable
     }
 
     [Fact]
-    public async Task A_task_of_a_plan_merges_into_its_plans_branch_past_the_queue()
+    public async Task A_task_of_a_plan_does_not_wait_for_the_repositorys_queue()
     {
         var plan = new Address("TST", "PL", 1);
         var document = $"docs/salon/plans/{plan}-a-plan.md";

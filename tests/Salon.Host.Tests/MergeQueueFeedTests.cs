@@ -7,13 +7,25 @@ namespace Salon.Host.Tests;
 /// <summary>What the feed says of the merge queues kept in the data folder.</summary>
 public class MergeQueueFeedTests
 {
-    private static void WriteTask(SimulatedTestRepo repo, string id, params TaskEvent[] events)
+    private static void WriteTask(SimulatedTestRepo repo, string id, params TaskEvent[] events) => WriteTask(repo, id, null, events);
+
+    /// <summary>A task's log, which is of a step of <paramref name="plan"/> where one is given.</summary>
+    private static void WriteTask(SimulatedTestRepo repo, string id, Address? plan, params TaskEvent[] events)
     {
         var folder = Directory.CreateDirectory(Path.Combine(repo.TasksDirectory, id)).FullName;
         File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(Templates.Load("direct")));
         var log = new EventStore(Path.Combine(folder, "events.jsonl"));
         var seq = 1;
-        log.Append(new TaskStarted { TaskId = id, WorkflowId = "direct", BaseCommit = "1111111111", TaskBranch = $"salon/{id}", Seq = seq });
+        log.Append(new TaskStarted
+        {
+            TaskId = id,
+            WorkflowId = "direct",
+            BaseCommit = "1111111111",
+            TaskBranch = $"salon/{id}",
+            Plan = plan?.ToString(),
+            Steps = plan is null ? null : [$"{plan}a"],
+            Seq = seq,
+        });
         foreach (var e in events)
         {
             log.Append(e with { Seq = ++seq });
@@ -74,6 +86,34 @@ public class MergeQueueFeedTests
         queues.Leave(repository, "main", "three");
         Until.True(() => { feed.Refresh(); return feed.Repositories[0].Queues.Count == 0; }, "the queue to be over");
         Assert.True(Node("two").WaitsOnHuman);
+    }
+
+    [Fact]
+    public void A_task_of_a_plan_behind_the_head_for_its_plans_branch_is_shown_as_waiting_to_merge()
+    {
+        const string document = "docs/salon/plans/TST-PL-1-a-plan.md";
+        using var repo = new SimulatedTestRepo(SimulatedTestRepo.DefaultConfig);
+        using var folder = new TempFolder();
+        repo.ConfigureUserName("test");
+        repo.Write(document, "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        repo.CommitPath(document, "A plan");
+        var address = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, repo.Source, address, 1000, ["src/**"], TimeProvider.System);
+        var branch = new PlanLog(repo.Root, address).State().Branch!;
+        WriteTask(repo, "two", address, new MergeQueued { Branch = branch });
+        var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var queues = new MergeQueueFile(folder.Path);
+        queues.Join(repository, branch, "one", null);
+        queues.Join(repository, branch, "two", null);
+        var feed = repo.Source.FeedOf(FixedRepositories.Of(repo.Root, repo.Source), dataFolder: folder.Path);
+        feed.Open();
+        Until.True(() => { feed.Refresh(); return feed.Tasks.Count == 1 && feed.Plans.Count == 1 && feed.Repositories is [{ Queues.Count: 1 }]; }, "the task and the queue to be read");
+
+        var task = Assert.Single(feed.Tasks);
+        Assert.Equal(new MergeWait(branch, 2, 2), task.Queued);
+        var world = WorldView.Of(feed.Repositories.Select(r => r.World), feed.Tasks, feed.Plans);
+        Assert.True(world.Find(WorldView.TaskNodeId(feed.Repositories[0].Key, "two"))!.WaitsToMerge);
+        Assert.DoesNotContain(world.Nodes, node => node.WaitsOnHuman || node.WaitsInside);
     }
 
     [Fact]

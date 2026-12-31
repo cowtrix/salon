@@ -601,7 +601,8 @@ public sealed class PlanScheduler(
     /// A branch whose checks failed after it took the repository's branch in takes it in again once that has moved,
     /// though not while checks are owed: their run is what can end the failure.
     /// Where the two conflict, what starts is one mend, and nothing more until its merge is in the plan's branch.
-    /// Nothing is taken in while <see cref="PlanBranches.WaitsOnLanding"/>.
+    /// Nothing is taken in while <see cref="PlanBranches.WaitsOnLanding"/>, nor while a task has a place in the queue
+    /// of the plan's branch, and then nothing that waits for the taking in starts.
     /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands.
     /// </summary>
     private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, Lazy<bool> spentOut, bool head)
@@ -662,7 +663,7 @@ public sealed class PlanScheduler(
         var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
         {
-            Act(() => planBranches.For(_repository!, resources: null, dataFolder: null).TakeIn(log));
+            Act(() => planBranches.For(_repository!, resources: null, dataFolder: null).TakeIn(log, queues));
             return ([], false, null);
         }
 
@@ -683,7 +684,13 @@ public sealed class PlanScheduler(
         // Only whether the plan's branch is checked out can change with no branch or log moving.
         (IReadOnlyList<StepToStart>, bool, string?) TakeIn()
         {
-            var taken = Act(() => Branches().TakeIn(log, true));
+            var taken = Act(() => Branches().TakeIn(log, true, queues));
+            // Put off for a task in the branch's queue. It leaves with no log or branch moving, so this is never settled.
+            if (taken is { PutOff: true })
+            {
+                return ([], false, null);
+            }
+
             var settled = taken is { Held: not null } && _repository!.CheckedOutBranch() != state.Branch;
 
             // A head that salon cannot take in to lets its place go for a while.

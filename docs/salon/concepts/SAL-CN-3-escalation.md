@@ -68,8 +68,8 @@ brings a new one.
 A pause (SAL-CN-15) leaves what waits where it is. While the task is held, a gate's approval
 still merges, a retry, a send back, an answer or an added budget is recorded with the next step
 left until the task is resumed, and the task can be declined. An agent's turn that an abort cuts
-has not ended with nothing done and has not failed, so it passes nothing up. The merge of a task
-of no plan waits its turn in a merge queue (SAL-CN-20), and a pause does not end that wait.
+has not ended with nothing done and has not failed, so it passes nothing up. A task's merge
+waits its turn in a merge queue (SAL-CN-20), and a pause does not end that wait.
 
 ## Work a Specialist commissioned
 

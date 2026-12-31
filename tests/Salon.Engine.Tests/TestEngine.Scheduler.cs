@@ -23,4 +23,7 @@ internal static partial class TestEngine
         branches.WatchEvery = watchEvery ?? branches.WatchEvery;
         return branches;
     }
+
+    /// <summary>A taking in as made where no queue orders the plan's branch.</summary>
+    public static TakenIn? TakeIn(this PlanBranches branches, PlanLog log) => branches.TakeIn(log, null);
 }

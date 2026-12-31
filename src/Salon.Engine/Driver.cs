@@ -1944,25 +1944,28 @@ public sealed class Driver
         private readonly HashSet<string> _places = new(StringComparer.Ordinal);
 
         /// <summary>
-        /// Takes the task's place in the queue of the branch its merge goes to, and says whether it may merge now:
-        /// it is the head, or no queue orders this merge. That is so without a data folder, for a task of a plan,
-        /// and, for a task not yet waiting, where the merge is held for another reason. The branch is read at
-        /// every look. A wait is recorded as it begins and as the turn comes, and no place is ever taken to be the
-        /// head while the queue cannot be read. A wait does not end at the head while a fork holds the task:
+        /// Takes the task's place in the queue of the branch its merge goes to, its plan's or the one the repository
+        /// is on, and says whether it may merge now: it is the head, or no queue orders this merge. That is so without
+        /// a data folder and, for a task not yet waiting, where the merge is held for another reason. The branch is
+        /// read at every look. A wait is recorded as it begins and as the turn comes, and no place is ever taken to be
+        /// the head while the queue cannot be read. A wait does not end at the head while a fork holds the task:
         /// <see cref="WaitBehindAsync"/> then stops it.
         /// </summary>
         private bool TurnToMerge()
         {
-            if (driver.MergeQueues is not { } queues || State.Plan is not null)
+            if (driver.MergeQueues is not { } queues)
             {
                 return true;
             }
 
+            var plan = Plan;
             string? into;
             try
             {
                 // A task that waits stays in its queue while there is no target, as the head's own merge leaves none for a moment.
-                into = MergeTarget() ?? State.MergeWaitsFor ?? MergingUnderWay(queues);
+                into = plan is not null
+                    ? PlanTarget(plan) ?? State.MergeWaitsFor
+                    : MergeTarget() ?? State.MergeWaitsFor ?? MergingUnderWay(queues);
             }
             catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException or JsonException)
             {
@@ -1979,10 +1982,13 @@ public sealed class Driver
             var head = false;
             try
             {
-                head = queues.Join(Repo, into, taskId, gate: null).Head;
+                bool Join() => queues.Join(Repo, into, taskId, gate: null).Head;
+                // A taking in asks about the plan's branch's queue under the plan's log's lock. Joined under it too,
+                // so that the branch is not moved after this task, as its head, has read its tip.
+                head = plan is null ? Join() : plan.Between(Join);
                 _places.Add(into);
             }
-            catch (MergeQueueUnavailableException)
+            catch (Exception e) when (e is MergeQueueUnavailableException or IOException or UnauthorizedAccessException)
             {
             }
 
@@ -2243,10 +2249,11 @@ public sealed class Driver
                             break;
                         }
 
+                        // Whatever the task stopped for, and before it is let go: the process that takes it up next asks anew.
+                        // And before the checks of a plan's branch: the place ends with the merge, and nothing waits for them.
+                        await LeaveQueuesAsync();
                         await TakingInAsync(() => CheckPlanBranchAsync(cancellationToken));
                         RemoveEmptyWorktreeFolders();
-                        // Whatever the task stopped for, and before it is let go: the process that takes it up next asks anew.
-                        await LeaveQueuesAsync();
                         var result = Result();
                         driver.Probe?.Invoke(DriverPoint.BeforeLetGo, State.CurrentStep ?? "", State.CurrentAttempt);
                         if (LetGo())
@@ -2653,6 +2660,20 @@ public sealed class Driver
             {
                 return into;
             }
+        }
+
+        /// <summary>
+        /// The plan's branch, where the task would be merged into it as things stand; null where the merge would be
+        /// held for another reason than a conflict, or is made already.
+        /// </summary>
+        private string? PlanTarget(PlanLog log)
+        {
+            var plan = log.State();
+            return plan is { Approved: true, Declined: null, Rejected: null, Branch: { } branch }
+                && plan.Tasks.LastOrDefault(t => t.TaskId == taskId) is { Dropped: false, Merged: null }
+                && Repo.CheckedOutBranch() != branch && Unauthorised() is null
+                    ? branch
+                    : null;
         }
 
         /// <summary>

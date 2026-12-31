@@ -437,7 +437,11 @@ merges only as its head. Behind the head, the process that drives it waits, and 
 says that it waits to merge. A conflict is looked for and mended at the head, so a task mends
 against what the tasks before it have merged.
 
-A plan's landing waits in the same queue, from its gate until the gate is shown and from your
+A task of a plan does the same in the queue of its plan's branch. While one has a place there,
+the repository's branch is not taken into the plan's branch, so a step that would start only
+after that waits.
+
+A plan's landing waits in the queue of the repository's branch, from its gate until the gate is shown and from your
 approval until it has merged. Approving may answer that the landing waits its turn. A conflict
 with the repository's branch found after you approved is mended and landed with no second gate;
 a mend that escalates, or checks that fail, ask you again.

@@ -9,14 +9,23 @@ first holder is the **head**, and only the head merges.
 
 ## Rules
 
-A task of no plan holds a place for the branch the repository is on from being about to end
-approved until it has merged. `salon merge` takes a place too. A task of a plan takes none.
+A task holds a place, under its id, for the branch its merge goes to, from being about to end
+approved until it has merged: a task of no plan for the branch the repository is on, and a task of
+a plan, a mend among them, for its plan's branch. `salon merge` takes a place too. A plan's task
+never asks for the repository's branch in its own name, so a landing that waits at its head for
+its mend cannot block that mend. A mend of a plan's conflict waits for the plan's branch while its
+plan keeps the place it holds for the repository's.
+
+While a task has a place for a plan's branch, nothing is taken into that branch, for a step or for
+a gate, and a taking in takes no place itself. It is put off to a later look: a step that would
+start only after it waits, and one that may start on the branch as it stands still starts
+(SAL-CN-8). A place whose process has gone puts nothing off, and a queue that cannot be read does.
 
 A plan, under its address, holds a place for its repository's branch when it reaches a gate and
 again when the landing is approved, until the gate is shown or the landing has merged. A gate
 that waits for its owner keeps the place until shown. A plan behind the head has nothing taken
-in, no mend started and no landing checks run; taking in for a step takes no place. A conflict
-found at the head after the approval does not withdraw it: once the mend has merged into the
+in, no mend started and no landing checks run; taking in for a step takes no place for the
+repository's branch. A conflict found at the head after the approval does not withdraw it: once the mend has merged into the
 plan's branch and the landing's checks pass, the landing is merged with no second gate. A mend
 that escalates or is declined, or checks that fail, withdraw it. The checks a landing at the
 head runs are those any landing runs (SAL-CN-10). The mend at the head starts also where the
@@ -52,7 +61,7 @@ resource, and its log says that it waits to merge and into which branch. It coun
 running nor as waiting to start (SAL-CN-5). A task alone in its queue goes straight on.
 
 A conflict is looked for only at the head, so it is mended against a branch that no queued task
-is about to change. The head keeps its place through the mend and its checks, which wait for no
+is about to change, and a plan's branch against one that no taking in moves. The head keeps its place through the mend and its checks, which wait for no
 turn under `running`. Where the branch moves under the head, as by a commit made by hand, the
 head takes it in again and, where that conflicts, mends again. A mend cut off while the task's
 approval stands takes a place again, and runs nothing until the task is the head. Once the task
@@ -60,10 +69,14 @@ escalates, that approval is withdrawn and it holds no place until it is about to
 
 A task gives its place up once it has merged and whenever it stops: at a gate, an escalation, a
 question, a budget, the provider's limit, a pause or a merge that is held, or as it is declined
-or its driver ends. A merge held for a reason of the checkout, such as a merge of its own under
-way, takes no place; a task that already waits stays in its queue, and finds at the head that
-its merge is held. Where the person switches branch, a waiting task queues for the new one.
-A queue that cannot be read or written makes no task the head.
+or its driver ends. A plan's task gives it up before the checks of its plan's branch run, so the
+next does not wait for them. A merge held for another reason than a conflict takes no place: for
+a task of no plan a reason of the checkout, such as a merge of its own under way; for a plan's
+task a plan that is not approved, is declined or rejected or no longer has the task, or its
+branch checked out; for either, a delegated task that may not land. A task that already waits
+stays in its queue, and finds at the head that its merge is held. Where the person switches
+branch, a waiting task of no plan queues for the new one. A queue that cannot be read or written
+makes no task the head.
 
 A pause (SAL-CN-15) does not end the wait, and `salon resume` of a waiting task lifts its own
 pause. At the head, a paused task that needs no mend still merges. One that conflicts records

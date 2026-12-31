@@ -177,7 +177,8 @@ internal sealed class CheckWait(TimeProvider time)
 /// <param name="Commit">Where the plan's branch was moved to; null when it was not moved.</param>
 /// <param name="Held">Why it was not moved; null when it was.</param>
 /// <param name="Conflicts">The paths the two conflict in, when that is why.</param>
-public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string> Conflicts);
+/// <param name="PutOff">Nothing was tried while a task has a place in the plan's branch's queue, or that cannot be told.</param>
+public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string> Conflicts, bool PutOff = false);
 
 /// <summary>
 /// Keeps a plan's branch up with the branch the plan lands in. Nothing is checked out, and the repository's
@@ -232,12 +233,13 @@ public sealed partial class PlanBranches(
     /// Merges the repository's branch into the plan's branch where that is clean, and records it, as no other
     /// write to the plan can come between. Null when the plan's branch holds it already. The checks are owed after.
     /// Where the two conflict nothing is merged and the conflict is recorded, once; a branch found to hold what
-    /// conflicted is recorded as having taken it in.
+    /// conflicted is recorded as having taken it in. It is put off while a living task has a place in the queue of
+    /// the plan's branch in <paramref name="queues"/>: the head merges against the branch as it stands.
     /// </summary>
-    public TakenIn? TakeIn(PlanLog log) => TakeIn(log, false);
+    public TakenIn? TakeIn(PlanLog log, IMergeQueues? queues) => TakeIn(log, false, queues);
 
     /// <param name="sparingLanding">Nothing is merged, and null given, where <see cref="WaitsOnLanding"/> as no other write to the plan can come between.</param>
-    internal TakenIn? TakeIn(PlanLog log, bool sparingLanding)
+    internal TakenIn? TakeIn(PlanLog log, bool sparingLanding, IMergeQueues? queues)
     {
         TakenIn? taken = null;
         log.AppendAfterLanding(repository, _time, posts, looks, plan =>
@@ -286,6 +288,13 @@ public sealed partial class PlanBranches(
                 return null;
             }
 
+            // Asked under the log's lock, which a task joins the queue under: the look and the move do not cross.
+            if (Queued(queues, branch))
+            {
+                taken = new TakenIn(null, null, [], PutOff: true);
+                return null;
+            }
+
             if (repository.CheckedOutBranch() == branch)
             {
                 taken = new TakenIn(null, $"Branch {branch} is checked out, and salon moves a plan's branch only where no checkout holds it. Switch to another branch.", []);
@@ -316,6 +325,19 @@ public sealed partial class PlanBranches(
         }, why => taken = new TakenIn(null, why, []));
 
         return taken;
+    }
+
+    /// <summary>Whether a living task has a place in the branch's queue; so too where the queues cannot be read.</summary>
+    private bool Queued(IMergeQueues? queues, string branch)
+    {
+        try
+        {
+            return queues?.ReadWaited(repository).Any(queue => queue.Branch == branch && queue.Places.Count > 0) == true;
+        }
+        catch (MergeQueueUnavailableException)
+        {
+            return true;
+        }
     }
 
     /// <summary>The submodules' pointers among the files two commits conflict in, with what each commit holds there.</summary>

@@ -72,51 +72,63 @@ public sealed class PlanLog(string repositoryRoot, Address plan)
     /// </summary>
     public PlanEvent? Append(TimeProvider time, Func<PlanState, PlanEvent?> decide)
     {
+        var held = Hold();
+        try
+        {
+            TaskListing.Drop();
+            var state = PlanState.Fold(Read());
+            if (decide(state) is not { } decided)
+            {
+                return null;
+            }
+
+            var made = decided with { Seq = state.LastSeq + 1, At = time.GetUtcNow() };
+            // Before any byte, as for a task's log. No build writes a plan's record yet.
+            System.IO.File.Delete(Path.Combine(Directory, TaskRecords.FileName));
+            using var stream = new FileStream(File, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+
+            // A line cut short by a crash is cut off, as Read leaves it out. Whole lines are never written again.
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            stream.SetLength(Array.LastIndexOf(bytes, (byte)'\n') + 1);
+            stream.Seek(0, SeekOrigin.End);
+            stream.Write(Utf8.GetBytes(SalonJson.SerializePlanEvent(made) + "\n"));
+            stream.Flush(flushToDisk: true);
+            return made;
+        }
+        finally
+        {
+            held.Dispose();
+            if (!System.IO.File.Exists(File))
+            {
+                Forget();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Does <paramref name="work"/> while no write to the plan is under way or can begin, and appends nothing: for a
+    /// plan that has a log. Throws <see cref="IOException"/> when the lock is not had in time.
+    /// </summary>
+    public T Between<T>(Func<T> work)
+    {
+        using var held = Hold();
+        return work();
+    }
+
+    private FileStream Hold()
+    {
         var waited = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
-            FileStream held;
             try
             {
                 System.IO.Directory.CreateDirectory(Directory);
-                held = new FileStream(Path.Combine(Directory, LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                return new FileStream(Path.Combine(Directory, LockFile), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException && waited.Elapsed < LockWait)
             {
                 Thread.Sleep(20);
-                continue;
-            }
-
-            try
-            {
-                TaskListing.Drop();
-                var state = PlanState.Fold(Read());
-                if (decide(state) is not { } decided)
-                {
-                    return null;
-                }
-
-                var made = decided with { Seq = state.LastSeq + 1, At = time.GetUtcNow() };
-                // Before any byte, as for a task's log. No build writes a plan's record yet.
-                System.IO.File.Delete(Path.Combine(Directory, TaskRecords.FileName));
-                using var stream = new FileStream(File, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
-
-                // A line cut short by a crash is cut off, as Read leaves it out. Whole lines are never written again.
-                var bytes = new byte[stream.Length];
-                stream.ReadExactly(bytes);
-                stream.SetLength(Array.LastIndexOf(bytes, (byte)'\n') + 1);
-                stream.Seek(0, SeekOrigin.End);
-                stream.Write(Utf8.GetBytes(SalonJson.SerializePlanEvent(made) + "\n"));
-                stream.Flush(flushToDisk: true);
-                return made;
-            }
-            finally
-            {
-                held.Dispose();
-                if (!System.IO.File.Exists(File))
-                {
-                    Forget();
-                }
             }
         }
     }
