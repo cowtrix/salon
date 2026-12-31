@@ -117,7 +117,7 @@ a hint and a spoken name, and never stands alone for an act that ends something.
        count.
     4. The content is what the reader came for.
 
-    - Right: "and 7 more: 4 running, 2 paused, 1 stalled".
+    - Right: "Log 240" under a check's report: closed, with how many lines the run printed.
     - Wrong: a foldout headed "Details" or "Options" over its fields.
 
     The person, 2026-12-23: "Foldouts are bad progressive disclosure. They disclose
@@ -162,6 +162,14 @@ SAL-PL-46 covers the clickable preview and its use at landings.
        selects no node.
 
     A note's id is not a shortcode and gets no badge.
+
+## Lists in a column
+
+20. **A list of data in a column shows all its rows in place.** No list folds its tail behind a
+    count: the column scrolls. Two things are not this:
+    - A log that grows without end may stop at a stated number, as the Commits tab does at
+      100 commits.
+    - A finished or archived group may be folded whole under its own heading.
 
 ## Not yet covered
 

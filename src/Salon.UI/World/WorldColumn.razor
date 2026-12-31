@@ -579,8 +579,6 @@
     // The tab each Desk and Specialist has chosen, so that each finds it as it left it.
     private readonly Dictionary<string, string> _tabs = [];
 
-    private const int RowsInPlace = 5;
-
     internal static TabStrip.Tab CountedTab(string id, string label, int count) => new(id, builder =>
     {
         builder.AddContent(0, $"{label} ");
@@ -590,33 +588,16 @@
         builder.CloseElement();
     });
 
-    /// <summary>The tasks under way, the first few in place and the rest behind a foldout that says how many and in what state.</summary>
     private RenderFragment TaskRows(IReadOnlyList<WorldNode> rows) => __builder =>
     {
         @if (rows.Count > 0)
         {
-            var rest = rows.Skip(RowsInPlace).ToList();
             <ul class="desk-tasks">
-                @foreach (var one in rows.Take(RowsInPlace))
+                @foreach (var one in rows)
                 {
                     @TaskRow(one)
                 }
             </ul>
-            @if (rest.Count > 0)
-            {
-                var states = new[] { ("running", rest.Count(n => !n.Stalled && n.State is not (NodeState.Paused or NodeState.Pausing))),
-                    ("paused", rest.Count(n => !n.Stalled && n.State is NodeState.Paused or NodeState.Pausing)),
-                    ("stalled", rest.Count(n => n.Stalled)) };
-                <details class="more-tasks">
-                    <summary>and @rest.Count more: @string.Join(", ", states.Where(s => s.Item2 > 0).Select(s => $"{s.Item2} {s.Item1}"))</summary>
-                    <ul class="desk-tasks">
-                        @foreach (var one in rest)
-                        {
-                            @TaskRow(one)
-                        }
-                    </ul>
-                </details>
-            }
         }
     };
 

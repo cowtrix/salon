@@ -264,20 +264,17 @@ public class SpecialistTests : PlaneContext
         Assert.Equal(heading, Assert.Single(column.FindAll("[role=tabpanel] h3")).TextContent);
     }
 
-    [Theory]
-    [InlineData(5, 0)]
-    [InlineData(8, 3)]
-    public void Five_reasons_for_a_turn_stand_in_place_and_any_more_are_behind_a_control_that_says_how_many(int reasons, int more)
+    [Fact]
+    public void Every_reason_for_a_turn_stands_in_place_however_many_there_are()
     {
         Scene();
         var exports = World.Specialist(Exports)!;
-        var given = exports.Reasons.Take(reasons).ToList();
+        var given = Enumerable.Range(1, 8).Select(n => $"Reason {n}").ToList();
 
         var column = Column(exports with { Reasons = given });
 
-        Assert.Equal(given.Take(5), column.FindAll("[role=tabpanel] section > .specialist-reasons li").Select(li => li.TextContent));
-        Assert.Equal(given.Skip(5), column.FindAll("[role=tabpanel] details li").Select(li => li.TextContent));
-        Assert.Equal(more == 0 ? [] : [$"and {more} more"], column.FindAll("[role=tabpanel] summary").Select(s => s.TextContent.Trim()));
+        Assert.Equal(given, column.FindAll("[role=tabpanel] section > .specialist-reasons li").Select(li => li.TextContent));
+        Assert.Empty(column.FindAll("[role=tabpanel] details"));
     }
 
     [Fact]

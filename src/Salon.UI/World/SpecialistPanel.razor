@@ -111,14 +111,12 @@
             @if (Picture.Reasons.Count > 0)
             {
                 <h3>Why it will take a turn <span class="count">@Picture.Reasons.Count</span></h3>
-                @ReasonList(Picture.Reasons.Take(ReasonsInPlace))
-                @if (Picture.Reasons.Count > ReasonsInPlace)
-                {
-                    <details class="more-reasons">
-                        <summary>and @(Picture.Reasons.Count - ReasonsInPlace) more</summary>
-                        @ReasonList(Picture.Reasons.Skip(ReasonsInPlace))
-                    </details>
-                }
+                <ul class="specialist-reasons">
+                    @foreach (var reason in Picture.Reasons)
+                    {
+                        <li>@reason</li>
+                    }
+                </ul>
             }
 
             @if (Picture.Spend is { } spend)
@@ -138,8 +136,6 @@
 </section>
 
 @code {
-    private const int ReasonsInPlace = 5;
-
     [Parameter, EditorRequired]
     public SpecialistPicture Picture { get; set; } = default!;
 
@@ -153,14 +149,4 @@
 
     [Parameter, EditorRequired]
     public WorldSession Session { get; set; } = default!;
-
-    private static RenderFragment ReasonList(IEnumerable<string> reasons) => __builder =>
-    {
-        <ul class="specialist-reasons">
-            @foreach (var reason in reasons)
-            {
-                <li>@reason</li>
-            }
-        </ul>
-    };
 }

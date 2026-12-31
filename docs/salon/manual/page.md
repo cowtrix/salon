@@ -80,10 +80,11 @@
   tasks it delegated (each a link); Notes, with its local notes; and Listeners. A tab with
   nothing in it is left out. `WorldColumn` keeps the chosen tab for each Specialist. A goal,
   progress or note longer than a few lines shows its first line and opens whole (`LongText`).
-  Where there are more than five reasons for a turn, a control says how many more and shows
-  them. A Specialist whose definition in effect has `samples` also shows "Last sample" under
-  Status while it is active or paused (`SpecialistPicture.Sampling`): the day of the last draw,
-  the address and title of the picked work, and the weighted tokens of the turns given on it.
+  Every reason for a turn is in place
+  ([visual.md](../styles/visual.md#lists-in-a-column) rule 20). A Specialist whose definition
+  in effect has `samples` also shows "Last sample" under Status while it is active or paused
+  (`SpecialistPicture.Sampling`): the day of the last draw, the address and title of the picked
+  work, and the weighted tokens of the turns given on it.
   Those are the turns from the first that was told of the sample to the one that answered it, or
   to the latest where none has; a failed or cut-off turn counts, and a turn that answered other
   reasons as well counts whole. It says "None yet" before the first draw, and names the pick with
@@ -631,8 +632,8 @@
     way and does not wait on the person (stalled first, then paused, then running), and the
     counts that are not zero: finished tasks, Specialists and boards, with the latest commit.
     A row shows the task's address as a badge, its name, which selects the task, its current
-    step and its state. The first five rows are in place; the rest are behind one foldout whose
-    closed label gives their count and states, as "and 3 more: 2 running, 1 paused".
+    step and its state. Every row is in place
+    ([visual.md](../styles/visual.md#lists-in-a-column) rule 20).
     Below the rows is each [merge queue](../concepts/SAL-CN-20-merge-queue.md) of the repository
     in which something waits, by branch: an ordered list of the tasks and plans in it, head
     first, the head marked with what it is doing (taking the branch in, mending, checking or

@@ -14,50 +14,25 @@
     @if (Report.FailedTests.Count > 0)
     {
         <ul class="failures">
-            @foreach (var test in Report.FailedTests.Take(ReportWords.Listed))
+            @foreach (var test in Report.FailedTests)
             {
                 @Failure(test)
             }
         </ul>
-        @if (Report.FailedTests.Count > ReportWords.Listed)
-        {
-            <details class="more">
-                <summary>and @(Report.FailedTests.Count + Report.UnnamedFailures - ReportWords.Listed) more</summary>
-                <ul class="failures">
-                    @foreach (var test in Report.FailedTests.Skip(ReportWords.Listed))
-                    {
-                        @Failure(test)
-                    }
-                </ul>
-                @Unnamed
-            </details>
-        }
     }
-    @if (Report.FailedTests.Count <= ReportWords.Listed)
+    @if (Report.UnnamedFailures > 0)
     {
-        @Unnamed
+        <p class="unnamed muted">@ReportWords.Plural(Report.UnnamedFailures, "failed test") not named</p>
     }
 
     @if (Report.Errors.Count > 0)
     {
         <ul class="failures">
-            @foreach (var error in Report.Errors.Take(ReportWords.Listed))
+            @foreach (var error in Report.Errors)
             {
                 @Diagnostic(error)
             }
         </ul>
-        @if (Report.Errors.Count > ReportWords.Listed)
-        {
-            <details class="more">
-                <summary>and @(Report.Errors.Count - ReportWords.Listed) more</summary>
-                <ul class="failures">
-                    @foreach (var error in Report.Errors.Skip(ReportWords.Listed))
-                    {
-                        @Diagnostic(error)
-                    }
-                </ul>
-            </details>
-        }
     }
 
     @if (Log.Length > 0)
@@ -87,8 +62,6 @@
             }
         </details>
     </li>;
-
-    private RenderFragment Unnamed => @<text>@if (Report.UnnamedFailures > 0) { <p class="unnamed muted">@ReportWords.Plural(Report.UnnamedFailures, "failed test") not named</p> }</text>;
 
     private RenderFragment Diagnostic(BuildDiagnostic error) => @<li>
         <details class="failure">

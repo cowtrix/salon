@@ -188,19 +188,14 @@ public class CommandReportUiTests : BunitContext
     }
 
     [Fact]
-    public void A_long_list_of_failures_is_cut_to_a_dozen_with_the_rest_behind_and_N_more()
+    public void A_long_list_of_failures_shows_every_one_in_place()
     {
         var text = string.Join('\n', Enumerable.Range(1, 15).Select(n => $"  Failed Billing.Tests.T{n} [1 ms]\n  Error Message:\n   boom {n}\n"))
             + "\nFailed!  - Failed:    15, Passed:     5, Skipped:     0, Total:    20, Duration: 2 s - Billing.Tests.dll (net10.0)";
         var detail = Open(CheckTask("test", text, Config), "check");
 
         var check = detail.Find("details.check");
-        var inline = check.QuerySelectorAll(".report > ul.failures > li");
-        Assert.Equal(ReportWords.Listed, inline.Length);
-        var more = check.QuerySelector("details.more")!;
-        Assert.Equal("and 3 more", more.QuerySelector("summary")!.TextContent);
-        Assert.False(more.HasAttribute("open"));
-        Assert.Equal(3, more.QuerySelectorAll("details.failure").Length);
+        Assert.Equal(15, check.QuerySelectorAll(".report > ul.failures > li").Length);
         Assert.Contains("15 failed of 20", check.QuerySelector("summary")!.TextContent);
     }
 
@@ -217,10 +212,6 @@ public class CommandReportUiTests : BunitContext
 
         var listed = check.QuerySelectorAll("details.failure").Length;
         Assert.Contains($"{200 - listed} failed tests not named", check.QuerySelector(".unnamed")!.TextContent);
-        if (listed > ReportWords.Listed)
-        {
-            Assert.Equal($"and {200 - ReportWords.Listed} more", check.QuerySelector("details.more > summary")!.TextContent);
-        }
     }
 
     [Fact]

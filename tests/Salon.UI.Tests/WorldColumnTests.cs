@@ -49,7 +49,7 @@ public class DeskColumnTests : PlaneContext
             Facts(cut).Where(f => f.Key != "Latest commit").ToDictionary());
         Assert.Equal(
             held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman),
-            Column(cut).QuerySelectorAll("ul.desk-tasks > li, details.more-tasks li").Length);
+            Column(cut).QuerySelectorAll("ul.desk-tasks > li").Length);
         Assert.True(held.Count(n => n.Kind == NodeKind.Task && n.WaitsOnHuman) > 0);
         Assert.True(held.Count(n => n.Kind == NodeKind.Task && !n.Live) > 0);
     }
@@ -295,8 +295,6 @@ public class DeskTabsTests : PlaneContext
 
     private static IEnumerable<AngleSharp.Dom.IElement> InPlace(IRenderedComponent<TasksPage> cut) => cut.FindAll("aside.column #desk-panel > ul.desk-tasks > li");
 
-    private static IEnumerable<AngleSharp.Dom.IElement> Folded(IRenderedComponent<TasksPage> cut) => cut.FindAll("aside.column #desk-panel details li");
-
     /// <summary>The Desk of a scene with tasks, whose live tasks are put by those, one for each state given, numbered from 1.</summary>
     private async Task<IRenderedComponent<TasksPage>> DeskWithTasks(params string[] states)
     {
@@ -412,21 +410,12 @@ public class DeskTabsTests : PlaneContext
     }
 
     [Fact]
-    public async Task Past_five_rows_the_rest_are_behind_one_foldout_that_gives_their_count_and_states()
+    public async Task Every_task_under_way_is_a_row_in_place_however_many_there_are()
     {
         var cut = await DeskWithTasks("running", "paused", "stalled", "running", "paused", "stalled", "paused", "stalled");
 
-        Assert.Equal(5, InPlace(cut).Count());
-        Assert.Equal(3, Folded(cut).Count());
-        var foldout = Assert.Single(cut.FindAll("aside.column #desk-panel details"));
-        Assert.False(foldout.HasAttribute("open"));
-        var summary = foldout.QuerySelector("summary")!.TextContent;
-        Assert.Contains("3", summary);
-        Assert.Contains("1 paused", summary);
-        Assert.Contains("2 running", summary);
-        Assert.DoesNotContain("stalled", summary);
-        // The one that is last by state is not in place.
-        Assert.DoesNotContain("TST-TK-4", Addresses(InPlace(cut)));
+        Assert.Equal(["TST-TK-3", "TST-TK-6", "TST-TK-8", "TST-TK-2", "TST-TK-5", "TST-TK-7", "TST-TK-1", "TST-TK-4"], Addresses(InPlace(cut)));
+        Assert.Empty(cut.FindAll("aside.column details"));
     }
 
     [Fact]

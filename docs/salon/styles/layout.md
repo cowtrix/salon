@@ -213,9 +213,8 @@ has none of the places.
   - Every tab but Status carries its count, and a tab with none is left out. Status is always
     drawn and is the default.
   - Status holds what the Desk is doing, a row for each task under way (stalled first, then
-    paused, then running) with five in place and the rest behind one foldout that gives their
-    count and states, each merge queue in which something waits, and the counts that are not
-    zero.
+    paused, then running; every one in place, [visual.md](visual.md#lists-in-a-column) rule 20),
+    each merge queue in which something waits, and the counts that are not zero.
   - A plan listed as waiting is not listed again in Plans.
   - The repository's last commits, in Commits, are newest first, as a vertical history.
 - A Specialist's column shows, under the title, its toolbar and then what needs the person:
@@ -226,9 +225,9 @@ has none of the places.
     left out where the listeners cannot be read. Status is always drawn and is the default.
   - The chosen tab is kept for each Specialist.
   - Status holds its goal, progress, last turn, its last sample where it asks for samples,
-    whether it takes a turn, what runs, why it will take a turn, with five reasons in place and
-    the rest behind a control that says how many more there are, and what it spent of its cap
-    with the repository's line under it.
+    whether it takes a turn, what runs, why it will take a turn (every reason in place,
+    [visual.md](visual.md#lists-in-a-column) rule 20), and what it spent of its cap with the
+    repository's line under it.
     Under "Waits on" it lists the tasks the Specialist waits on, each selecting its task. A
     task that has ended is not listed.
   - Work holds the plans that hold it and the tasks it delegated, under one count.

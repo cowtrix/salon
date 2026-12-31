@@ -39,13 +39,9 @@
             @if (tests.Count > 0)
             {
                 <ul class="friction-tests">
-                    @foreach (var test in tests.Take(ReportText.FailedTestsShown))
+                    @foreach (var test in tests)
                     {
                         <li><TestName Name="@test" /></li>
-                    }
-                    @if (tests.Count > ReportText.FailedTestsShown)
-                    {
-                        <li class="muted">@(tests.Count - ReportText.FailedTestsShown) more</li>
                     }
                 </ul>
             }

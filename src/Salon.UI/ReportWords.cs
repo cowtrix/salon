@@ -6,9 +6,6 @@ namespace Salon.UI;
 /// <summary>The words and signs the page uses for a command report. Knows the report and no tool's output.</summary>
 internal static class ReportWords
 {
-    /// <summary>How many failures or errors are listed before "and N more".</summary>
-    public const int Listed = 12;
-
     /// <summary>The longest message shown, in characters. A longer one is cut; the log has all of it.</summary>
     public const int MessageLimit = 2_000;
 

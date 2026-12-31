@@ -41,6 +41,24 @@ public class FrictionPageTests : BunitContext
     }
 
     [Fact]
+    public void An_item_names_every_test_that_failed_however_many_there_are()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var config = new SalonConfig
+        {
+            Checks = new Dictionary<string, string> { ["test"] = "dotnet test" },
+            CheckReaders = new Dictionary<string, string?> { ["test"] = "dotnet-test" },
+        };
+        var output = string.Concat(Enumerable.Range(1, 20).Select(n => $"  Failed Billing.Tests.T{n} [1 ms]\n  Error Message:\n   boom\n\n"))
+            + "Failed!  - Failed:    20, Passed:     5, Skipped:     0, Total:    25, Duration: 2 s - Billing.Tests.dll (net10.0)";
+        var item = new FrictionItem { Kind = FrictionKind.PassedUnchanged, TaskId = "r", At = default, Check = "test", Output = output, What = "test passed unchanged" };
+
+        var cut = Render<FrictionItems>(p => p.Add(x => x.Items, [new ShownFriction(item, "r")]).Add(x => x.Config, config));
+
+        Assert.Equal(20, cut.FindAll("ul.friction-tests > li").Count);
+    }
+
+    [Fact]
     public void A_task_with_no_friction_has_no_disclosure()
     {
         var world = Load("friction");

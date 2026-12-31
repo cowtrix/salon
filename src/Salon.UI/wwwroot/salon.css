@@ -831,9 +831,9 @@ button.link:hover { text-decoration: underline; }
 .report p { margin: 0.3rem 0; }
 .report .broken { border-left: 3px solid var(--escalated); color: var(--escalated); font-weight: 600; padding-left: 0.6rem; }
 .report .failures { list-style: none; margin: 0.3rem 0; padding: 0; }
-.report .failure > summary, .report .log > summary, .report .more > summary { cursor: pointer; }
+.report .failure > summary, .report .log > summary { cursor: pointer; }
 .report .failure > summary { color: var(--failed); }
-.report .failure > summary:focus-visible, .report .log > summary:focus-visible, .report .more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.report .failure > summary:focus-visible, .report .log > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .report .failure .message { margin: 0.3rem 0 0.3rem 1rem; max-height: 14rem; overflow: auto; white-space: pre-wrap; }
 .report .failure .frame { color: var(--muted); font-size: 0.85rem; margin-left: 1rem; }
 .report .log { margin-top: 0.45rem; }
@@ -1087,8 +1087,6 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .desk-tasks li { flex-wrap: wrap; gap: 0.2rem 0.6rem; }
 .column .desk-tasks button { overflow-wrap: anywhere; text-align: left; }
 .column .desk-tasks .current-step { color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
-.column details.more-tasks { margin: 0 0 1rem; }
-.column details.more-tasks > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
 .column .desk-facts time { margin-left: 0.4rem; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
 .column .desk-notes .notes-list > li, .column .specialist-notes > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
@@ -1099,7 +1097,6 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .specialist-reasons { margin: 0 0 0.4rem; overflow-wrap: anywhere; }
 /* The repository's line stands under the Specialist's, however short the two are. */
 .column .specialist-spend { flex-direction: column; }
-.column details.more-reasons > summary { color: var(--muted); cursor: pointer; font-size: 0.87rem; margin-bottom: 0.4rem; }
 .column .escalations > ul { list-style: none; margin: 0 0 1rem; padding: 0; }
 .column .escalations > ul > li > b { margin-right: 0.6rem; }
 .column .escalations .passing, .column .escalations .about-escalation { overflow-wrap: anywhere; unicode-bidi: isolate; }
