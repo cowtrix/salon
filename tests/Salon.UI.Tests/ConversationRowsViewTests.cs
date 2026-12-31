@@ -31,6 +31,36 @@ public class ConversationRowsViewTests : PlaneContext
         [.. cut.FindAll("[data-open-action]").Select(e => e.GetAttribute("data-item")!)];
 
     [Fact]
+    public void Only_salons_and_another_agents_long_messages_fold_and_no_action_folds_with_them()
+    {
+        Open("senders");
+        var drawn = new[] { Desk, "demo/@plan/DEM-PL-1" }.SelectMany(id =>
+        {
+            var cut = Draw(id);
+            var rows = cut.FindAll(".said > li");
+            // A folded message shows only its start.
+            return World.Conversation(id)!.Items.Where(i => i.Message is not null)
+                .Select(i => (Item: i, Li: rows.Single(row => row.TextContent.Contains(i.Message!.Text[..20], StringComparison.Ordinal))));
+        }).ToList();
+        var quiet = drawn.Where(d => d.Item.Message!.Voice != MessageVoice.Chat).ToList();
+        var chat = drawn.Except(quiet).ToList();
+        static bool Long(ConversationItem item) => item.Message!.Text.Length > 200 || item.Message.Text.Contains('\n');
+
+        Assert.Contains(chat, d => d.Item.Message!.Mine && Long(d.Item));
+        Assert.Contains(chat, d => !d.Item.Message!.Mine && Long(d.Item));
+        Assert.All(chat, d => Assert.Empty(d.Li.QuerySelectorAll(".long-preview")));
+        Assert.All(quiet, d => Assert.Equal(Long(d.Item) ? 1 : 0, d.Li.QuerySelectorAll(".long-preview").Length));
+        Assert.All(quiet, d => Assert.Equal(d.Item.Message!.From, d.Li.QuerySelector(".who")!.TextContent));
+        Assert.Contains(quiet, d => d.Item.Message!.From == "Exports");
+        // The two quiet looks differ by their icon, not by colour alone.
+        Assert.Equal(2, quiet.Select(d => (d.Item.Message!.Voice, d.Li.QuerySelector(".icon use")!.GetAttribute("href")!.Split('#')[1])).Distinct().Count());
+
+        var held = quiet.Single(d => d.Li.QuerySelector("[data-open-action]") is not null);
+        Assert.NotEmpty(held.Li.QuerySelectorAll(".long-preview"));
+        Assert.Empty(held.Li.QuerySelectorAll(".long-text [data-open-action]"));
+    }
+
+    [Fact]
     public void Every_open_action_stands_inside_a_message_in_one_column()
     {
         Open("actions");

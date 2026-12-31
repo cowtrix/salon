@@ -36,21 +36,46 @@ internal static class SpecialistTurns
         var weigh = matches.Any(m => m.Changed.Count > 0)
             ? "\nYour accepted definition changed. Weigh whether your plans and holds still stand."
             : "";
-        return $"What happened that your listeners heard (batch {batch.Number}):\n{string.Join('\n', lines)}{about}{weigh}";
+        // The page folds a long message to its start, so the first line says what was heard.
+        var heard = string.Join("; ", matches.Select(Heard).Distinct(StringComparer.Ordinal));
+        return $"Heard in batch {batch.Number}: {heard}.\n{string.Join('\n', lines)}{about}{weigh}";
     }
+
+    /// <summary>A match in a few words.</summary>
+    private static string Heard(ListenerMatch match)
+    {
+        if (Ended(match.Assignment) is { } ended)
+        {
+            return $"task {match.Task} {ended}";
+        }
+
+        if (match.Pieces.Count > 0)
+        {
+            return $"new feedback {string.Join(", ", match.Pieces)}";
+        }
+
+        // A sample's Task is the picked piece's address, which may be a plan's.
+        if (match.Sample is { Picked: var picked })
+        {
+            return $"sample of landed work {picked.Address} \"{picked.Title}\"";
+        }
+
+        return $"{match.Assignment ?? "a committed change"}{(match.Task is { } task ? $" of task {task}" : "")}";
+    }
+
+    private static string? Ended(string? assignment) => assignment switch
+    {
+        SpecialistListening.WaitMerged => "merged",
+        SpecialistListening.WaitDeclined => "was declined",
+        SpecialistListening.WaitGivenUp => "was given up",
+        SpecialistListening.WaitUnapproved => "finished with nothing approved",
+        _ => null,
+    };
 
     private static string Line(ListenerMatch match)
     {
         var at = match.Revision is { } revision ? $" at {revision}" : "";
-        var ended = match.Assignment switch
-        {
-            SpecialistListening.WaitMerged => "merged",
-            SpecialistListening.WaitDeclined => "was declined",
-            SpecialistListening.WaitGivenUp => "was given up",
-            SpecialistListening.WaitUnapproved => "finished with nothing approved",
-            _ => null,
-        };
-        if (ended is not null)
+        if (Ended(match.Assignment) is { } ended)
         {
             return $"- task {match.Task}, which you waited on, {ended}{at}";
         }

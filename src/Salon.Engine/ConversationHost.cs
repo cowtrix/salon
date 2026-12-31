@@ -66,7 +66,8 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// <summary>Records something said to the agent. It is answered by the next turn. Returns its number in the log.</summary>
     /// <param name="about">The quoted passage the person asks about. The caller has checked it against its record.</param>
     /// <param name="tells">The id of the proposal or fork the line tells of, so that it is hidden with it.</param>
-    public long Say(ConversationSettings settings, string from, string text, QuoteReference? about = null, string? tells = null)
+    /// <param name="wordedBy">Who worded the line, where <paramref name="from"/> does not say (<see cref="Said.WordedBy"/>).</param>
+    public long Say(ConversationSettings settings, string from, string text, QuoteReference? about = null, string? tells = null, string? wordedBy = null)
     {
         if (from is not (ConversationState.Human or ConversationState.Salon))
         {
@@ -74,7 +75,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         Directory.CreateDirectory(settings.Directory);
-        return Append(Store(settings.Directory), new Said { From = from, Text = text, About = about, Tells = tells }).LastSeq;
+        return Append(Store(settings.Directory), new Said { From = from, Text = text, About = about, Tells = tells, WordedBy = wordedBy }).LastSeq;
     }
 
     /// <summary>
@@ -123,6 +124,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// lock, but only where <paramref name="holds"/> is true of the log as it is under that lock. False, with nothing
     /// written, where it is not: another process settled the matter first.
     /// </summary>
+    /// <param name="say">What is said is salon's wording, so a line recorded as the person's is marked as worded by salon.</param>
     /// <param name="owed">What is said is also recorded under an <see cref="Escalations.HeldKeys"/> key, so that the server gives a turn on it.</param>
     public bool RecordIf(ConversationSettings settings, Func<ConversationState, bool> holds, TaskEvent e, (string From, string Text)? say = null, bool owed = false)
     {
@@ -149,7 +151,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         state = state.Apply(Stamp(store, state, e));
         if (say is { } line)
         {
-            var said = Stamp(store, state, new Said { From = line.From, Text = line.Text, Tells = (e as ForkAnswered)?.Id ?? (e as ForkWithdrawn)?.Id ?? (e as ForkReleased)?.Id });
+            var said = Stamp(store, state, new Said { From = line.From, Text = line.Text, Tells = (e as ForkAnswered)?.Id ?? (e as ForkWithdrawn)?.Id ?? (e as ForkReleased)?.Id, WordedBy = line.From == ConversationState.Human ? ConversationState.Salon : null });
             if (owed)
             {
                 Stamp(store, state.Apply(said), new OwnerTold { Key = $"{Escalations.HeldKeys}{said.Seq}", Line = said.Seq });

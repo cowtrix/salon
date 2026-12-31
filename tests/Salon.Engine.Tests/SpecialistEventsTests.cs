@@ -368,6 +368,22 @@ public sealed class SpecialistEventsTests : IDisposable
     }
 
     [Fact]
+    public void A_turn_on_a_sample_of_a_plans_landing_opens_by_naming_the_plan_and_calls_it_no_task()
+    {
+        Sampling();
+        var news = News();
+        Round(news);
+        Land("src/landed/one.txt");
+        _time.Advance(TimeSpan.FromHours(24));
+        Round(news);
+
+        var first = SpecialistTurns.Say(Events.Take(Repository, Name)!, []).Split('\n')[0];
+
+        Assert.Contains("sample of landed work TST-PL-1", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("task", first, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_paused_specialist_is_not_drawn_for_and_has_one_sample_once_resumed()
     {
         Sampling();
@@ -582,9 +598,12 @@ public sealed class SpecialistEventsTests : IDisposable
     private void AssertTold(string task, string end)
     {
         var told = SpecialistTurns.Say(Events.Take(Repository, Name)!, []);
-        var line = Assert.Single(told.Split('\n'),
+        var line = Assert.Single(told.Split('\n').Skip(1),
             l => l.Contains(task, StringComparison.Ordinal) && Ends.Any(e => l.Contains(e, StringComparison.Ordinal)));
         Assert.Equal([end], Ends.Where(e => line.Contains(e, StringComparison.Ordinal)));
+        // The first line is all a folded message shows.
+        Assert.Contains($"task {task} ", told.Split('\n')[0]);
+        Assert.Contains(end, told.Split('\n')[0]);
     }
 
     [Theory]

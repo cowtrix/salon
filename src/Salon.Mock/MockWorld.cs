@@ -1329,7 +1329,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     internal void Forget(MockTask task) => _tasks.Remove(task);
 
     /// <summary>Something said in the conversation or on the board with the id given. Returns the item's id.</summary>
-    internal string Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null, IReadOnlyList<StartEvidence>? evidence = null, MessageActOutcome? outcome = null, string? prompt = null)
+    internal string Say(string id, string from, string text, bool mine = false, MessageReport? report = null, IReadOnlyList<MessageSource>? sources = null, IReadOnlyList<StartEvidence>? evidence = null, MessageActOutcome? outcome = null, string? prompt = null, MessageVoice voice = MessageVoice.Chat)
     {
         var number = Items(id).Count + 1;
         var links = evidence?.Select((read, link) =>
@@ -1337,10 +1337,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             _evidenceRead[(id, number, link)] = read;
             return new MessageEvidence(number, link, read.Evidence!.Task, read.Evidence.Step, read.Evidence.Attempt, read.Start!.Seq);
         }).ToList();
-        Append(id, $"m{number}", new WorldMessage(from, text, Now, mine, report) { Sources = sources, Evidence = links, ActOutcome = outcome, Prompt = prompt }, null, null, null);
+        Append(id, $"m{number}", new WorldMessage(from, text, Now, mine, report) { Sources = sources, Evidence = links, ActOutcome = outcome, Prompt = prompt, Voice = voice }, null, null, null);
 
         // What an agent says ends a turn of its own, with a made-up context that grows with the conversation.
-        if (!mine)
+        if (!mine && voice == MessageVoice.Chat)
         {
             _turns[id] = (8_000 + (400 * Items(id).Count), null);
         }

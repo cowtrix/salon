@@ -177,7 +177,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
             if (specialist is not null)
             {
                 // Said as an immediate start says it, as the person's word, which gives the Specialist a turn.
-                host.Say(settings, ConversationState.Human, $"The user approved proposal {asked.Id}{(decidedDescription is null ? "" : ", after changing what it asks")}. It is task `{reference}`.");
+                host.Say(settings, ConversationState.Human, $"The user approved proposal {asked.Id}{(decidedDescription is null ? "" : ", after changing what it asks")}. It is task `{reference}`.", wordedBy: ConversationState.Salon);
             }
             else
             {
@@ -859,7 +859,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                     var (dropped, undropped) = ProposalAnswers.Drop(host, settings, itemId);
                     if (dropped)
                     {
-                        host.Say(settings, ConversationState.Human, $"The user dropped the wait of proposal {itemId}. No task was made; you may propose again.");
+                        host.Say(settings, ConversationState.Human, $"The user dropped the wait of proposal {itemId}. No task was made; you may propose again.", wordedBy: ConversationState.Salon);
                     }
 
                     (done, message) = (dropped, undropped);

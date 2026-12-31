@@ -2,9 +2,21 @@ using Salon.Core;
 
 namespace Salon.UI;
 
+/// <summary>Whose words a message is, by which it is drawn.</summary>
+public enum MessageVoice
+{
+    /// <summary>The user at the page, or the conversation's own agent.</summary>
+    Chat,
+    Salon,
+    /// <summary>Another agent, which the message's <see cref="WorldMessage.From"/> names.</summary>
+    OtherAgent,
+}
+
 /// <summary>One thing said. <see cref="Mine"/> marks what the user at the page said. <see cref="Report"/> is what the agent sent with it.</summary>
 public sealed record WorldMessage(string From, string Text, DateTimeOffset At, bool Mine = false, MessageReport? Report = null)
 {
+    public MessageVoice Voice { get; init; }
+
     /// <summary>
     /// The recorded quotations to be opened from the message: that of a question of the user's, or those of the
     /// questions a reply answered. Null for any other.

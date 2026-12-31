@@ -127,6 +127,12 @@ has none of the places.
   its own, headed by what it belongs to where that is said. Those of one gate or task that have no
   message between them share a row. A row whose time is not known stands first. Drafts are placed
   the same way, and are drawn in the command bar only.
+- The talk between the person and the chat's own agent stands out: the person's messages are
+  filled, the agent's are tinted, and both are always whole. What salon or another agent says is
+  quieter: an outline, quieter words and, before the sender, an icon of its own, with the sender's
+  word "salon" or that agent's name. A long one is drawn as one line that opens the whole in a
+  dialog. A row's actions look and fold the same whoever wrote its message: they are never inside
+  that line.
 - In the command bar, markers above and below the list count the open actions out of sight, and
   a press goes to the nearest. They and "Newest ↑" stand outside the part that scrolls, in room
   that is kept when they are not shown. Where the list does not scroll by itself, there are none.

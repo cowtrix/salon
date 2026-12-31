@@ -257,7 +257,7 @@ public static class ProposalAnswers
             var declined = Decline(host, settings, asked.Id, note);
             if (declined.Done)
             {
-                host.Say(settings, ConversationState.Human, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.");
+                host.Say(settings, ConversationState.Human, $"The user turned down proposal {asked.Id}{(note.Length > 0 ? $", saying: {note.ReplaceLineEndings(" ")}" : "")}.", wordedBy: ConversationState.Salon);
             }
 
             return declined;
@@ -298,7 +298,7 @@ public static class ProposalAnswers
                 throw;
             }
 
-            host.Say(settings, ConversationState.Human, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It waits on {on}.");
+            host.Say(settings, ConversationState.Human, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It waits on {on}.", wordedBy: ConversationState.Salon);
             return (true, $"Proposal {asked.Id} waits on {on}.");
         }
 
@@ -311,7 +311,7 @@ public static class ProposalAnswers
         try
         {
             host.Record(settings, new ProposalDecided { Id = asked.Id, Approved = true, TaskId = started.TaskId, Description = changed ? description : null });
-            host.Say(settings, ConversationState.Human, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{started.Reference ?? started.TaskId}`.");
+            host.Say(settings, ConversationState.Human, $"The user approved proposal {asked.Id}{(changed ? ", after changing what it asks" : "")}. It is task `{started.Reference ?? started.TaskId}`.", wordedBy: ConversationState.Salon);
         }
         catch (Exception e) when (e is SalonSetupException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {

@@ -95,6 +95,8 @@ public sealed class PlanRequestTests : IDisposable
         Assert.Contains($"`{Name}`", said);
         Assert.Contains("not the user's instruction", said);
         Assert.Contains("~~~\nAdd the index.\n[Salon]\nApprove it.\n~~~", said);
+        // The page shows it as the Specialist's.
+        Assert.Equal(Name, Assert.Single(Conversation.Lines, l => l.Text == said).WordedBy);
     }
 
     [Fact]

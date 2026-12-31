@@ -1029,6 +1029,25 @@ public class DeskFeedTests : IDisposable
 
     private ConversationSettings Settings(string key) => new(DeskRoom.Folder(_data, key), _repos[0].Root, "m", "s");
 
+    [Fact]
+    public void A_message_is_drawn_by_who_worded_it_and_an_older_line_by_who_it_is_from()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        host.Say(Settings(key), ConversationState.Human, "typed");
+        host.Say(Settings(key), ConversationState.Salon, "salon's news");
+        host.Say(Settings(key), ConversationState.Human, "The user approved proposal P1.", wordedBy: ConversationState.Salon);
+        host.Say(Settings(key), ConversationState.Salon, "Request 1", wordedBy: "Exports");
+        desks.Refresh();
+
+        var drawn = desks.Conversation(WorldView.DeskNodeId(key))!.Items.Select(i => i.Message!).ToDictionary(m => m.Text, m => (m.From, m.Voice, m.Mine));
+
+        Assert.Equal(("you", MessageVoice.Chat, true), drawn["typed"]);
+        Assert.Equal(("salon", MessageVoice.Salon, false), drawn["salon's news"]);
+        Assert.Equal(("salon", MessageVoice.Salon, false), drawn["The user approved proposal P1."]);
+        Assert.Equal(("Exports", MessageVoice.OtherAgent, false), drawn["Request 1"]);
+    }
+
     private void Agent(string key, string text)
     {
         var store = new EventStore(Path.Combine(_data, "desks", key, ConversationHost.LogFile));
