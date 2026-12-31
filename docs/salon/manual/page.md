@@ -953,14 +953,118 @@
   toolbar takes what its row leaves, so its button and Cancel stay beside it. A diff, a transcript line
   or a table in a message scrolls only inside its own box.
 - **`serve --mock <scene>`** serves a made-up world from `Salon.Mock` for building the page:
-  port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. Scenes:
-  `quiet-task`, `queue`, `review-loop`, `swarm`, `three-repositories`, `concept`, `specialists`,
-  `exports` (the README's Plane view with three linked plans and a question from Exports),
-  `passed-up` (a Desk's conversation with a passed matter in each standing), `offers` (a
-  Desk's offers of "Approve" and "Complete step", open, held off and ended), `questions`,
-  `crowded-repository`, `repository-rows` (seven repositories, the lower row of them wider
-  than the upper, and three tasks side by side that wait on the person),
-  `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions; `DEM-TK-1`, `DEM-TK-2`, `DEM-TK-3` and `ATL-TK-1` searched the web, today, within seven days and before; made-up figures of Tavily's, 3 minutes old, for the key, the account's plan and pay-as-you-go), `sixty-finished` (with a few archived tasks), `plan-among-finished`, `thirty-live`, `fifty-live`, `failing-checks`, `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate), `plans`, `merge-held`, `loops`, `held-by-gate`, `waiting-inside`, `plan-mend`, `paused`, `gate-asks`, `landing-accounts`, `slow-check`, `reports`, `escalations`, `escalation-chat`, `write-scope`, `toolbar`, `plan-toolbar`, `change-refused` (a plan whose waiting change can no longer be approved), `change-decided` (a plan that runs, whose owner's conversation holds a change replaced, one declined and one approved), `change-paired` (a paired device's page of a plan whose waiting change adds tokens to the budget), `landing-ask`, `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement), `landing-paused`, `landing-requoted`, `transcript`, `approval` (a task waiting at its gate with chosen pictures), `plan-approval` (a planning task waiting at its gate with a long plan), `looks` (a task whose author looked at pages with `look`, with a picture since removed and one too large to keep), `long-history`, `busy-desk`, `long-names` (two repositories with long names), `long-recipient` (those, a missing repository and an agent with a long name), `plan-results` (approvals and landings that answer), `long-change` (a task at its gate whose change edits words in long Markdown paragraphs), `inspector` (long brief and role, a report, a gate waiting and an author at work), `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks), `senders` (the Desk's and a plan owner's conversations with messages of salon's and of a Specialist's among the person's and the agent's own, short and long, one with an open action), `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions in messages near the top, the middle and the end; the Desk's "Message" button opens it), `handovers` (a Desk's conversation after a hand-over, with the reply of its turn and its note, a plan owner's after one that failed, another's with one under way and a Specialist's with one that waits), `half-held`, `fully-held`, `message-reports`, `waiting-proposals`, `proposal-links` (a Desk whose proposals link to a task, a task's plan, two rewritten plans, awaited work and an archived task), `desk-drafts`, `stalled-plan`, `plan-waits-on-you`, `kept-reply`, `budgets` (four tasks with a budget: at its gate, waiting to start, under way, and under way with a raise kept), `answer-not-in-plan`, `planner-asks`, `friction`, `rights`, `provider-limit`, `waiting-check`, `quiet-plans`, `merge-queue`, `plan-tree`, `large-plans`, `plan-pair`, `tall-plan` (a plan of one narrow column: steps with one to four tasks, a running gate, a human step and a dropped step), `wide-plan` (a plan with many steps side by side), `complete-link`, `external-links`, `waiting-plans` (plans that wait on one another, among loose tasks, Specialists and a board), `connected-work` (three plans that wait on one, a chain of three and a pair, among unconnected plans and tasks, Specialists and a board), `long-text`, `plan-task-at-gate`, `plan-task-asks`, `landing-checks` (two of its rows kept from before a restart), `change-taken-back` (a waiting change its owner took back), `behind-main` (a step that started without `main`), `landing-failed`, `landing-refused`, `landing-skipped`, `plan-groups`, `finished-plans`, `specialist-asks`, `specialist-states`, `specialist-operations`, `specialist-paired` (`specialist-operations` as a paired device is given it, with the same moves refused and no device signed in), `specialist-failed`. Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened, `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items, one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a report's way to the bar.
+  port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. The scenes are
+  listed one to a line, in alphabetical order:
+  - `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks)
+  - `answer-not-in-plan`
+  - `approval` (a task waiting at its gate with chosen pictures)
+  - `behind-main` (a step that started without `main`)
+  - `budgets` (four tasks with a budget: at its gate, waiting to start, under way, and under way with a raise kept)
+  - `busy-desk`
+  - `change-decided` (a plan that runs, whose owner's conversation holds a change replaced, one declined and one approved)
+  - `change-paired` (a paired device's page of a plan whose waiting change adds tokens to the budget)
+  - `change-refused` (a plan whose waiting change can no longer be approved)
+  - `change-taken-back` (a waiting change its owner took back)
+  - `complete-link`
+  - `concept`
+  - `connected-work` (three plans that wait on one, a chain of three and a pair, among unconnected plans and tasks, Specialists and a board)
+  - `crowded-repository`
+  - `desk-drafts`
+  - `escalation-chat`
+  - `escalations`
+  - `exports` (the README's Plane view with three linked plans and a question from Exports)
+  - `external-links`
+  - `failing-checks`
+  - `feedback` (pieces of feedback in each state, one that cannot be read, and one task under way)
+  - `fifty-live`
+  - `finished-plans`
+  - `forks-set-aside` (a Desk's forks and questions: dismissed with and without a reason, answered and still holding work, and one that says what it blocks)
+  - `friction`
+  - `fully-held`
+  - `gate-asks`
+  - `half-held`
+  - `handovers` (a Desk's conversation after a hand-over, with the reply of its turn and its note, a plan owner's after one that failed, another's with one under way and a Specialist's with one that waits)
+  - `held-by-fork` (a held task, gate and landing, a plan with held steps and a held part, and a Desk's and a Specialist's proposals that forks hold)
+  - `held-by-gate`
+  - `inspector` (long brief and role, a report, a gate waiting and an author at work)
+  - `kept-reply`
+  - `landing-accounts`
+  - `landing-ask`
+  - `landing-checks` (two of its rows kept from before a restart)
+  - `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement)
+  - `landing-failed`
+  - `landing-paused`
+  - `landing-refused`
+  - `landing-requoted`
+  - `landing-skipped`
+  - `large-plans`
+  - `long-change` (a task at its gate whose change edits words in long Markdown paragraphs)
+  - `long-conversation` (for the speed of a long conversation: a Desk conversation of 900 rows of mixed heights, with open and ended actions in messages near the top, the middle and the end; the Desk's "Message" button opens it)
+  - `long-history`
+  - `long-names` (two repositories with long names)
+  - `long-recipient` (those, a missing repository and an agent with a long name)
+  - `long-text`
+  - `looks` (a task whose author looked at pages with `look`, with a picture since removed and one too large to keep)
+  - `loops`
+  - `merge-held`
+  - `merge-queue`
+  - `message-reports`
+  - `offers` (a Desk's offers of "Approve" and "Complete step", open, held off and ended)
+  - `over-estimate` (a plan with a task under way past its step's estimate, and one stopped at twice its estimate)
+  - `passed-up` (a Desk's conversation with a passed matter in each standing)
+  - `paused`
+  - `plan-among-finished`
+  - `plan-approval` (a planning task waiting at its gate with a long plan)
+  - `plan-groups`
+  - `plan-mend`
+  - `plan-pair`
+  - `plan-results` (approvals and landings that answer)
+  - `plan-task-asks`
+  - `plan-task-at-gate`
+  - `plan-toolbar`
+  - `plan-tree`
+  - `plan-waits-on-you`
+  - `planner-asks`
+  - `plans`
+  - `proposal-links` (a Desk whose proposals link to a task, a task's plan, two rewritten plans, awaited work and an archived task)
+  - `provider-limit`
+  - `questions`
+  - `queue`
+  - `quiet-plans`
+  - `quiet-task`
+  - `reports`
+  - `repository-rows` (seven repositories, the lower row of them wider than the upper, and three tasks side by side that wait on the person)
+  - `review-loop`
+  - `rights`
+  - `senders` (the Desk's and a plan owner's conversations with messages of salon's and of a Specialist's among the person's and the agent's own, short and long, one with an open action)
+  - `sixty-finished` (with a few archived tasks)
+  - `slow-check`
+  - `specialist-asks`
+  - `specialist-failed`
+  - `specialist-operations`
+  - `specialist-paired` (`specialist-operations` as a paired device is given it, with the same moves refused and no device signed in)
+  - `specialist-states`
+  - `specialists`
+  - `stalled-plan`
+  - `swarm`
+  - `tall-plan` (a plan of one narrow column: steps with one to four tasks, a running gate, a human step and a dropped step)
+  - `thirty-live`
+  - `three-repositories`
+  - `toolbar`
+  - `transcript`
+  - `usage` (on Usage: limits, weights, a time zone, and repositories within their limit, with none, at it and with nothing spent, and one with a long name and totals in the billions; `DEM-TK-1`, `DEM-TK-2`, `DEM-TK-3` and `ATL-TK-1` searched the web, today, within seven days and before; made-up figures of Tavily's, 3 minutes old, for the key, the account's plan and pay-as-you-go)
+  - `waiting-check`
+  - `waiting-inside`
+  - `waiting-plans` (plans that wait on one another, among loose tasks, Specialists and a board)
+  - `waiting-proposals`
+  - `wide-plan` (a plan with many steps side by side)
+  - `write-scope`
+
+  Scenes with a Desk or a board show proposals, and say so. With the bar's panel opened,
+  `questions` shows a task's questions and choices in the task's conversation, `gate-asks` a plan's
+  choices in its owner's, and `escalation-chat` a Desk's two passed-up escalations as pending items,
+  one with a suggested amount. `escalations` shows the plan's column detail, and `reports` a
+  report's way to the bar.
 
 The page reads a held snapshot, which the feed refreshes; a render does not read the repository. What the feed reads is kept by stamps, so a quiet refresh reads little (see "How the feed reads" in `server.md`).
 
