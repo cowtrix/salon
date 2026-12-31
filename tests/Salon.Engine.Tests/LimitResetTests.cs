@@ -161,6 +161,23 @@ public class LimitResetTests
         Assert.Empty(resets.Due(clock.Now));
     }
 
+    // The server asks every few seconds of every task there has ever been.
+    [Fact]
+    public async Task A_log_nothing_was_added_to_is_not_opened_again()
+    {
+        using var repo = new SimulatedTestRepo();
+        var clock = new Clock();
+        await Stop(repo, clock, clock.Now + Hour);
+        var resets = TestEngine.LimitResets(repo.Root, repo.Source);
+        clock.Now += Hour;
+        Assert.Single(resets.Due(clock.Now));
+        var opened = EventStore.LogsOpened(repo.TasksDirectory);
+
+        Assert.Single(resets.Due(clock.Now));
+
+        Assert.Equal(opened, EventStore.LogsOpened(repo.TasksDirectory));
+    }
+
     [Fact]
     public async Task A_task_given_up_is_not_due()
     {

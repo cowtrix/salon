@@ -136,6 +136,84 @@ public sealed class GitSourceControlTests : IDisposable
         Assert.Throws<SourceControlException>(() => new GitSourceControl().Open(Scratch("missing"), Author));
     }
 
+    /// <summary>Has git's files look long written, as those of a quiet repository are: what was only now written is asked of git each time.</summary>
+    private void Settle()
+    {
+        foreach (var file in Directory.EnumerateFiles(Path.Combine(GitDirectory, "refs"), "*", SearchOption.AllDirectories)
+            .Append(Path.Combine(GitDirectory, "HEAD")).Append(Path.Combine(GitDirectory, "packed-refs")).Where(File.Exists))
+        {
+            File.SetLastWriteTimeUtc(file, File.GetLastWriteTimeUtc(file).AddMinutes(-1));
+        }
+    }
+
+    [Fact]
+    public void Where_a_repository_is_and_what_its_branches_are_is_asked_of_git_again_only_once_it_changes()
+    {
+        var runs = 0;
+        var watched = new GitSourceControl(_ =>
+        {
+            runs++;
+            return null;
+        });
+        (string Head, string? CheckedOut, string Branches) Ask()
+        {
+            var opened = watched.Open(_repo.Root, Author);
+            return (opened.Head(), opened.CheckedOutBranch(), string.Join(' ', opened.BranchTips().Select(tip => $"{tip.Key}={tip.Value}").Order()));
+        }
+
+        (string, string?, string) Now()
+        {
+            var branch = _repo.Git("branch", "--show-current").Trim();
+            var tips = _repo.Git("for-each-ref", "--format=%(refname:strip=2)=%(objectname)", "refs/heads/")
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            return (_repo.Git("rev-parse", "HEAD").Trim(), branch.Length == 0 ? null : branch, string.Join(' ', tips.Order()));
+        }
+
+        Action[] changes =
+        [
+            () => _repo.Commit("one"),
+            () => _repo.Git("branch", "side/other"),
+            () => _repo.Git("checkout", "--quiet", "side/other"),
+            () => _repo.Commit("two"),
+            () => _repo.Git("pack-refs", "--all"),
+            () => _repo.Git("update-ref", "refs/heads/main", "side/other"),
+            () => _repo.Git("checkout", "--quiet", "main"),
+            () => _repo.Git("branch", "-D", "side/other"),
+            () => _repo.Git("checkout", "--quiet", "--detach"),
+        ];
+        for (var change = 0; change < changes.Length; change++)
+        {
+            _repo.Write("a.txt", $"{change}\n");
+            Settle();
+            Ask();
+            changes[change]();
+            // At once, and again when the change is no longer new.
+            Assert.Equal(Now(), Ask());
+            Settle();
+            Assert.Equal(Now(), Ask());
+        }
+
+        _repo.Git("checkout", "--quiet", "main");
+        Settle();
+        Ask();
+        runs = 0;
+        Assert.Equal(Now(), Ask());
+        Assert.Equal(0, runs);
+    }
+
+    [Fact]
+    public void A_checkout_opened_before_is_no_repository_once_git_has_dropped_it()
+    {
+        var source = new GitSourceControl();
+        var checkout = Scratch("checkout");
+        _repo.Git("worktree", "add", "--quiet", "--detach", checkout);
+        Assert.Equal(source.Open(_repo.Root, Author).RootFolder, source.Open(checkout, Author).MainRootFolder, ignoreCase: OperatingSystem.IsWindows());
+
+        Directory.Delete(Path.Combine(GitDirectory, "worktrees"), recursive: true);
+
+        Assert.Throws<SourceControlException>(() => source.Open(checkout, Author));
+    }
+
     [Fact]
     public void Open_from_a_subfolder_finds_the_top()
     {

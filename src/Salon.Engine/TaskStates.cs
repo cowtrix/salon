@@ -9,7 +9,7 @@ namespace Salon.Engine;
 /// </summary>
 internal sealed class TaskStates(string repositoryRoot, TaskArchiveFactory archives)
 {
-    private readonly Dictionary<string, (long Offset, TaskState State, long Gate, long Escalation)> _read = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (long Offset, TaskState State, long Gate, long Escalation, (long, DateTime)? Stamp)> _read = new(StringComparer.Ordinal);
     private TaskArchive? _archive;
 
     public TaskArchive Archive => _archive ??= archives.For(repositoryRoot);
@@ -22,7 +22,16 @@ internal sealed class TaskStates(string repositoryRoot, TaskArchiveFactory archi
     {
         try
         {
-            var (offset, state, gate, escalation) = _read.TryGetValue(taskId, out var kept) ? kept : (0, TaskState.Initial, 0, 0);
+            var log = new FileInfo(Archive.Events(taskId).Path);
+            // Taken before the read, so that a line written meanwhile is seen at the next ask.
+            (long, DateTime)? stamp = log.Exists ? (log.Length, log.LastWriteTimeUtc) : null;
+            var known = _read.TryGetValue(taskId, out var kept);
+            if (known && stamp is not null && kept.Stamp == stamp)
+            {
+                return (kept.State, kept.Gate, kept.Escalation);
+            }
+
+            var (offset, state, gate, escalation) = known ? (kept.Offset, kept.State, kept.Gate, kept.Escalation) : (0, TaskState.Initial, 0, 0);
             var read = Archive.Events(taskId).ReadFrom(offset);
             if (read.Offset < offset)
             {
@@ -34,7 +43,8 @@ internal sealed class TaskStates(string repositoryRoot, TaskArchiveFactory archi
             state = read.Events.Aggregate(state, (s, e) => s.Apply(e));
             gate = read.Events.OfType<GateOpened>().LastOrDefault()?.Seq ?? gate;
             escalation = read.Events.OfType<Escalated>().LastOrDefault()?.Seq ?? escalation;
-            _read[taskId] = (read.Offset, state, gate, escalation);
+            // With no stamp where a line could not be read, so that it is tried again.
+            _read[taskId] = (read.Offset, state, gate, escalation, read.Problem is null ? stamp : null);
             return read.Problem is null ? (state, gate, escalation) : null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException)

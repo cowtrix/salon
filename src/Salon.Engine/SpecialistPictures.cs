@@ -12,6 +12,10 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<(string DataFolder, string Key, string Root), SpendingLimit> _limits = new();
 
+    private sealed record KeptConversation(long Length, DateTime Written, ConversationState State, long? Batch, IReadOnlyList<Spent> Spent);
+
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, KeptConversation> _conversations = new();
+
     /// <summary>Every Specialist committed to the repository or activated on this machine, by name. One that cannot be read is left out.</summary>
     public IReadOnlyList<SpecialistPicture> Read(string dataFolder, string repositoryKey, string repositoryRoot)
     {
@@ -98,13 +102,11 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
     {
         try
         {
-            // Read once for both the state and the cost, which needs the turns themselves.
-            var read = new EventStore(Path.Combine(folder, ConversationHost.LogFile)).ReadFrom(0);
-            var state = ConversationState.Fold(read.Events);
-            // A line that cannot be read ends what was read, so a sum over it could be short.
-            if (picture.Sampling?.Last is { } last && sampled is { } batch && config is not null && read.Problem is null)
+            var kept = Conversation(folder, sampled);
+            var state = kept.State;
+            if (picture.Sampling?.Last is { } last && config is not null && kept.Spent.Count > 0)
             {
-                picture = picture with { Sampling = new(last with { Cost = Cost(read.Events, state, batch, config) }) };
+                picture = picture with { Sampling = new(last with { Cost = Spending.Weighted(kept.Spent, config) }) };
             }
 
             picture = picture with
@@ -146,15 +148,39 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
         return picture;
     }
 
+    /// <summary>A Specialist's conversation and what its turns on a batch spent, read again only where its log has moved or another batch is asked of.</summary>
+    private KeptConversation Conversation(string folder, long? batch)
+    {
+        var log = new FileInfo(Path.Combine(folder, ConversationHost.LogFile));
+        // Taken before the read, so that a line written meanwhile is seen at the next ask.
+        var (length, written) = log.Exists ? (log.Length, log.LastWriteTimeUtc) : (-1, default);
+        if (_conversations.TryGetValue(folder, out var kept) && kept.Length == length && kept.Written == written && kept.Batch == batch)
+        {
+            return kept;
+        }
+
+        // Read once for both the state and the cost, which needs the turns themselves.
+        var read = new EventStore(log.FullName).ReadFrom(0);
+        var state = ConversationState.Fold(read.Events);
+        // A line that cannot be read ends what was read, so a sum over it could be short.
+        var fresh = new KeptConversation(length, written, state, batch, batch is { } asked && read.Problem is null ? SpentOn(read.Events, state, asked) : []);
+        if (read.Problem is null)
+        {
+            _conversations[folder] = fresh;
+        }
+
+        return fresh;
+    }
+
     /// <summary>
-    /// The weighted tokens of every turn from the first told of a batch to the one that answered it, or to the latest
-    /// where none has: each was paid for, failed or cut off too. Null where none of them has reported usage.
+    /// What every turn spent from the first told of a batch to the one that answered it, or to the latest where none
+    /// has: each was paid for, failed or cut off too. Empty where none of them has reported usage.
     /// </summary>
-    private static long? Cost(IReadOnlyList<TaskEvent> events, ConversationState conversation, long batch, SalonConfig config)
+    private static List<Spent> SpentOn(IReadOnlyList<TaskEvent> events, ConversationState conversation, long batch)
     {
         if (!conversation.Told.TryGetValue(SpecialistTurns.BatchKey(batch), out var line))
         {
-            return null;
+            return [];
         }
 
         var told = new HashSet<int>();
@@ -184,7 +210,7 @@ public sealed class SpecialistPictures(ReadingRepositoryFactory readers, TimePro
             }
         }
 
-        return spent.Count == 0 ? null : Spending.Weighted(spent, config);
+        return spent;
     }
 
     /// <summary>The reasons its listeners heard that wait for a Specialist's turn, read as the page reads them, without taking any.</summary>

@@ -46,6 +46,12 @@ public sealed class PlanNoteFile(string repositoryFolder, Address plan)
     /// <summary>The note, or null when none was left.</summary>
     public string? Read()
     {
+        // Most plans have none, and each is asked after over and over: opening a file that is not there throws.
+        if (!Path.Exists(FilePath))
+        {
+            return null;
+        }
+
         try
         {
             using var stream = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);

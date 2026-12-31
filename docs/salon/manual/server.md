@@ -27,8 +27,9 @@ salon repos remove <key or path>    takes one off the list; nothing in the repos
   was started makes no difference: one run with `--wait` and ended by Ctrl+C, or by closing its
   window, is resumed too. To stop a task and keep it stopped, use `salon pause` or
   `salon abort`.
-- The server reads the task folders twice a second, and those of ended tasks every 5 seconds. What another
-  process does to an ended task, such as a command that takes it up again, may be that late on the page.
+- The server reads the task folders twice a second, and those of ended tasks and of plans that do not
+  run every 5 seconds. What another process does to one of these, such as a command that takes an ended task
+  up again, may be that late on the page.
 - A repository is on the list only because someone added it. A task started with `salon task`
   in an unlisted repository works, and is not on the page until the repository is added.
 - A task's page is `/r/<key>/tasks/<task-id>`. The key is given when the repository is added.

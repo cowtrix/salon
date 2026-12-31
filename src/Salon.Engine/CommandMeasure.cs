@@ -18,6 +18,8 @@ internal sealed class CommandMeasure : IDisposable
     private const int BasicProcessIdListInformation = 3;
     private const uint JobObjectQuery = 0x0004;
     private const int MoreData = 234;
+    private const uint ProcessQueryLimited = 0x1000;
+    private const int NoSuchProcess = 87;
     private const int ExtendedLimitInformation = 9;
     private const ulong Megabyte = 1024 * 1024;
 
@@ -93,18 +95,31 @@ internal sealed class CommandMeasure : IDisposable
         ulong committed = 0;
         foreach (var id in ids)
         {
+            // Not Process.PrivateMemorySize64, which lists every process of the machine for each one asked about.
+            var process = OpenProcess(ProcessQueryLimited, false, id);
+            if (process == 0)
+            {
+                if (Marshal.GetLastWin32Error() == NoSuchProcess)
+                {
+                    // It has ended since the list was read.
+                    continue;
+                }
+
+                return null;
+            }
+
             try
             {
-                using var process = Process.GetProcessById(id);
-                committed += (ulong)process.PrivateMemorySize64;
+                if (!K32GetProcessMemoryInfo(process, out var memory, Marshal.SizeOf<ProcessMemory>()))
+                {
+                    return null;
+                }
+
+                committed += memory.PrivateUsage;
             }
-            catch (ArgumentException)
+            finally
             {
-                // It has ended since the list was read.
-            }
-            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                return null;
+                CloseHandle(process);
             }
         }
 
@@ -226,6 +241,28 @@ internal sealed class CommandMeasure : IDisposable
 
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(nint handle);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern nint OpenProcess(uint access, bool inherit, int processId);
+
+    [DllImport("kernel32.dll")]
+    private static extern bool K32GetProcessMemoryInfo(nint process, out ProcessMemory memory, int length);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ProcessMemory
+    {
+        public uint Size;
+        public uint PageFaultCount;
+        public nuint PeakWorkingSetSize;
+        public nuint WorkingSetSize;
+        public nuint QuotaPeakPagedPoolUsage;
+        public nuint QuotaPagedPoolUsage;
+        public nuint QuotaPeakNonPagedPoolUsage;
+        public nuint QuotaNonPagedPoolUsage;
+        public nuint PagefileUsage;
+        public nuint PeakPagefileUsage;
+        public nuint PrivateUsage;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct BasicAccounting

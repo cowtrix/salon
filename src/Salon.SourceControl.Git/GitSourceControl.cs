@@ -8,6 +8,8 @@ public sealed class GitSourceControl : ISourceControl
 {
     private readonly GitProcess _git;
 
+    private readonly KeptAnswers _kept = new();
+
     public GitSourceControl() => _git = new GitProcess();
 
     internal GitSourceControl(Func<IReadOnlyList<string>, GitResult?> intercept) => _git = new GitProcess(intercept);
@@ -42,6 +44,12 @@ public sealed class GitSourceControl : ISourceControl
             throw new SourceControlException($"'{folder}' is not a folder.");
         }
 
+        var stamp = KeptAnswers.PlaceStamp(folder);
+        if (stamp is not null && _kept.Place(folder, stamp) is { } known)
+        {
+            return new GitRepository(_git, _kept, author, known.Root, known.Main, known.Shared);
+        }
+
         var found = _git.Run(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"], folder);
         var lines = found.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (found.ExitCode != 0 || lines.Length < 3)
@@ -58,13 +66,18 @@ public sealed class GitSourceControl : ISourceControl
             main = Path.GetFileName(shared) == ".git" ? Path.GetDirectoryName(shared)! : shared;
         }
 
-        return new GitRepository(_git, author, root, main, shared);
+        if (stamp is not null)
+        {
+            _kept.Keep(folder, stamp, new(root, main, own, shared));
+        }
+
+        return new GitRepository(_git, _kept, author, root, main, shared);
     }
 
     private static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 }
 
-internal sealed class GitRepository(GitProcess git, Signature author, string root, string main, string commonDirectory) : IRepository
+internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature author, string root, string main, string commonDirectory) : IRepository
 {
     private const string NoCommit = "0000000000000000000000000000000000000000";
 
@@ -141,27 +154,37 @@ internal sealed class GitRepository(GitProcess git, Signature author, string roo
         }
     }
 
-    public string Head() => Given(Must(_main, null, "rev-parse", "--verify", "HEAD^{commit}").Trim());
+    /// <summary>Runs git on what only the main checkout's HEAD and the branches decide, or gives what it last said of them.</summary>
+    private GitResult AskRefs(params string[] arguments) =>
+        kept.OfRefs(commonDirectory, _main == main, arguments, () => git.Run(arguments, _main));
+
+    private string MustRefs(params string[] arguments)
+    {
+        var result = AskRefs(arguments);
+        return result.ExitCode == 0 ? result.Stdout : throw Failed(arguments, result);
+    }
+
+    public string Head() => Given(MustRefs("rev-parse", "--verify", "HEAD^{commit}").Trim());
 
     public string? CheckedOutBranch()
     {
-        var result = git.Run(["symbolic-ref", "--quiet", "--short", "HEAD"], _main);
+        var result = AskRefs("symbolic-ref", "--quiet", "--short", "HEAD");
         return result.ExitCode == 0 ? result.Stdout.Trim() : null;
     }
 
     public string ResolveBranch(string branch)
     {
-        var result = git.Run(["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}^{{commit}}"], _main);
+        var result = AskRefs("rev-parse", "--verify", "--quiet", $"refs/heads/{branch}^{{commit}}");
         return result.ExitCode == 0 ? Given(result.Stdout.Trim()) : throw new SourceControlException($"There is no branch '{branch}'.");
     }
 
     public bool BranchExists(string branch) =>
-        git.Run(["rev-parse", "--verify", "--quiet", $"refs/heads/{branch}"], _main).ExitCode == 0;
+        AskRefs("rev-parse", "--verify", "--quiet", $"refs/heads/{branch}").ExitCode == 0;
 
     public IReadOnlyDictionary<string, string> BranchTips()
     {
         var tips = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var line in Must(_main, null, "for-each-ref", "--format=%(refname:strip=2) %(objectname)", "refs/heads/").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var line in MustRefs("for-each-ref", "--format=%(refname:strip=2) %(objectname)", "refs/heads/").Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             // A branch name holds no space, so the last one parts the commit.
             var line2 = line.Trim();

@@ -763,7 +763,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             Plans.Where(p => p.Plan is { Unapproved: false, EscalationsRead: false }).Select(p => p.Plan.Address);
 
         /// <summary>Returns whether the plans differ from the last reading.</summary>
-        /// <param name="ended">Whether to ask about the tasks that have ended too.</param>
+        /// <param name="ended">Whether to ask about the tasks that have ended, and those of plans that do not run, too.</param>
         public bool Refresh(ILogger logger, Clock clock, bool ended)
         {
             _clock = clock;
@@ -861,8 +861,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var resolveAt = Stopwatch.GetTimestamp();
                     var opened = _repository;
                     // A finished plan has landed, so where its branch has been deleted the repository's branch holds all it did.
-                    var landedIn = state.Into is { } target && PlanFiles.PathsOf(path, plan).Any(PlanFiles.IsFinished)
-                        && !opened.BranchExists(branch) ? target : null;
+                    var landedIn = state.Into is { } target && !opened.BranchExists(branch)
+                        && PlanFiles.PathsOf(path, plan).Any(PlanFiles.IsFinished) ? target : null;
                     var readFrom = landedIn ?? branch;
                     var tip = opened.ResolveBranch(readFrom);
                     clock.Open += resolveAt - openAt;
@@ -878,7 +878,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     {
                         // What could not be read or counted is also tried again with nothing moved.
                         var lately = now - before.Escalations.At < UnmetLook;
-                        if (before.Escalations.Failed ? lately : before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths) && (!before.Escalations.Partial || lately))
+                        if (before.Escalations.Failed ? lately
+                            // The logs of a plan that does not run are asked about as ended tasks' are.
+                            : (!ended && !before.Plan.Plan.Runs || before.Escalations.Logs == SpendingLimit.Stamps(before.Escalations.Paths)) && (!before.Escalations.Partial || lately))
                         {
                             continue;
                         }
