@@ -197,22 +197,15 @@ record the uncertainty. Keep the wider checks.
 
 ### First trial with Roslyn
 
-`RegisteredThingsSourceTests` checks source text for construction outside
-the registrations. Its comment identifies a gap. A method returning a
-concrete command runner can write `return new(sourceControl);` without naming the
-type at the call. Try a Roslyn rule that inspects the constructor the
-compiler chose. Report the offending expression and tell the author to take
-the command runner as a dependency.
+The trial was run, on the construction that `RegisteredThingsSourceTests`
+looks for in source text. It took the form of a test,
+`RegisteredConstructionTests`, that compiles the sources and reads the
+constructor the compiler chose, not of an analyser in the build. This compiler
+check was kept, beside the whole text scan.
+[The evidence](evidence.md#the-compiler-check-tried) holds the result.
 
-Compile small examples with the rule. Reject direct and target-typed
-construction outside registration, allow construction in registration and
-allow an unrelated type with the same short name. Compare both checks on
-salon and measure the added processor time, peak memory and elapsed time on
-clean and incremental builds. Retire a source check only for the cases its
-replacement covers. Keep the rule's own tests independent of the server.
-
-Use the dependencies found by analysis to predict which suites to run.
-Combine them with the files, settings and other inputs the compiler cannot
+Not tried: use the dependencies found by analysis to predict which suites to
+run. Combine them with the files, settings and other inputs the compiler cannot
 see. A clean build establishes only the rules checked. A change to a rule,
 its severity, its exceptions or the analyser itself puts any pass that relied
 on it in doubt. Check such changes against the previously accepted rules

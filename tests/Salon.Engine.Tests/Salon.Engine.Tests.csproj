@@ -3,6 +3,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" />
@@ -16,6 +17,8 @@
     <ProjectReference Include="..\..\src\Salon.SourceControl.Git\Salon.SourceControl.Git.csproj" />
     <ProjectReference Include="..\..\src\Salon.SourceControl.Simulated\Salon.SourceControl.Simulated.csproj" />
     <ProjectReference Include="..\..\src\Salon.Cli\Salon.Cli.csproj" />
+    <!-- Built before these tests run: RegisteredConstructionTests reads what the build of each project of src wrote. -->
+    <ProjectReference Include="..\..\src\Salon.Launcher\Salon.Launcher.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\StubClaude\StubClaude.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\QueueProbe\QueueProbe.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>

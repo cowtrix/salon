@@ -173,7 +173,10 @@ Each says the test that holds it. One held by no test is held by these words alo
   Only the registrations make one of these or read `TimeProvider`'s `System` or
   `DateTimeOffset`'s `Now` or `UtcNow`. `RegisteredThingsSourceTests` in
   `tests/Salon.Engine.Tests/` finds the making and those three reads, and names each file it
-  excepts and why. That no parameter has a fallback is held by these words alone.
+  excepts and why. `RegisteredConstructionTests` there holds, in `.cs` files, the making of a
+  command runner, a provider, source control, a queue, a data folder and a spending limit,
+  however the type is written; the reads, `SalonHome.Root` and `.razor` files are the first
+  test's alone. That no parameter has a fallback is held by these words alone.
 - No class or component takes `IServiceProvider`: it takes what it needs by name. Only
   `HostApp`'s registrations do. `RegisteredThingsSourceTests`.
 - `Salon.Host` writes no file, starts no process and appends to no task's log: it reads
