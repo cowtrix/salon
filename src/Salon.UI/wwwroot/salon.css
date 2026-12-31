@@ -366,20 +366,21 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 /* The plane it is drawn beside is hidden under an open column, which a narrowed window can put over an open dialog. */
 .archive-backdrop { visibility: visible; }
 .modal.archive-modal { color: var(--text); width: min(44rem, 94vw); }
-.archive-find { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-.archive-find input { flex: 1 1 12rem; min-width: 0; }
-.archive-find .put-away[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.archive-body { display: flex; flex-direction: column; gap: 1rem; height: 60vh; height: 60dvh; min-height: 0; overflow: auto; overscroll-behavior: contain; }
-.archive-group { display: flex; flex: none; flex-direction: column; gap: 0.3rem; }
-.archive-group h3 { margin: 0; }
-.archive-group ul { list-style: none; margin: 0; padding: 0; }
-.archive-group li { align-items: center; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0 0.5rem; }
-.archive-row { background: none; border: 0; border-radius: 6px; display: flex; flex: 1 1 12rem; flex-wrap: wrap; gap: 0 0.6rem; justify-content: space-between; min-height: 2.4rem; min-width: 0; padding: 0.35rem 0.4rem; text-align: left; }
+.archive-find { align-items: center; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.archive-find input[type="search"] { flex: 3 1 12rem; min-width: 0; }
+.archive-find select { flex: 1 1 8rem; min-width: 0; }
+.archive-only { align-items: center; display: flex; gap: 0.3rem; white-space: nowrap; }
+.archive-body { display: flex; flex-direction: column; gap: 0.3rem; height: 60vh; height: 60dvh; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.archive-body ul { list-style: none; margin: 0; padding: 0; }
+.archive-body li { align-items: center; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 0 0.5rem; }
+.archive-row { background: none; border: 0; border-radius: 6px; display: flex; flex: 1 1 12rem; flex-direction: column; justify-content: center; min-height: 2.4rem; min-width: 0; padding: 0.35rem 0.4rem; text-align: left; }
 .archive-name { overflow-wrap: anywhere; }
-.archive-address, .archive-none { color: var(--muted); font-size: 0.87rem; }
+.archive-facts { display: flex; flex-wrap: wrap; gap: 0 0.25rem; }
+.archive-facts span:not(:last-child)::after { content: " ·"; }
+.archive-facts, .archive-none { color: var(--muted); font-size: 0.87rem; }
 .archive-none { margin: 0; }
-.archive-group li .banner { flex-basis: 100%; }
-.archive-more { align-self: flex-start; }
+.archive-body li .banner { flex-basis: 100%; }
+.archive-more { align-self: flex-start; flex: none; }
 .archive-modal .modal-foot { justify-content: flex-end; }
 /* The key opens it over the machine's panel too. */
 .modal-backdrop.feedback-backdrop { z-index: 23; }

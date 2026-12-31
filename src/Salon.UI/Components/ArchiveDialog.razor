@@ -5,60 +5,81 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime Script
 
-@* One repository's finished work that the plane leaves out, and apart from it the tasks put away. Nothing pressed or
-   clicked here reaches what holds the dialog. The empty spans turn Tab back inside. *@
+@* One repository's finished work that the plane leaves out, and its archived tasks. Nothing pressed or clicked here
+   reaches what holds the dialog. The empty spans turn Tab back inside. *@
+@{
+    var all = Rows();
+    var shown = Matching(all);
+}
 <div class="modal-backdrop archive-backdrop" @onclick="() => CloseAsync(toControl: true)" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
     <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_close)"></span>
     <div class="modal archive-modal" role="dialog" aria-modal="true" aria-label="Archive of @Repository" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true">
         <h2>Archive of @Repository</h2>
         <div class="archive-find">
-            <input type="search" aria-label="Search the archive" placeholder="Search" @ref="_search" @bind="_words" @bind:event="oninput" />
-            <button type="button" class="put-away" aria-pressed="@(_putAway ? "true" : "false")" @onclick="() => _putAway = !_putAway">Put away</button>
+            <input type="search" aria-label="Search the archive" placeholder="Search" @ref="_search" @bind="_words" @bind:event="oninput" @bind:after="Restart" />
+            <select class="archive-types" aria-label="Type" @bind="_type" @bind:after="Restart">
+                <option value="">All types</option>
+                <option value="@PlanType">Plans</option>
+                <option value="@TaskType">Tasks</option>
+            </select>
+            <select class="archive-results" aria-label="Result" @bind="_result" @bind:after="Restart">
+                <option value="">All results</option>
+                @foreach (var result in all.Select(r => r.Result).Append(_result).Where(r => r.Length > 0).Distinct().Order(StringComparer.Ordinal))
+                {
+                    <option value="@result">@result</option>
+                }
+            </select>
+            <label class="archive-only"><input type="checkbox" @bind="_archivedOnly" @bind:after="Restart" /> Archived only</label>
         </div>
         <div class="archive-body" tabindex="0" @ref="_body">
-            @foreach (var group in Groups())
+            @if (shown.Count == 0)
             {
-                var drawn = _drawn[(int)group.Holds];
-                <section class="archive-group" @key="group.Holds" aria-label="@group.Name">
-                    <h3>@group.Name</h3>
-                    @if (group.Rows.Count == 0)
+                <p class="archive-none">@(all.Count == 0 ? "No finished or archived work." : "Nothing matches.")</p>
+            }
+            else
+            {
+                <ul>
+                    @foreach (var row in shown.Take(_drawn))
                     {
-                        <p class="archive-none">@group.None</p>
-                    }
-                    else
-                    {
-                        <ul>
-                            @foreach (var row in group.Rows.Take(drawn))
-                            {
-                                <li @key="row.Key">
-                                    <button type="button" class="archive-row" @onclick="() => OpenAsync(row)">
-                                        <span class="archive-name">@row.Title</span>
-                                        @if (row.Address is not null)
-                                        {
-                                            <span class="archive-address">@row.Address</span>
-                                        }
-                                    </button>
-                                    @if (row.Task is { } task)
+                        <li @key="row.Key">
+                            <button type="button" class="archive-row" @onclick="() => OpenAsync(row)">
+                                <span class="archive-name">@row.Title</span>
+                                <span class="archive-facts">
+                                    <span class="archive-type">@row.Type</span>
+                                    @if (row.Address is not null)
                                     {
-                                        var sent = Sent.On(Toolbar.ArchiveKey(task));
-                                        @if (Parts.Commands is { } commands && Unarchive is { } act)
-                                        {
-                                            <button type="button" class="unarchive" aria-label="@($"{act.Label} {row.Title}")" aria-disabled="@(sent is { Waiting: true } ? "true" : null)" @onclick="() => UnarchiveAsync(commands, task)">@act.Label</button>
-                                        }
-                                        @if (sent?.Refusal is { } refusal)
-                                        {
-                                            <p class="banner failed" role="alert">@refusal</p>
-                                        }
+                                        <span class="archive-address">@row.Address</span>
                                     }
-                                </li>
+                                    <span class="archive-result">@row.Result</span>
+                                    @if (row.At is { } at)
+                                    {
+                                        <span class="archive-date">@Format.Date(at)</span>
+                                    }
+                                    @if (row.Task is not null)
+                                    {
+                                        <span class="archive-mark">Archived</span>
+                                    }
+                                </span>
+                            </button>
+                            @if (row.Task is { } task)
+                            {
+                                var sent = Sent.On(Toolbar.ArchiveKey(task));
+                                @if (Parts.Commands is { } commands && Unarchive is { } act)
+                                {
+                                    <button type="button" class="unarchive" aria-label="@($"{act.Label} {row.Title}")" aria-disabled="@(sent is { Waiting: true } ? "true" : null)" @onclick="() => UnarchiveAsync(commands, task)">@act.Label</button>
+                                }
+                                @if (sent?.Refusal is { } refusal)
+                                {
+                                    <p class="banner failed" role="alert">@refusal</p>
+                                }
                             }
-                        </ul>
-                        @if (group.Rows.Count > drawn)
-                        {
-                            <button type="button" class="archive-more" aria-label="Show more @group.Name.ToLowerInvariant()" @onclick="() => More(group)">Show more</button>
-                        }
+                        </li>
                     }
-                </section>
+                </ul>
+                @if (shown.Count > _drawn)
+                {
+                    <button type="button" class="archive-more" @onclick="() => More(shown.Count)">Show more</button>
+                }
             }
         </div>
         <div class="modal-foot">
@@ -70,25 +91,26 @@
 </div>
 
 @code {
-    /// <summary>The rows a group draws at first, and how many more each press of its button adds.</summary>
+    /// <summary>The rows the list draws at first, and how many more each press of its button adds.</summary>
     internal const int Page = 50;
 
-    private enum Holding { Plans, Finished, PutAway }
+    private const string PlanType = "Plan";
+    private const string TaskType = "Task";
 
-    private sealed record Group(Holding Holds, string Name, string None, IReadOnlyList<Row> Rows);
-
-    // A thing of the world by its id, or else a task put away, which is in no world.
-    private sealed record Row(string Key, string Title, string? Address, string? NodeId, TaskView? Task);
+    // A thing of the world by its node, or else an archived task, which is in no world. Key is the id its node has, or had.
+    private sealed record Row(string Key, string Type, string Title, string? Address, string Result, DateTimeOffset? At, string? NodeId, TaskView? Task);
 
     private static readonly Act? Unarchive = Acts.For(new ActState(Stands.Archived)).FirstOrDefault(a => a.Kind == ActKind.Unarchive);
 
-    private readonly int[] _drawn = [Page, Page, Page];
+    private int _drawn = Page;
     private ElementReference _dialog;
     private ElementReference _search;
     private ElementReference _body;
     private ElementReference _close;
     private string _words = "";
-    private bool _putAway;
+    private string _type = "";
+    private string _result = "";
+    private bool _archivedOnly;
     private bool _toBody;
 
     // The task being brought back, whose row takes the focus with it when it goes.
@@ -117,33 +139,49 @@
 
     private void OnTasks() => _ = InvokeAsync(StateHasChanged);
 
-    private IEnumerable<Group> Groups()
+    // Newest end first. What has no known end comes last, the later plan before the earlier.
+    private List<Row> Rows()
     {
-        var searching = !string.IsNullOrWhiteSpace(_words);
-        if (_putAway)
-        {
-            var mine = Tasks.Archived.Where(t => t.Repository == Repository).ToList();
-            var matched = Bar.Archived(mine, _words).Select(found => found.TaskId).ToHashSet();
-            yield return new(Holding.PutAway, "Put away", searching ? "No task put away matches." : "No task is put away.",
-                [.. mine.Where(t => matched.Contains(t.TaskId)).Select(t => new Row(t.TaskId, Format.Cut(Format.Title(t), 80), t.Reference, null, t))]);
-            yield break;
-        }
-
-        var left = Bar.Nodes(World.Nodes.Where(n => n.Repository == Repository && n.Kind is NodeKind.Plan or NodeKind.Task && !World.Stays(n)), _words).ToList();
-        yield return new(Holding.Plans, "Ended plans", searching ? "No ended plan matches." : "No ended plans.",
-            [.. left.Where(n => n.Kind == NodeKind.Plan)
-                .OrderByDescending(n => Addresses.Parse(n.Address ?? "")?.Number ?? 0)
-                .Select(n => new Row(n.Id, Format.Cut(Format.Title(n), 80), null, n.Id, null))]);
-        // The world holds tasks in the feed's order, newest first.
-        yield return new(Holding.Finished, "Finished tasks", searching ? "No finished task matches." : "No finished tasks.",
-            [.. left.Where(n => n.Kind == NodeKind.Task).Select(n => new Row(n.Id, Format.Cut(Format.Title(n), 80), n.Address, n.Id, null))]);
+        var archived = Tasks.Archived.Where(t => t.Repository == Repository).ToList();
+        var shelved = archived.Select(t => t.TaskId).ToHashSet();
+        // Without the archived ones, so that a task the world still holds has one row.
+        var tasks = Tasks.Tasks.Where(t => t.Repository == Repository && !shelved.Contains(t.TaskId)).ToDictionary(t => t.TaskId);
+        var left = World.Nodes.Where(n => n.Repository == Repository && n.Kind is NodeKind.Plan or NodeKind.Task && !World.Stays(n)).ToList();
+        var plans = left.Where(n => n.Kind == NodeKind.Plan)
+            .OrderByDescending(n => Addresses.Parse(n.Address ?? "")?.Number ?? 0)
+            .Select(n => new Row(n.Id, PlanType, Format.Cut(PlanName(n), 80), n.Address, n.State == NodeState.Failed ? "Declined" : "Landed", n.ChangedAt, n.Id, null));
+        var finished = left.Where(n => n.Kind == NodeKind.Task && tasks.ContainsKey(n.TaskId!))
+            .Select(n => new Row(n.Id, TaskType, Format.Cut(Format.Title(n), 80), n.Address, Format.Label(tasks[n.TaskId!]), n.ChangedAt, n.Id, null));
+        var away = archived.Select(t =>
+            new Row(WorldView.TaskNodeId(Repository, t.TaskId), TaskType, Format.Cut(Format.Title(t), 80), t.Reference, Format.Label(t), t.LastEventAt, null, t));
+        return [.. plans.Concat(finished).Concat(away).OrderByDescending(r => r.At ?? DateTimeOffset.MinValue)];
     }
 
-    private void More(Group group)
+    private List<Row> Matching(List<Row> rows)
     {
-        _drawn[(int)group.Holds] += Page;
+        var found = Bar.Nodes(World.Nodes.Where(n => n.Repository == Repository), _words).Select(n => n.Id).ToHashSet();
+        var away = Bar.Archived(Tasks.Archived.Where(t => t.Repository == Repository), _words)
+            .Select(f => WorldView.TaskNodeId(Repository, f.TaskId!)).ToHashSet();
+        return [.. rows.Where(r => (r.Task is null ? found : away).Contains(r.Key)
+            && (_type.Length == 0 || r.Type == _type)
+            && (_result.Length == 0 || r.Result == _result)
+            && (!_archivedOnly || r.Task is not null))];
+    }
+
+    // The row writes the address apart from the name.
+    private static string PlanName(WorldNode plan)
+    {
+        var name = plan.Address is { } address && plan.Label.StartsWith(address, StringComparison.Ordinal) ? plan.Label[address.Length..].TrimStart() : plan.Label;
+        return plan.Icon is { Length: > 0 } icon ? $"{icon} {name}".TrimEnd() : name;
+    }
+
+    private void Restart() => _drawn = Page;
+
+    private void More(int rows)
+    {
+        _drawn += Page;
         // The button goes with the last rows, and the focus with it.
-        _toBody = _drawn[(int)group.Holds] >= group.Rows.Count;
+        _toBody = _drawn >= rows;
     }
 
     private async Task OpenAsync(Row row)

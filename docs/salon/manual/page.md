@@ -493,11 +493,17 @@
   has a problem or holds a task that stays (`WorldView.Stays`). Every region has an Archive
   control at the bottom of its doughnut, also where nothing is finished, which opens the Archive dialog. The
   arrows still reach what has left; focus then stands on that control, where Enter or Space
-  opens the dialog. The dialog holds that repository's ended plans and every finished task
-  that does not stay, newest first, with a search by name, address and what was asked. "Put
-  away" shows its archived tasks instead, each with Unarchive where the server takes commands.
-  Each list draws 50 rows and a button for more. A row opens the thing's column, or an
-  archived task's page. A finished task or ended plan opened so or by its address keeps
+  opens the dialog. The dialog is one list of that repository's ended plans, every finished
+  task that does not stay and its archived tasks, a task that is both finished and archived
+  once. The newest end stands first. A plan ended when its last gate landed or it was
+  declined, as its log has it, and a task at its last event, also one archived before it
+  ended. A plan with no known end has no date and comes last. A row says its type, address,
+  title, result and date. A plan's result is "Landed" or "Declined", a task's the label it has
+  elsewhere. An archived task is marked "Archived" and has Unarchive where the server takes
+  commands. Above the list are a search by name, address and what was asked, and filters by
+  type, result and "Archived only", which work together. It draws 50 rows and a button for
+  more, and starts again at 50 when the search or a filter changes. A row opens the thing's
+  column, or an archived task's page. A finished task or ended plan opened so or by its address keeps
   its column and its scene, and the view passes to that scene and back by the control. A
   finished task of a plan that stays has not left: the view passes by its plan's mark. Inside
   a scene, finished tasks are drawn as before.

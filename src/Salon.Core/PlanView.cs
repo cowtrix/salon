@@ -338,6 +338,9 @@ public sealed record PlanView
 
     public bool Declined { get; init; }
 
+    /// <summary>For a plan that was declined, or whose last gate has landed: when that was. Null for any other, and where it is not known.</summary>
+    public DateTimeOffset? EndedAt { get; init; }
+
     /// <summary>A plan with an address that has never been approved, read from the checkout.</summary>
     public bool Unapproved { get; init; }
 
@@ -507,6 +510,7 @@ public sealed record PlanView
                     && (step.Dropped || approved.Dropped || landed || declined || (state.Rejected is not null && document.GateOfChoice(step) is null)))
                 .Select(step => Ended(document, state, step))],
             Declined = declined,
+            EndedAt = declined ? state.DeclinedAt : landed ? state.LandedAt : null,
             Steps = steps,
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, state, onInto) },
             Checks = declined || landed ? null : PlanChecksView.Of(state),

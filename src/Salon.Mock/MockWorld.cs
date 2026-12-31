@@ -1025,6 +1025,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             Title = title,
             Runs = !finished,
             Finished = finished,
+            EndedAt = finished ? PlanEnd(number) : null,
             Spent = budget is { } given ? new PlanSpent(0, given.Owner, given.Budget) : null,
             Steps = steps,
             Landing = steps.FirstOrDefault(s => s.State == PlanStepState.AtGate) is { } gate
@@ -1055,6 +1056,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 Runs = false,
                 Landed = true,
                 Finished = false,
+                EndedAt = plan.Plan.EndedAt ?? PlanEnd(plan.Plan.Address.Number),
                 LeftToYou = letters,
                 TasksUnderWay = 0,
                 Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = !s.Failed, MayMark = true } : s)],
@@ -1062,8 +1064,15 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         };
     }
 
-    /// <summary>The last plan added is shown as <paramref name="change"/> makes it.</summary>
-    internal void ShownAs(Func<PlanView, PlanView> change) => _plans[^1] = _plans[^1] with { Plan = change(_plans[^1].Plan) };
+    /// <summary>The last plan added is shown as <paramref name="change"/> makes it. One it declines has an end.</summary>
+    internal void ShownAs(Func<PlanView, PlanView> change)
+    {
+        var shown = change(_plans[^1].Plan);
+        _plans[^1] = _plans[^1] with { Plan = shown.Declined ? shown with { EndedAt = shown.EndedAt ?? PlanEnd(shown.Address.Number) } : shown };
+    }
+
+    // Later numbers end later, among the finished tasks of a scene.
+    private static DateTimeOffset PlanEnd(long number) => Start - TimeSpan.FromMinutes(500 - number);
 
     /// <summary>The waiting landing of the last plan added asks these.</summary>
     internal void AskingAtGate(params GateChoice[] choices)
@@ -1598,7 +1607,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             nodes = [.. WaitRule.Inside([.. nodes.Select(n => waiting.Contains(n.Id) || tasksAsking.Contains(n.Id) ? WaitRule.Asking(n) : n)], [])];
         }
 
-        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks)], [.. plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
+        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks).Select(t => t with { Address = codes[WorldView.TaskNodeId(t.Repository, t.TaskId)] })], [.. plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
         _machine = MachineOf(ShowsMachine ? tasks : [], codes, ClaimCommand, LineHeldBy, BranchCheckWaits);
     }
 

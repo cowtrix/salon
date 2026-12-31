@@ -437,6 +437,7 @@ public sealed class WorldView
                 Checking = plan.Doing?.Kind == PlanDoingKind.Checking,
                 Wait = plan.Doing?.Wait,
                 Landed = plan.LeftToYou.Count > 0,
+                ChangedAt = plan.EndedAt,
                 Tokens = plan.Spent?.Used,
                 StepsOver = stepsOver.Count > 0 ? stepsOver : [],
                 WaitingFor = LeftLine(plan),

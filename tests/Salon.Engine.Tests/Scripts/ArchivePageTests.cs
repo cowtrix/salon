@@ -1,6 +1,6 @@
 namespace Salon.Engine.Tests.Scripts;
 
-/// <summary>The made-up world of the <c>sixty-finished</c> scene, which has an Archive dialog with finished and put-away tasks.</summary>
+/// <summary>The made-up world of the <c>sixty-finished</c> scene, which has an Archive dialog with finished and archived tasks.</summary>
 public sealed class ArchivePageServer : MockPageServer
 {
     public ArchivePageServer()
@@ -55,18 +55,18 @@ public sealed class ArchivePageTests(ScriptFixture scripts, ArchivePageServer se
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public Task A_pressed_row_leaves_its_screen_one_Back_from_the_plane(bool putAway) => VisitAsync(async tab =>
+    public Task A_pressed_row_leaves_its_screen_one_Back_from_the_plane(bool archived) => VisitAsync(async tab =>
     {
         await tab.ClickAsync(PageTarget.Selected(Control));
         await tab.WaitUntilAsync(Open, "the dialog", Wait);
-        if (putAway)
+        if (archived)
         {
-            await tab.ClickAsync(PageTarget.Selected(".put-away"));
-            await tab.WaitUntilAsync("document.querySelector('.put-away[aria-pressed=true]')", "the put-away tasks", Wait);
+            await tab.ClickAsync(PageTarget.Selected(".archive-only input"));
+            await tab.WaitUntilAsync("document.querySelector('.archive-body li:first-child .archive-mark')", "the archived tasks", Wait);
         }
 
-        await tab.ClickAsync(PageTarget.Selected(".archive-group li:first-child .archive-row"));
-        var there = putAway
+        await tab.ClickAsync(PageTarget.Selected(".archive-body li:first-child .archive-row"));
+        var there = archived
             ? "location.pathname.startsWith('/r/demo/') && !document.querySelector('.world')"
             : "document.querySelector('aside.column')?.checkVisibility() && document.activeElement.matches('aside.column > .back')";
         await tab.WaitUntilAsync($"{Shut} && {there}", "the row's screen", Wait);
@@ -88,7 +88,7 @@ public sealed class ArchivePageTests(ScriptFixture scripts, ArchivePageServer se
             // A wide window gives the dialog no place in the history.
             await tab.WaitUntilAsync("document.querySelector('.archive-backdrop')", "the dialog", Wait);
 
-            await tab.ClickAsync(PageTarget.Selected(".archive-group li:first-child .archive-row"));
+            await tab.ClickAsync(PageTarget.Selected(".archive-body li:first-child .archive-row"));
 
             await tab.WaitUntilAsync(
                 $"{Shut} && document.querySelector('aside.column') && document.activeElement === document.querySelector('.plane')",
@@ -104,10 +104,10 @@ public sealed class ArchivePageTests(ScriptFixture scripts, ArchivePageServer se
     {
         await tab.ClickAsync(PageTarget.Selected(Control));
         await tab.WaitUntilAsync(Open, "the dialog", Wait);
-        await tab.ClickAsync(PageTarget.Selected(".put-away"));
-        await tab.WaitUntilAsync("document.querySelector('.unarchive')", "the put-away tasks", Wait);
+        await tab.ClickAsync(PageTarget.Selected(".archive-only input"));
+        await tab.WaitUntilAsync("document.querySelector('.unarchive')", "the archived tasks", Wait);
 
-        await tab.ClickAsync(PageTarget.Selected(".archive-group li:first-child .unarchive"));
+        await tab.ClickAsync(PageTarget.Selected(".archive-body li:first-child .unarchive"));
 
         await tab.WaitUntilAsync("document.activeElement === document.querySelector('.archive-body')", "the focus on the list", Wait);
         await tab.PressAsync("Escape");

@@ -27,9 +27,22 @@ public class ArchiveDialogTests : PlaneContext
     private static void OpenDialog(IRenderedComponent<PlanePage> page, string repository = Demo) =>
         page.Find($"[id='archive:{repository}']").Click();
 
-    private static void PutAway(IRenderedComponent<PlanePage> page) => page.Find(".put-away").Click();
+    private static void ArchivedOnly(IRenderedComponent<PlanePage> page) => page.Find(".archive-only input").Change(true);
 
-    private static void Search(IRenderedComponent<PlanePage> page, string words) => page.Find(".archive-find input").Input(words);
+    private static void Type(IRenderedComponent<PlanePage> page, string type) => page.Find(".archive-types").Change(type);
+
+    private static void Result(IRenderedComponent<PlanePage> page, string result) => page.Find(".archive-results").Change(result);
+
+    private static void Search(IRenderedComponent<PlanePage> page, string words) => page.Find(".archive-find input[type=search]").Input(words);
+
+    private static List<string> Texts(IRenderedComponent<PlanePage> page, string selector) => [.. page.FindAll(selector).Select(e => e.TextContent)];
+
+    private async Task<TaskView> Archive(IRenderedComponent<PlanePage> page, Func<TaskView, bool> which)
+    {
+        var task = World.Tasks.First(which);
+        await page.InvokeAsync(() => World.ArchiveAsync(task.Repository, task.TaskId, true));
+        return World.Archived.Single(t => t.Repository == task.Repository && t.TaskId == task.TaskId);
+    }
 
     private static void ShowAll(IRenderedComponent<PlanePage> page)
     {
@@ -43,7 +56,7 @@ public class ArchiveDialogTests : PlaneContext
     private static HashSet<string> Listed(IRenderedComponent<PlanePage> page)
     {
         ShowAll(page);
-        return [.. page.FindAll(".archive-row span").SelectMany(s => s.TextContent.Split(' '))];
+        return [.. page.FindAll(".archive-name, .archive-facts span").SelectMany(s => s.TextContent.Split(' '))];
     }
 
     private IEnumerable<WorldNode> Ended(string repository) =>
@@ -102,7 +115,69 @@ public class ArchiveDialogTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_group_draws_fifty_rows_and_more_when_asked_and_keeps_them_as_the_feed_changes()
+    public async Task Plans_tasks_and_archived_tasks_stand_in_one_list_the_newest_end_first()
+    {
+        var page = Page("plans");
+        var archived = await Archive(page, t => t.Finished);
+
+        OpenDialog(page);
+
+        var ends = Ended(Demo).ToDictionary(n => n.Address!, n => n.ChangedAt);
+        ends[archived.Reference] = archived.LastEventAt;
+        var plan = World.World.Nodes.Single(n => n.Kind == NodeKind.Plan && !n.Live);
+        var shown = Texts(page, ".archive-address");
+        Assert.Equal(shown.OrderByDescending(address => ends[address]), shown);
+        Assert.Contains(archived.Reference, shown);
+        Assert.InRange(shown.IndexOf(plan.Address!), 1, shown.Count - 2);
+        var row = page.FindAll(".archive-body li")[shown.IndexOf(plan.Address!)];
+        Assert.Equal(plan.ChangedAt!.Value.ToLocalTime().ToString("yyyy-MM-dd"), row.QuerySelector(".archive-date")!.TextContent);
+    }
+
+    [Fact]
+    public async Task Each_filter_narrows_the_list_and_two_work_together()
+    {
+        var page = Page("plans");
+        var archived = await Archive(page, t => t.Finished && Format.Label(t) == "Merged");
+        OpenDialog(page);
+        var types = () => Texts(page, ".archive-type");
+        var all = types().Count;
+
+        Type(page, "Plan");
+        Assert.Equal(["Plan"], types());
+        Type(page, "Task");
+        Assert.Equal(all - 1, types().Count);
+        Assert.DoesNotContain("Plan", types());
+        Type(page, "");
+
+        Result(page, "Landed");
+        Assert.Equal(["Plan"], types());
+        Result(page, "Merged");
+        Assert.NotEmpty(types());
+        Assert.All(Texts(page, ".archive-result"), result => Assert.Equal("Merged", result));
+
+        ArchivedOnly(page);
+        Assert.Equal([archived.Reference!], Texts(page, ".archive-address"));
+        Type(page, "Plan");
+        Assert.Equal("Nothing matches.", page.Find(".archive-none").TextContent);
+    }
+
+    [Fact]
+    public async Task An_archived_task_that_has_not_ended_is_listed_with_its_own_result_and_the_result_filter_reaches_it()
+    {
+        var page = Page("failing-checks");
+        var task = await Archive(page, t => !t.Finished && ITaskCommands.MayArchive(t));
+        OpenDialog(page, task.Repository);
+
+        Assert.Contains(Format.Label(task), Texts(page, ".archive-results option"));
+        Result(page, Format.Label(task));
+
+        Assert.Equal([task.Reference!], Texts(page, ".archive-address"));
+        Assert.Equal([Format.Label(task)], Texts(page, ".archive-result"));
+        Assert.Single(page.FindAll(".archive-mark"));
+    }
+
+    [Fact]
+    public async Task The_list_draws_fifty_rows_and_more_when_asked_and_a_filter_starts_again_at_fifty()
     {
         var page = Page("sixty-finished");
         OpenDialog(page);
@@ -110,59 +185,46 @@ public class ArchiveDialogTests : PlaneContext
 
         Assert.Equal(50, rows());
         page.Find(".archive-more").Click();
-        Assert.Equal(60, rows());
+        Assert.Equal(64, rows());
 
-        var task = World.Tasks.First(t => t.Finished);
-        await page.InvokeAsync(() => World.ArchiveAsync(Demo, task.TaskId, true));
+        // A task both finished and archived has one row, and the rows drawn stay as the feed changes.
+        await Archive(page, t => t.Finished);
+        page.WaitForAssertion(() => Assert.Equal(5, page.FindAll(".archive-mark").Count));
+        Assert.Equal(64, rows());
 
-        page.WaitForAssertion(() => Assert.Equal(59, rows()));
+        Type(page, "Task");
+        Assert.Equal(50, rows());
     }
 
     [Fact]
-    public void The_search_narrows_the_list_and_a_group_with_nothing_says_so()
+    public void The_search_narrows_the_list_together_with_a_filter_and_says_when_nothing_matches()
     {
         var page = Page("sixty-finished");
         OpenDialog(page);
         var one = Ended(Demo).Last(n => n.Kind == NodeKind.Task);
-        var none = () => page.FindAll(".archive-none").Select(p => p.TextContent).ToList();
 
-        Assert.Equal(["No ended plans."], none());
         Search(page, one.Address!);
-        Assert.Contains(one.Address!, Assert.Single(page.FindAll(".archive-row")).TextContent);
+        Assert.Equal([one.Address!], Texts(page, ".archive-address"));
 
-        Search(page, "no such thing");
-        Assert.Equal(["No ended plan matches.", "No finished task matches."], none());
-
-        PutAway(page);
-        Assert.Equal(["No task put away matches."], none());
+        Type(page, "Plan");
+        Assert.Equal("Nothing matches.", page.Find(".archive-none").TextContent);
     }
 
     [Fact]
-    public void A_repository_with_no_task_put_away_says_so()
-    {
-        var page = Page("plan-among-finished");
-        OpenDialog(page);
-
-        PutAway(page);
-
-        Assert.Equal("No task is put away.", page.Find(".archive-none").TextContent);
-    }
-
-    [Fact]
-    public async Task A_task_put_away_while_the_dialog_is_open_shows_at_once_and_the_search_and_the_filter_stay()
+    public async Task A_task_archived_while_the_dialog_is_open_shows_at_once_and_the_search_and_the_filter_stay()
     {
         var page = Page("sixty-finished");
         OpenDialog(page);
         var task = World.Tasks.First(t => t.Finished);
         Search(page, task.TaskId);
-        PutAway(page);
+        ArchivedOnly(page);
         Assert.Empty(page.FindAll(".archive-row"));
 
         await page.InvokeAsync(() => World.ArchiveAsync(Demo, task.TaskId, true));
 
         page.WaitForAssertion(() => Assert.Single(page.FindAll(".archive-row")));
-        Assert.Equal(task.TaskId, page.Find(".archive-find input").GetAttribute("value"));
-        Assert.Equal("true", page.Find(".put-away").GetAttribute("aria-pressed"));
+        Assert.Equal(task.TaskId, page.Find(".archive-find input[type=search]").GetAttribute("value"));
+        Assert.True(page.Find(".archive-only input").HasAttribute("checked"));
     }
 
     [Fact]
@@ -170,7 +232,7 @@ public class ArchiveDialogTests : PlaneContext
     {
         var page = Page("sixty-finished");
         OpenDialog(page);
-        var newest = Ended(Demo).First(n => n.Kind == NodeKind.Task);
+        var newest = Ended(Demo).Where(n => n.Kind == NodeKind.Task).MaxBy(n => n.ChangedAt)!;
 
         page.Find(".archive-row").Click();
 
@@ -181,12 +243,12 @@ public class ArchiveDialogTests : PlaneContext
     }
 
     [Fact]
-    public void A_press_on_a_task_put_away_closes_the_dialog_and_opens_its_page()
+    public void A_press_on_an_archived_task_closes_the_dialog_and_opens_its_page()
     {
         var page = Page("sixty-finished");
         OpenDialog(page);
-        PutAway(page);
-        var newest = World.Archived.First(t => t.Repository == Demo);
+        ArchivedOnly(page);
+        var newest = World.Archived.Where(t => t.Repository == Demo).MaxBy(t => t.LastEventAt)!;
 
         page.Find(".archive-row").Click();
 
@@ -195,17 +257,19 @@ public class ArchiveDialogTests : PlaneContext
     }
 
     [Fact]
-    public void A_task_brought_back_leaves_the_put_away_list()
+    public void An_archived_task_is_marked_and_Unarchive_takes_the_mark_away_and_leaves_its_row()
     {
         var page = Page("sixty-finished", commands: true);
         OpenDialog(page);
-        PutAway(page);
-        var held = World.Archived.Count;
-        var newest = World.Archived[0];
+        ShowAll(page);
+        var newest = World.Archived.MaxBy(t => t.LastEventAt)!;
+        var row = () => page.FindAll(".archive-body li").Single(li => li.QuerySelector(".archive-address")!.TextContent == newest.Reference);
+        Assert.NotNull(row().QuerySelector(".archive-mark"));
 
-        page.Find(".unarchive").Click();
+        row().QuerySelector(".unarchive")!.Click();
 
-        page.WaitForAssertion(() => Assert.Equal(held - 1, page.FindAll(".archive-row").Count));
+        page.WaitForAssertion(() => Assert.Null(row().QuerySelector(".archive-mark")));
+        Assert.Null(row().QuerySelector(".unarchive"));
         Assert.Contains(World.Tasks, t => t.TaskId == newest.TaskId);
     }
 
@@ -215,8 +279,8 @@ public class ArchiveDialogTests : PlaneContext
         var commands = new RecordingCommands { Reply = new(false, "The task's folder is gone.") };
         var page = Page("sixty-finished", with: commands);
         OpenDialog(page);
-        PutAway(page);
-        var newest = World.Archived[0];
+        ArchivedOnly(page);
+        var newest = World.Archived.MaxBy(t => t.LastEventAt)!;
 
         page.Find(".unarchive").Click();
 
@@ -230,7 +294,7 @@ public class ArchiveDialogTests : PlaneContext
         var page = Page("sixty-finished");
         OpenDialog(page);
 
-        PutAway(page);
+        ArchivedOnly(page);
 
         Assert.NotEmpty(page.FindAll(".archive-row"));
         Assert.DoesNotContain(page.FindAll(".archive-modal button"), b => b.TextContent == "Unarchive");

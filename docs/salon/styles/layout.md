@@ -407,9 +407,9 @@ A report of a step's attempt is drawn in this order:
   waits on the person or cannot be read. A plan stays while it is live, waits on the person,
   holds something that does, has a problem or holds a task that stays.
 - Every repository's doughnut has an Archive control, which opens that repository's Archive
-  dialog: its ended plans and the finished tasks that do not
-  stay, newest first, and behind "Put away" its archived tasks. Focus that would fall on
-  finished work stands on the control, and has it again when the dialog closes.
+  dialog: one list of its ended plans, the finished tasks that do not stay and its archived
+  tasks, the newest end first, with filters above it. Focus that would fall on finished work
+  stands on the control, and has it again when the dialog closes.
 - A segment takes a press over its whole angle and the doughnut's full thickness, also where a
   fixture is drawn thinner: at least 24 pixels every way where a repository up to 5,800 units
   across is fitted to a window 390 wide.

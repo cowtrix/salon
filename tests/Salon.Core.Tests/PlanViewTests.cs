@@ -162,6 +162,23 @@ public class PlanViewTests
         Assert.Empty(Listed(new PlanDeclined { Seq = 4, At = Minute(4), Commit = "abc", Tag = "tag" }));
     }
 
+    [Fact]
+    public void A_plan_ended_when_its_last_gate_landed_or_when_it_was_declined()
+    {
+        const string gated = """
+            - [ ] [[a]] {gate} First.
+            - [ ] [[b]] {gate} {after a} Land.
+            """;
+        var first = new LandingMerged { Seq = 2, At = Minute(2), Gate = "a", From = "m0", Commit = "m1" };
+        var last = new LandingMerged { Seq = 3, At = Minute(3), Gate = "b", From = "m1", Commit = "m2" };
+        var declined = new PlanDeclined { Seq = 3, At = Minute(4), Commit = "abc", Tag = "tag" };
+        DateTimeOffset? Ended(params PlanEvent[] then) => PlanView.Of(Read(gated), Approved(gated, then), "").EndedAt;
+
+        Assert.Null(Ended(first));
+        Assert.Equal(Minute(3), Ended(first, last));
+        Assert.Equal(Minute(4), Ended(first, declined));
+    }
+
     private static EscalationPassed Passed(int seq, string key, string from, string line = "", string how = Escalations.Said) =>
         new() { Seq = seq, At = Noon, Key = key, About = "about", Text = "text", From = from, Line = line, How = how };
 

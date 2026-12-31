@@ -1565,6 +1565,12 @@ public sealed record PlanState
     /// <summary>The number of the event that recorded the last landing merged. Zero while none was.</summary>
     public long LandedSeq { get; init; }
 
+    /// <summary>When the last landing merged was recorded, whichever its gate; null while none was.</summary>
+    public DateTimeOffset? LandedAt { get; init; }
+
+    /// <summary>When the plan was declined; null while it is not.</summary>
+    public DateTimeOffset? DeclinedAt { get; init; }
+
     /// <summary>Every failure the person recorded of a step or part, in the order made.</summary>
     public IReadOnlyList<StepFailure> Failures { get; init; } = [];
 
@@ -1902,7 +1908,7 @@ public sealed record PlanState
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
             // The landing's commit wrote what was added into the plan's document.
             LandingSquashed x => this with { Squashing = x },
-            LandingMerged x => this with { Squashing = null, Added = [], Landing = null, Approving = null, Holds = x.Commit, HeldSince = x.At, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], Tasks = [.. Tasks.Select(t => t with { Landed = t.Merged is not null || t.Dropped })], LandedMarks = Marked.Count, LandedSeq = x.Seq, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
+            LandingMerged x => this with { Squashing = null, Added = [], Landing = null, Approving = null, Holds = x.Commit, HeldSince = x.At, Landed = [.. Landed, new PlanLanding(x.Gate, x.Commit)], Tasks = [.. Tasks.Select(t => t with { Landed = t.Merged is not null || t.Dropped })], LandedMarks = Marked.Count, LandedSeq = x.Seq, LandedAt = x.At, NotTicked = [.. NotTicked, .. x.NotTicked ?? []] },
             // A tick or a drop committed on the plan's branch moves it, so a landing shown or approved is no longer of it. One on the repository's branch moves nothing of the plan's.
             StepWritten x when x.Branch == Branch => this with
             {
@@ -1979,7 +1985,7 @@ public sealed record PlanState
                 PastChanges = Ending(ChangeOutcomeKind.Declined, x.At, x.Reason),
             },
             ChangeWithdrawn x => TookBack(x),
-            PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag) },
+            PlanDeclined x => this with { Landing = null, HeldGate = null,Approving = null, Revising = null, Change = null, Declined = new PlanDecline(x.By, x.Reason, x.Commit, x.Tag), DeclinedAt = x.At },
             ChangeAsked x => this with { Requests = [.. Requests, new PlanRequest(x.Request, x.Specialist, x.Words)] },
             RequestsAnswered x => Answered(x),
             RequestDeclined x => this with
