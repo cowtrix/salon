@@ -14,6 +14,9 @@ public enum PlanCheckState
 
     /// <summary>Not run: it passed at an earlier commit, and ignores every path changed since.</summary>
     Carried,
+
+    /// <summary>Not run: it reads no path by which the commit differs from the repository's branch. It is no pass.</summary>
+    Skipped,
     Running,
 
     /// <summary>Its turn has not come, as another run of the check is under way.</summary>
@@ -74,8 +77,8 @@ public enum PlanRunEnd
 }
 
 /// <summary>
-/// The latest run of a plan's checks of any kind, each check in order of its running, those carried first. Built
-/// from the run under way and, once it ends, from its end record.
+/// The latest run of a plan's checks of any kind, each check in order of its running, those carried and then those
+/// skipped first. Built from the run under way and, once it ends, from its end record.
 /// </summary>
 /// <param name="Why">What the checks are for; of a recheck, the failure it runs again.</param>
 public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyList<PlanCheckRow> Checks)
@@ -100,11 +103,21 @@ public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyLi
 
     public bool UnderWay => End is null;
 
-    /// <summary>The run under way, as <paramref name="begun"/> says it. A recheck keeps what its commit's last run passed or carried.</summary>
+    /// <summary><see cref="LandingChecked.LeftOut"/>: advisory checks neither run, carried nor skipped, which have no row.</summary>
+    public IReadOnlyList<string> LeftOut { get; init; } = [];
+
+    /// <summary>
+    /// Every check with a row was carried or skipped, so none was run on the commit: those of <see cref="LeftOut"/>
+    /// were not run either. False of a run with no row.
+    /// </summary>
+    public bool NoneRan => Checks.Count > 0 && Checks.All(row => row.State is PlanCheckState.Carried or PlanCheckState.Skipped);
+
+    /// <summary>The run under way, as <paramref name="begun"/> says it. A recheck keeps what its commit's last run passed, carried or skipped.</summary>
     public static PlanChecksRun Under(ChecksBegun begun, IReadOnlyList<CheckPassedUnchanged> unchanged, PlanChecksRun? latest)
     {
         List<PlanCheckRow> rows = [.. Kept(begun.Rechecked ? latest : null, begun.Commit, begun.Checks)];
         rows.AddRange(Carried(begun.Carried));
+        rows.AddRange(Skipped(begun.Skipped));
         rows.AddRange(Marked(begun.Checks.Select(name =>
             begun.Advised?.FirstOrDefault(ended => ended.Check == name) is { } advised ? Advised(advised)
             : begun.Passed.Contains(name) ? Passed(name, begun.Commit, begun.Took, unchanged)
@@ -117,12 +130,13 @@ public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyLi
             TaskId = begun.TaskId,
             Rechecked = begun.Rechecked,
             At = begun.At,
+            LeftOut = StillLeftOut(begun.Rechecked ? latest : null, begun.Commit, begun.Checks),
         };
     }
 
     public static PlanChecksRun Ended(BranchChecked x, ChecksBegun? begun, IReadOnlyList<CheckPassedUnchanged> unchanged) =>
         new(x.Commit, x.TaskId.Length > 0 ? BranchFailure.AfterTask : BranchFailure.AfterTakingIn,
-            Finished(x.Commit, x.Carried, x.Passed, x.Took, x.Failed is null ? null : Failed(x.Failed, x.Took, x.Output, x.Report, x.Errors, x.Rerun, x.FailedTests), [], begun, unchanged, keptBefore: x.Kept))
+            Finished(x.Commit, x.Carried, x.Passed, x.Took, x.Failed is null ? null : Failed(x.Failed, x.Took, x.Output, x.Report, x.Errors, x.Rerun, x.FailedTests), [], begun, unchanged, keptBefore: x.Kept, skipped: x.Skipped))
         {
             From = begun?.From,
             TaskId = x.TaskId,
@@ -132,9 +146,10 @@ public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyLi
 
     public static PlanChecksRun Ended(LandingChecked x, ChecksBegun? begun, IReadOnlyList<CheckPassedUnchanged> unchanged) =>
         new(x.Commit, BranchFailure.ForLanding,
-            Finished(x.Commit, x.Carried, x.Passed, x.Took, x.Failed is null ? null : Failed(x.Failed, x.Took, x.Output, x.Report, x.Errors, x.Rerun, x.FailedTests), [], begun, unchanged, advised: x.Advised, keptBefore: x.Kept))
+            Finished(x.Commit, x.Carried, x.Passed, x.Took, x.Failed is null ? null : Failed(x.Failed, x.Took, x.Output, x.Report, x.Errors, x.Rerun, x.FailedTests), [], begun, unchanged, advised: x.Advised, keptBefore: x.Kept, skipped: x.Skipped))
         {
             Gate = x.Gate,
+            LeftOut = x.LeftOut ?? [],
             At = x.At,
             End = x.Failed is null ? PlanRunEnd.Passed : PlanRunEnd.Failed,
         };
@@ -148,6 +163,7 @@ public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyLi
             From = begun?.From,
             TaskId = begun?.TaskId ?? "",
             Rechecked = true,
+            LeftOut = StillLeftOut(latest, x.Commit, x.Checks),
             At = x.At,
             End = x.Failed is null ? PlanRunEnd.Passed : PlanRunEnd.Failed,
         };
@@ -169,13 +185,19 @@ public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyLi
     private static IEnumerable<PlanCheckRow> Kept(PlanChecksRun? latest, string commit, IReadOnlyList<string> asked) =>
         latest?.Commit == commit ? latest.Checks.Where(row => !asked.Contains(row.Name)) : [];
 
+    private static IReadOnlyList<string> StillLeftOut(PlanChecksRun? latest, string commit, IReadOnlyList<string> asked) =>
+        latest?.Commit == commit ? [.. latest.LeftOut.Where(name => !asked.Contains(name))] : [];
+
     private static IEnumerable<PlanCheckRow> Carried(IReadOnlyList<CarriedCheck>? carried) =>
         (carried ?? []).Select(check => new PlanCheckRow(check.Check, PlanCheckState.Carried) { CarriedBy = check });
+
+    private static IEnumerable<PlanCheckRow> Skipped(IReadOnlyList<string>? skipped) =>
+        (skipped ?? []).Select(name => new PlanCheckRow(name, PlanCheckState.Skipped));
 
     private static List<PlanCheckRow> Finished(
         string commit, IReadOnlyList<CarriedCheck> carried, IReadOnlyList<string> passed, IReadOnlyList<CheckTook>? took, PlanCheckRow? failed,
         IEnumerable<PlanCheckRow> kept, ChecksBegun? begun, IReadOnlyList<CheckPassedUnchanged> unchanged, IReadOnlyList<string>? asked = null,
-        IReadOnlyList<AdvisedCheck>? advised = null, IReadOnlyList<string>? keptBefore = null)
+        IReadOnlyList<AdvisedCheck>? advised = null, IReadOnlyList<string>? keptBefore = null, IReadOnlyList<string>? skipped = null)
     {
         var order = (asked ?? begun?.Checks ?? []).ToList();
         List<PlanCheckRow> ran = [.. Marked([.. passed.Select(name => Passed(name, commit, took, unchanged)), .. (advised ?? []).Select(Advised)], keptBefore)];
@@ -185,7 +207,7 @@ public sealed record PlanChecksRun(string Commit, BranchFailure Why, IReadOnlyLi
         }
 
         // An advisory check ran among the others, not after them.
-        List<PlanCheckRow> rows = [.. kept, .. Carried(carried), .. ran.OrderBy(row => order.IndexOf(row.Name))];
+        List<PlanCheckRow> rows = [.. kept, .. Carried(carried), .. Skipped(skipped), .. ran.OrderBy(row => order.IndexOf(row.Name))];
 
         // What a failed run left unrun is known only from the run's own record of the checks it was to make.
         rows.AddRange(order.Where(name => rows.All(row => row.Name != name)).Select(name => new PlanCheckRow(name, PlanCheckState.ToRun)));

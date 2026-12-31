@@ -57,8 +57,8 @@ public static class PlanSummary
         sb.Append('\n');
         Section(sb, "Mends", state.Tasks.Where(task => task.Steps.Count == 0).Select(task => $"- {Name(task)}: {Ended(task, events)}"));
         Section(sb, "Landings", events.Select(Landing).Where(line => line is not null).Select(line => line!));
-        Section(sb, "Carried after taking in", events.Select(TookIn).Where(line => line is not null).Select(line => line!));
-        Section(sb, "Carried after a task's merge", events.Select(TaskMerge).Where(line => line is not null).Select(line => line!));
+        Section(sb, $"{NotRunHeading(events.OfType<BranchChecked>().Where(x => x.TaskId.Length == 0))} after taking in", events.Select(TookIn).Where(line => line is not null).Select(line => line!));
+        Section(sb, $"{NotRunHeading(events.OfType<BranchChecked>().Where(x => x.TaskId.Length > 0))} after a task's merge", events.Select(TaskMerge).Where(line => line is not null).Select(line => line!));
         Section(sb, "Kept over a restart", events.Select(KeptOnBranch).Where(line => line is not null).Select(line => line!));
         Section(sb, "Changes", events.Select(Change).Where(line => line is not null).Select(line => line!));
 
@@ -191,8 +191,8 @@ public static class PlanSummary
 
     private static string? Landing(PlanEvent e) => e switch
     {
-        LandingChecked x when x.Carried.Count > 0 || x.Kept is not null || DidNotHold(x.Advised).Length > 0 =>
-            $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}.{DidNotHold(x.Advised)}{(x.Carried.Count > 0 ? $" {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0, Advised: null, LeftOut: null }).Said()}" : "")}{KeptFromBefore(x.Kept)}",
+        LandingChecked x when x.Carried.Count > 0 || x.Skipped is not null || x.Kept is not null || DidNotHold(x.Advised).Length > 0 =>
+            $"- {Stamp(x.At)} gate {x.Gate}: checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}.{DidNotHold(x.Advised)}{(CarriedRun.Of(x) is { Any: true } notRun ? $" {notRun.Said()}" : "")}{KeptFromBefore(x.Kept)}",
         BranchRechecked x when DidNotHold(x.Advised).Length > 0 =>
             $"- {Stamp(x.At)} {(x.Gate is { } gate ? $"gate {gate}: " : "")}checks run again at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}.{DidNotHold(x.Advised)}",
         ChoiceAnswered x => $"- {Stamp(x.At)} {(x.Gate is null ? "" : $"gate {x.Gate}: ")}choice {x.Choice.Step} answered{By(x.By)}: {x.Said()}",
@@ -204,13 +204,16 @@ public static class PlanSummary
         _ => null,
     };
 
-    private static string? TookIn(PlanEvent e) => e is BranchChecked { Carried.Count: > 0, TaskId.Length: 0 } x
-        ? $"- {Stamp(x.At)} checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}"
+    private static string? TookIn(PlanEvent e) => e is BranchChecked { TaskId.Length: 0 } x && CarriedRun.Of(x) is { Any: true } notRun
+        ? $"- {Stamp(x.At)} checks at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {notRun.Said()}"
         : null;
 
-    private static string? TaskMerge(PlanEvent e) => e is BranchChecked { Carried.Count: > 0, TaskId.Length: > 0 } x
-        ? $"- {Stamp(x.At)} checks of task {x.TaskId}'s merge at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {new CarriedRun(x.Commit, x.Carried, x is { Failed: null, Passed.Count: 0 }).Said()}"
+    private static string? TaskMerge(PlanEvent e) => e is BranchChecked { TaskId.Length: > 0 } x && CarriedRun.Of(x) is { Any: true } notRun
+        ? $"- {Stamp(x.At)} checks of task {x.TaskId}'s merge at {Short(x.Commit)}{(x.Failed is { } check ? $", where '{check}' failed" : "")}. {notRun.Said()}"
         : null;
+
+    // A log with no skip keeps the heading it had.
+    private static string NotRunHeading(IEnumerable<BranchChecked> runs) => runs.Any(x => x.Skipped is not null) ? "Carried or skipped" : "Carried";
 
     // A landing's are said with its line under Landings.
     private static string? KeptOnBranch(PlanEvent e) => e is BranchChecked { Kept: not null } x

@@ -24,11 +24,45 @@ internal static class ChecksLock
             return null;
         }
     }
+
+    /// <summary>
+    /// The lock of the checks of one commit of that plan, which every run of them but a recheck holds; null while
+    /// another run has it. The system frees it when its process dies; on Windows its file goes with it then too,
+    /// elsewhere only when it is let go. The server takes the plan's lock before this one and a driver takes only
+    /// this one, so neither waits for the other in a ring.
+    /// </summary>
+    /// <exception cref="IOException">The file cannot be made, as <see cref="UnauthorizedAccessException"/> says too.</exception>
+    public static IDisposable? TryTakeAt(string worktrees, string commit)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(worktrees)!);
+        var file = $"{worktrees}.{commit}.checks.lock";
+        for (var tries = 1; ; tries++)
+        {
+            try
+            {
+                return new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException e) when (Held(e))
+            {
+                return null;
+            }
+            // Windows denies access to a file that is being deleted, as one just let go is, until its last handle closes.
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && tries < 100 && !Directory.Exists(file))
+            {
+                Thread.Sleep(20);
+            }
+        }
+    }
+
+    // A sharing or lock violation on Windows; elsewhere the error of a lock that would have to be waited for.
+    private static bool Held(IOException e) => OperatingSystem.IsWindows()
+        ? (e.HResult & 0xFFFF) is 32 or 33
+        : e.HResult == (OperatingSystem.IsMacOS() || OperatingSystem.IsFreeBSD() ? 35 : 11);
 }
 
 /// <summary>A failed check of a plan's branch that is to be run again.</summary>
 /// <param name="Commit">The commit it failed at, which it is run on.</param>
-/// <param name="Checks">The one that failed and those that run left unrun, none it carried among them.</param>
+/// <param name="Checks">The one that failed and those that run left unrun, none carried or skipped at the commit among the latter.</param>
 public sealed record FailedChecks(BranchFailure Of, string Commit, IReadOnlyList<string> Checks)
 {
     /// <summary>The gate of a landing's checks, where a full run is of one.</summary>
@@ -104,6 +138,9 @@ public sealed partial class PlanBranches
 
     private IDisposable? TakeChecks(PlanLog log) => ChecksLock.TryTake(Driver.WorktreeRootOf(repository.MainRootFolder, log.Plan.ToString()));
 
+    private IDisposable? TakeCommit(PlanLog log, string commit) =>
+        ChecksLock.TryTakeAt(Driver.WorktreeRootOf(repository.MainRootFolder, log.Plan.ToString()), commit);
+
     /// <summary>
     /// Takes up every check at the tip of a plan's branch, to be run there whether or not one failed or was carried.
     /// The landing's checks where a landing is shown, held, approved or failing at the tip, the ordinary ones
@@ -178,7 +215,8 @@ public sealed partial class PlanBranches
 
     /// <summary>
     /// A run stops at the first check that fails and is not advisory, so those listed after it have not run on that
-    /// commit, and have not passed there unless that run carried them.
+    /// commit, and have not passed there unless that run carried them. What it carried or skipped is not run again, but
+    /// for the failed check: a full run of the commit may have run that one since, and failed.
     /// </summary>
     private IReadOnlyList<string> Unpassed(PlanLog log, SalonConfig config, BranchFailure of, BranchEscalation escalation)
     {
@@ -189,17 +227,17 @@ public sealed partial class PlanBranches
             _ => config.OrdinaryChecks,
         };
         var from = list.ToList().IndexOf(escalation.Check);
-        var carried = log.Read()
+        var (carried, skipped) = log.Read()
             .Select(e => e switch
             {
-                LandingChecked x when of == BranchFailure.ForLanding && x.Commit == escalation.Commit => x.Carried,
-                BranchChecked { TaskId.Length: > 0 } x when of == BranchFailure.AfterTask && x.Commit == escalation.Commit => x.Carried,
-                BranchChecked { TaskId.Length: 0 } x when of == BranchFailure.AfterTakingIn && x.Commit == escalation.Commit => x.Carried,
-                _ => null,
+                LandingChecked x when of == BranchFailure.ForLanding && x.Commit == escalation.Commit => (x.Carried, x.Skipped),
+                BranchChecked { TaskId.Length: > 0 } x when of == BranchFailure.AfterTask && x.Commit == escalation.Commit => (x.Carried, x.Skipped),
+                BranchChecked { TaskId.Length: 0 } x when of == BranchFailure.AfterTakingIn && x.Commit == escalation.Commit => (x.Carried, x.Skipped),
+                _ => (Carried: (IReadOnlyList<CarriedCheck>?)null, Skipped: (IReadOnlyList<string>?)null),
             })
-            .LastOrDefault(found => found is not null) ?? [];
+            .LastOrDefault(found => found.Carried is not null);
         List<string> checks = from < 0 ? [escalation.Check, .. list] : [.. list.Skip(from)];
-        checks.RemoveAll(name => carried.Any(c => c.Check == name));
+        checks.RemoveAll(name => name != escalation.Check && (carried?.Any(c => c.Check == name) == true || skipped?.Contains(name) == true));
         if (checks.FirstOrDefault(name => name != Plans.CheckName && !config.Checks.ContainsKey(name)) is { } unknown)
         {
             throw Refused($"The repository has no check '{unknown}' any more, so it cannot be run again.");

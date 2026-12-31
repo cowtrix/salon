@@ -285,6 +285,43 @@ public class PlanRecheckTests
         Assert.Null(Log(repo).State().Failing);
     }
 
+    [Theory]
+    [InlineData(BranchFailure.ForLanding, false)]
+    [InlineData(BranchFailure.ForLanding, true)]
+    [InlineData(BranchFailure.AfterTask, false)]
+    [InlineData(BranchFailure.AfterTask, true)]
+    [InlineData(BranchFailure.AfterTakingIn, false)]
+    [InlineData(BranchFailure.AfterTakingIn, true)]
+    public async Task A_recheck_runs_the_failed_check_though_an_earlier_run_of_the_commit_carried_or_skipped_it(BranchFailure of, bool skipping)
+    {
+        using var repo = await Merged();
+        var tip = Branches(repo).Plan;
+        string[] left = ["build", of == BranchFailure.ForLanding ? "process" : "test"];
+        IReadOnlyList<CarriedCheck> carried = skipping ? [] : [.. left.Select(name => new CarriedCheck(name, "a1", 1))];
+        var skipped = skipping ? left : null;
+        Log(repo).Append(TimeProvider.System, _ => of == BranchFailure.ForLanding
+            ? new LandingChecked { Gate = "b", Commit = tip, Carried = carried, Skipped = skipped }
+            : new BranchChecked { Commit = tip, TaskId = of == BranchFailure.AfterTask ? "t" : "", Carried = carried, Skipped = skipped });
+        await RecheckAll(repo, Checks(failing: Build));
+        var failing = Checks(failing: Build);
+
+        await Recheck(repo, failing);
+
+        Assert.Equal([Build], failing.Table.CommandLines);
+        var state = Log(repo).State();
+        Assert.Equal(("build", tip), (state.FailureOf(of)?.Check, state.FailureOf(of)?.Commit));
+        Assert.Null(state.Landing);
+        var passing = Checks();
+
+        var passed = Assert.Single(await Recheck(repo, passing));
+
+        Assert.Equal([Build], passing.Table.CommandLines);
+        Assert.Equal(["build"], passed.Checks);
+        state = Log(repo).State();
+        Assert.Null(state.FailureOf(of));
+        Assert.Equal(of == BranchFailure.ForLanding ? new PlanLanding("b", tip) : null, state.Landing);
+    }
+
     [Fact]
     public async Task A_full_run_of_a_held_landing_runs_the_landings_checks_and_keeps_its_gate_held()
     {

@@ -77,6 +77,77 @@ public class PlanChecksRunTests
     }
 
     [Fact]
+    public void A_skipped_check_has_a_row_of_its_own_while_the_run_is_under_way_and_after_it_and_is_never_passed()
+    {
+        var carried = new CarriedCheck("build", Earlier, 1);
+        var begun = Landing([]) with { Checks = ["process"], Carried = [carried], Skipped = ["test"] };
+        var ended = new LandingChecked { Gate = "b", Commit = Commit, Passed = ["process"], Carried = [carried], Skipped = ["test"] };
+        IReadOnlyList<(string, PlanCheckState)> rows = [("build", PlanCheckState.Carried), ("test", PlanCheckState.Skipped)];
+
+        var under = Fold(begun).LatestRun!;
+        var run = Fold(begun, ended).LatestRun!;
+        var none = Fold(new BranchChecked { Commit = Commit, Carried = [carried], Skipped = ["test"] }).LatestRun!;
+
+        Assert.Equal([.. rows, ("process", PlanCheckState.Running)], Rows(under));
+        Assert.Equal([.. rows, ("process", PlanCheckState.Passed)], Rows(run));
+        Assert.Equal((false, true), (run.NoneRan, none.NoneRan));
+        Assert.Equal(rows, Rows(none));
+    }
+
+    [Fact]
+    public void A_run_that_left_an_advisory_check_out_and_ran_none_says_so_and_names_the_one_left_out()
+    {
+        var landing = new LandingChecked { Gate = "b", Commit = Commit, Skipped = ["test"], LeftOut = ["lint"] };
+
+        var run = Fold(landing).LatestRun!;
+
+        Assert.Equal((true, true), (run.NoneRan, CarriedRun.Of(landing).NoneRan));
+        Assert.Equal([("test", PlanCheckState.Skipped)], Rows(run));
+        Assert.Equal(["lint"], run.LeftOut);
+    }
+
+    [Fact]
+    public void A_recheck_of_a_failed_check_still_names_the_advisory_check_left_out()
+    {
+        var failed = new LandingChecked { Gate = "b", Commit = Commit, Failed = "process", LeftOut = ["lint"] };
+        var recheck = new ChecksBegun { Commit = Commit, Checks = ["process"], Why = BranchFailure.ForLanding, Gate = "b", Rechecked = true };
+        var passed = new BranchRechecked { Of = BranchFailure.ForLanding, Commit = Commit, Checks = ["process"], Passed = ["process"] };
+
+        Assert.Equal(["lint"], Fold(failed, recheck).LatestRun!.LeftOut);
+        Assert.Equal(["lint"], Fold(failed, recheck, passed).LatestRun!.LeftOut);
+    }
+
+    [Fact]
+    public void A_carried_check_is_listed_as_carried_no_more_once_a_recheck_of_every_check_has_run_it()
+    {
+        var failed = new LandingChecked { Gate = "b", Commit = Commit, Failed = "process", Carried = [new CarriedCheck("build", Earlier, 1)] };
+        var passed = new BranchRechecked { Of = BranchFailure.ForLanding, Commit = Commit, Checks = ["build", "process"], Passed = ["build", "process"], All = true };
+
+        Assert.Equal(["build"], Fold(failed).CarriedAt(BranchFailure.ForLanding, Commit)!.Checks.Select(check => check.Check));
+        Assert.Equal([], Fold(failed, passed).CarriedAt(BranchFailure.ForLanding, Commit)?.Checks ?? []);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_recheck_leaves_a_skipped_check_as_it_was_unless_it_asked_for_every_check(bool all)
+    {
+        IReadOnlyList<string> asked = all ? ["test", "process"] : ["process"];
+        var failed = new LandingChecked { Gate = "b", Commit = Commit, Failed = "process", Skipped = ["test"] };
+        var recheck = new ChecksBegun { Commit = Commit, Checks = asked, Why = BranchFailure.ForLanding, Gate = "b", Rechecked = true };
+        var passed = new BranchRechecked { Of = BranchFailure.ForLanding, Commit = Commit, Checks = asked, Passed = asked, All = all };
+        var test = all ? PlanCheckState.Passed : PlanCheckState.Skipped;
+
+        var under = Fold(failed, recheck).LatestRun!;
+        var ended = Fold(failed, recheck, passed);
+
+        Assert.Equal(all ? PlanCheckState.Running : PlanCheckState.Skipped, Assert.Single(under.Checks, row => row.Name == "test").State);
+        Assert.Equal(test, Assert.Single(ended.LatestRun!.Checks, row => row.Name == "test").State);
+        // What the plan keeps of the landing says the same.
+        Assert.Equal(all ? [] : ["test"], ended.CarriedAt(BranchFailure.ForLanding, Commit)?.Skipped ?? []);
+    }
+
+    [Fact]
     public void A_check_run_again_shows_both_runs_and_a_recheck_keeps_what_the_run_before_it_passed()
     {
         var rerun = new CheckRerun { Check = "test", First = "one", Second = "two" };

@@ -329,7 +329,7 @@ public sealed partial class PlanBranches(
 
     /// <summary>
     /// Runs the checks a task runs on the plan's branch as taking the repository's branch in left it,
-    /// those carried from an earlier commit left out, and records what they said in the plan's log. A check that
+    /// those carried or skipped left out (<see cref="NotRun"/>), and records what they said in the plan's log. A check that
     /// fails is an escalation about the branch.
     /// A run the branch moves past is stopped and recorded as that, and the checks are owed where it moved to.
     /// Nothing is recorded when the checks could not be run or were cut off, so they are still owed, as they are
@@ -351,7 +351,14 @@ public sealed partial class PlanBranches(
         }
 
         using var running = TakeChecks(log);
-        if (running is null || log.State() is not { Declined: null, Owed: { } commit, Branch: { } branch })
+        if (running is null || log.State().Owed is not { } owed)
+        {
+            return true;
+        }
+
+        // Read again under the commit's lock: a driver that had it may have recorded a result since.
+        using var atCommit = TakeCommit(log, owed);
+        if (atCommit is null || log.State() is not { Declined: null, Owed: { } commit, Branch: { } branch } || commit != owed)
         {
             return true;
         }
@@ -366,7 +373,7 @@ public sealed partial class PlanBranches(
         };
         try
         {
-            if (await RunAsync(log, false, branch, config, config.OrdinaryChecks, begun, aborts, cancellationToken) is not var (ran, carried, _))
+            if (await RunAsync(log, false, branch, config, config.OrdinaryChecks, begun, aborts, cancellationToken) is not var (ran, notRun, _))
             {
                 RecordStopped(log, null, commit, false);
                 return true;
@@ -377,7 +384,8 @@ public sealed partial class PlanBranches(
                 Commit = commit,
                 Failed = ran.Failed,
                 Passed = ran.Passed,
-                Carried = carried,
+                Carried = notRun.Carried,
+                Skipped = notRun.Skipped,
                 Kept = ran.Kept,
                 Output = ran.Said,
                 Report = ran.Report,
@@ -405,8 +413,8 @@ public sealed partial class PlanBranches(
     }
 
     /// <summary>
-    /// Runs the checks of a landing on the plan's branch, at a commit where a gate is reached, those carried from an
-    /// earlier landing's left out, and records what they said: passing, the gate is shown. Nothing is run where they
+    /// Runs the checks of a landing on the plan's branch, at a commit where a gate is reached, those carried or
+    /// skipped left out, and records what they said: passing, the gate is shown. Nothing is run where they
     /// were run for the commit already, or the branch waits on something else. A run the branch moves past is stopped and recorded as that, as is
     /// the dropping of the result of checks that ended before the move was seen. Where the landing is approved already
     /// at the commit, its advisory checks are left out, and recorded as that: none could change what lands.
@@ -424,7 +432,13 @@ public sealed partial class PlanBranches(
         }
 
         using var running = TakeChecks(log);
-        if (running is null || !Due(log.State()))
+        if (running is null)
+        {
+            return true;
+        }
+
+        using var atCommit = TakeCommit(log, commit);
+        if (atCommit is null || !Due(log.State()))
         {
             return true;
         }
@@ -435,7 +449,7 @@ public sealed partial class PlanBranches(
         var approved = log.State().Approving == new PlanLanding(gate, commit);
         try
         {
-            if (await RunAsync(log, true, log.State().Branch!, config, config.LandingChecks, begun, aborts, cancellationToken, approved ? config.Advisory.ContainsKey : null) is not var (ran, carried, leftOut))
+            if (await RunAsync(log, true, log.State().Branch!, config, config.LandingChecks, begun, aborts, cancellationToken, approved ? config.Advisory.ContainsKey : null) is not var (ran, notRun, leftOut))
             {
                 RecordStopped(log, gate, commit, false);
                 return true;
@@ -447,7 +461,7 @@ public sealed partial class PlanBranches(
                 _quoting.Record(repository, log, gate, commit);
             }
 
-            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Advised = ran.Advised, LeftOut = leftOut, Carried = carried, Kept = ran.Kept, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
+            var made = log.Append(_time, plan => !Due(plan) ? null : new LandingChecked { Gate = gate, Commit = commit, Held = HoldsGates && ran.Failed is null && plan.Approving?.Gate != gate, Failed = ran.Failed, Passed = ran.Passed, Advised = ran.Advised, LeftOut = leftOut, Carried = notRun.Carried, Skipped = notRun.Skipped, Kept = ran.Kept, Output = ran.Said, Report = ran.Report, Rerun = ran.Rerun, FailedTests = ran.FailedTests, Took = ran.Took });
             if (made is null)
             {
                 RecordStopped(log, gate, commit, true);
@@ -479,25 +493,25 @@ public sealed partial class PlanBranches(
         });
 
     /// <summary>
-    /// Runs checks on a commit of a plan's branch, those carried left out and those kept (<see cref="Resumed"/>) not
-    /// run again, for as long as the branch stays there.
+    /// Runs checks on a commit of a plan's branch, those carried or skipped left out and those kept
+    /// (<see cref="Resumed"/>) not run again, for as long as the branch stays there.
     /// Null where it left the commit first: nothing more is run, a claim held or waited for is let go and the
-    /// worktree is removed. Where there is nothing to run, no worktree is made, and where all is carried or left out,
-    /// where the branch is is not asked.
+    /// worktree is removed. Where there is nothing to run, no worktree is made, and where all is carried, skipped or
+    /// left out, where the branch is is not asked.
     /// </summary>
-    /// <param name="leaveOut">Which of those not carried are not to be run, given back by name; null where all are run.</param>
-    private async Task<(Ran Ran, IReadOnlyList<CarriedCheck> Carried, IReadOnlyList<string>? LeftOut)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken, Func<string, bool>? leaveOut = null)
+    /// <param name="leaveOut">Which of those neither carried nor skipped are not to be run, given back by name; null where all are run.</param>
+    private async Task<(Ran Ran, ChecksNotRun NotRun, IReadOnlyList<string>? LeftOut)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken, Func<string, bool>? leaveOut = null)
     {
         var commit = begun.Commit;
-        var carried = Carried(repository, log, landing, config, checks, commit);
-        List<string> left = [.. checks.Where(name => carried.All(c => c.Check != name))];
-        var resumed = Resumed(log, config, left, begun with { Carried = carried });
+        var notRun = NotRun(repository, log, landing, config, checks, commit);
+        List<string> left = [.. checks.Where(name => !notRun.Has(name))];
+        var resumed = Resumed(log, config, left, begun with { Carried = notRun.Carried, Skipped = notRun.Skipped });
         // A kept check has said what it will say, so it is not left out.
         IReadOnlyList<string>? leftOut = leaveOut is not null && left.Where(name => leaveOut(name) && resumed.Kept?.Contains(name) != true).ToList() is { Count: > 0 } omitted ? omitted : null;
         left.RemoveAll(name => leftOut?.Contains(name) == true);
         if (left.Count == 0)
         {
-            return (new Ran(null, "", []), carried, leftOut);
+            return (new Ran(null, "", []), notRun, leftOut);
         }
 
         if (HasLeft(branch, commit))
@@ -511,7 +525,7 @@ public sealed partial class PlanBranches(
         var watching = WatchAsync(branch, commit, overtaken, ended.Token);
         try
         {
-            return await RunInWorktreeAsync(log, config, left, resumed, aborts, running.Token) is { } ran ? (ran with { Kept = resumed.Kept }, carried, leftOut) : null;
+            return await RunInWorktreeAsync(log, config, left, resumed, aborts, running.Token) is { } ran ? (ran with { Kept = resumed.Kept }, notRun, leftOut) : null;
         }
         catch (OperationCanceledException) when (overtaken.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
         {

@@ -115,6 +115,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>The checks not run, since nothing they read changed.</summary>
     public IReadOnlyList<string> SkippedChecks { get; init; } = [];
 
+    /// <summary>Why the checks of the task's merge into its plan's branch could not be run, where they could not.</summary>
+    public string? Unchecked { get; init; }
+
     /// <summary>The task waits after stopping at twice its step's estimate.</summary>
     public bool StepStop { get; init; }
 }
@@ -1590,6 +1593,9 @@ public sealed class Driver
         /// <summary>A kept raise was recorded after the task had stopped at its bound, so the task is to go on.</summary>
         private bool _resumed;
 
+        /// <summary>Why the checks of the task's merge into its plan's branch could not be run.</summary>
+        private string? _unchecked;
+
         public void Holding(TaskLock held) => _held = held;
 
         public void Failed() => _failed = true;
@@ -2495,6 +2501,7 @@ public sealed class Driver
             Declined = State.GivenUp,
             Paused = State.Outcome == TaskOutcome.Paused ? _store.ReadAll().OfType<TaskPaused>().LastOrDefault() : null,
             StepStop = State.StepStop,
+            Unchecked = _unchecked,
             SkippedChecks = [.. State.SkippedChecks],
             CatalogueUncommitted = State.CatalogueUncommitted,
             Fault = State is { Outcome: TaskOutcome.Escalated, Faulted: true, CurrentStep: { } step } ? State.Results.GetValueOrDefault(step) : null,
@@ -3291,6 +3298,8 @@ public sealed class Driver
         /// </summary>
         public async Task CheckPlanBranchAsync(CancellationToken cancellationToken)
         {
+            // Of this run: an earlier one's reason does not stand over a result recorded since.
+            _unchecked = null;
             if (Plan is not { } log || State.Merge is not { Commit: { } commit } || Checked(log, commit))
             {
                 return;
@@ -3302,13 +3311,58 @@ public sealed class Driver
                 return;
             }
 
-            // Once a commit, and only where a result could end it: a landing sent back has undone the merge.
-            void Hold() => log.Append(driver._time, plan =>
-                plan.Checked.Contains(commit) || plan.HeldChecks.Any(held => held.Commit == commit)
-                || plan.Rejected is not null || plan.Declined is not null || plan.Tasks.Any(task => task.TaskId == taskId && task.Discarded)
-                    ? null
-                    : new ChecksHeld { Commit = commit, TaskId = taskId });
+            try
+            {
+                // Held until the run is ended: a run that never had it must not record the other as cut off.
+                using var atCommit = await WaitForCommitAsync(log, commit, cancellationToken);
+                // The run it waited for may have recorded the result.
+                if (atCommit is null || Checked(log, commit))
+                {
+                    return;
+                }
 
+                await CheckPlanCommitAsync(log, commit, names, cancellationToken);
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
+            {
+                // Not recorded, so `salon merge` runs them again.
+                _unchecked = $"the checks of the plan's branch could not be run: {e.Message}";
+            }
+        }
+
+        // Once a commit, and only where a result could end it: a landing sent back has undone the merge.
+        private void HoldChecks(PlanLog log, string commit) => log.Append(driver._time, plan =>
+            plan.Checked.Contains(commit) || plan.HeldChecks.Any(held => held.Commit == commit)
+            || plan.Rejected is not null || plan.Declined is not null || plan.Tasks.Any(task => task.TaskId == taskId && task.Discarded)
+                ? null
+                : new ChecksHeld { Commit = commit, TaskId = taskId });
+
+        /// <summary>
+        /// The lock of a commit of the plan's branch, waited for while another run has it; null where a pause ends
+        /// the wait, which is recorded as the checks held.
+        /// </summary>
+        private async Task<IDisposable?> WaitForCommitAsync(PlanLog log, string commit, CancellationToken cancellationToken)
+        {
+            var worktrees = WorktreeRootOf(Repo.MainRootFolder, log.Plan.ToString());
+            IDisposable? taken;
+            while ((taken = ChecksLock.TryTakeAt(worktrees, commit)) is null)
+            {
+                // An abort pauses too, and cancels rather than holds.
+                cancellationToken.ThrowIfCancellationRequested();
+                if (HoldsNow())
+                {
+                    HoldChecks(log, commit);
+                    return null;
+                }
+
+                await Task.Delay(driver.RunningPoll, driver._time, cancellationToken);
+            }
+
+            return taken;
+        }
+
+        private async Task CheckPlanCommitAsync(PlanLog log, string commit, List<string> names, CancellationToken cancellationToken)
+        {
             try
             {
                 string? failed = null;
@@ -3316,14 +3370,15 @@ public sealed class Driver
                 FailureReport? report = null;
                 CheckRerun? rerun = null;
                 IReadOnlyList<string>? failedTests = null;
-                var carried = PlanBranches.Carried(Repo, log, false, config, names, commit, taskId, TaskRuns());
-                var remaining = names.Where(name => carried.All(c => c.Check != name)).ToList();
+                var notRun = PlanBranches.NotRun(Repo, log, false, config, names, commit, taskId, TaskRuns());
+                var remaining = names.Where(name => !notRun.Has(name)).ToList();
                 var begun = PlanBranches.Resumed(log, config, remaining, new ChecksBegun
                 {
                     Commit = commit,
                     Checks = remaining,
                     Marks = PlanBranches.Marks(config, remaining),
-                    Carried = carried.Count > 0 ? carried : null,
+                    Carried = notRun.Carried.Count > 0 ? notRun.Carried : null,
+                    Skipped = notRun.Skipped,
                     Why = BranchFailure.AfterTask,
                     TaskId = taskId,
                 });
@@ -3334,7 +3389,7 @@ public sealed class Driver
                 // Looked at before the run is recorded as begun, so that one that starts nothing records no beginning.
                 if (toRun.Count > 0 && HoldsNow())
                 {
-                    Hold();
+                    HoldChecks(log, commit);
                     return;
                 }
 
@@ -3416,7 +3471,7 @@ public sealed class Driver
 
                 if (held)
                 {
-                    Hold();
+                    HoldChecks(log, commit);
                     return;
                 }
 
@@ -3428,7 +3483,8 @@ public sealed class Driver
                     TaskId = taskId,
                     Failed = failed,
                     Passed = passed,
-                    Carried = carried,
+                    Carried = notRun.Carried,
+                    Skipped = notRun.Skipped,
                     Kept = begun.Kept,
                     Output = said,
                     Report = report,
@@ -3437,10 +3493,6 @@ public sealed class Driver
                     Took = took,
                     Overtaken = plan.Checked.Any(later => later != commit && Repo.IsAncestor(commit, later)),
                 });
-            }
-            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException or JsonException)
-            {
-                // Not recorded, so `salon merge` runs them again.
             }
             finally
             {

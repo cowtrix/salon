@@ -251,6 +251,7 @@ public static class Scenes
         (new("behind-main", "a plan that runs with a step under way that started without main", false), BehindMain),
         (new("landing-failed", "a plan whose landing failed a check, opened with its report and its two runs, and one check left unrun", false), LandingFailed),
         (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
+        (new("landing-skipped", "a plan whose landing waits with one check carried and one skipped, so that none was run", false), LandingSkipped),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("landing-accounts", "a plan at a gate that quotes only accounts, three with one opening, and a plan whose gate mixes an account, a file passage with a wide table and a link, an account of another plan's step and one of a step it does not have", false), LandingAccounts),
         (new("landing-ask", "a plan at a gate that quotes a passage, names one that is not there and quotes a cut one, whose Desk has answered two questions about them in one reply, one source no longer readable", false), world => LandingAsk(world)),
@@ -2860,6 +2861,31 @@ public static class Scenes
             Gate = "b",
             At = MockWorld.Start.AddMinutes(-1),
             End = PlanRunEnd.Failed,
+        });
+    }
+
+    /// <summary>A landing that waits for approval, with one check carried and one skipped: nothing ran on its commit.</summary>
+    private static void LandingSkipped(MockWorld world)
+    {
+        ChecksPlan(world);
+        var carried = new CarriedCheck("build", "59e2620f13aa", 2);
+        world.ShowRun(new PlanChecksRun("867d7771a2b3", BranchFailure.ForLanding,
+        [
+            new PlanCheckRow("build", PlanCheckState.Carried) { CarriedBy = carried },
+            new PlanCheckRow("test", PlanCheckState.Skipped),
+        ])
+        {
+            Gate = "b",
+            At = MockWorld.Start.AddMinutes(-2),
+            End = PlanRunEnd.Passed,
+        });
+        world.ShownAs(plan => plan with
+        {
+            Landing = new PlanLandingView("b", "**Landing.** The faster tests land.", "867d7771a2b3", true, false)
+            {
+                Carried = new CarriedRun("867d7771a2b3", [carried], true) { Skipped = ["test"] },
+            },
+            Steps = [.. plan.Steps.Select(s => s.Gate ? s with { State = PlanStepState.Running } : s)],
         });
     }
 

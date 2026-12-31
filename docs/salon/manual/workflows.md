@@ -633,33 +633,68 @@ catalogue, matches its `ignores`. Which runs say how it stood depends on the com
 - for a task's merge, a taking in, or a recheck: the runs on the plan's branch, which are
   those of a task's merge, a taking in and a recheck. A task's merge reads, besides, its own
   check step, at the commit that step checked: its passes with no rerun and its failures. A
-  skipped check, and a pass that needed a rerun, count for nothing;
+  skipped check, and a pass that needed a rerun, count for nothing. A task's merge and a
+  taking in also read what a landing's run or recheck said at the very commit they check: its
+  own results, not what it carried, and only for the checks they run. At any other commit they
+  read no run of a landing;
 - for a landing: the landings' runs, and the branch's runs for each check that is not
-  `landing: true`. A landing's run is read by no merge.
+  `landing: true`.
+
+So runs at one commit share passes. A check with `ignores` whose newest result at the commit is
+a pass, one that needed a rerun included, is carried from that commit. A check that failed there
+is run again, also where it passed there before. Runs of one plan's branch at one commit take
+turns, so that the second reads what the first said: the server leaves its checks owed and looks
+again, and a task whose merge is checked waits, until a pause or an abort. Runs at different
+commits go side by side, and a recheck waits for no task's run.
+
+The record of each run read also names the checks it carried. Each such entry is a pass at
+the commit it was carried from, by the task whose check step passed it there where one did, so
+a later carry compares paths from where the check really ran. An entry is no run: it counts only where no
+run that is read says how the check stood at that commit.
 
 A check that failed at the newest such commit is not carried. A check with no `ignores`
 always runs.
+
+A pass that a run of the plan's branch got only on a rerun is still how the check stood at its
+commit: it is carried to that commit, and no older pass is reached past it. It is carried to no
+other commit until a later run passes the check there without a rerun. A run that only kept
+the pass over a restart is no such run, and where the log does not tell whether a later result
+is of such a run, the check runs.
+
+A check of the plan's branch that is not carried is skipped, after a task's merge, after a
+taking in or at a landing, where it did not fail at the newest such commit, or no run says how
+it stood, and every path that differs between the repository's commit and the commit checked,
+less the catalogue, matches its `ignores`. The repository's commit is the one the plan's branch
+last took in, or was cut at or landed in; a mend's merge is judged against the commit it takes
+in, before that is recorded. So a plan of documents only merges its tasks and lands with no
+such check run, and code taken in from the repository's branch stops no skip, being on both
+sides. Where that commit is not known, or the paths cannot be compared, the check runs. An
+advisory check that did not pass counts as failed here, and a pass that needed a rerun does
+not. A skip is neither a pass nor a run: it is recorded apart from what passed and what was
+carried, and nothing is carried from it.
 
 A plan's task under a built-in workflow runs every ordinary check ([Workflows](#workflows)), so
 a slow check with no `ignores` runs for every step, in its task and again after its merge. Give
 it `ignores` for the paths it does not read, or mark it `landing: true` to run it at landings
 only.
 
-A task's merge may carry every check and run none; that is recorded as a run with nothing
-passed and every check carried. A merge adds the plan's document, ticked, and the task's
-record under `docs/salon/tasks/`. So a check's `ignores` must cover both, as
-`docs/salon/plans/**` and `docs/salon/tasks/**` do above, for a merge to carry it; otherwise
-the check runs at every merge.
+A task's merge may carry or skip every check and run none; that is recorded as a run with
+nothing passed. A merge adds the plan's document, ticked, and the task's record under
+`docs/salon/tasks/`. So a check's `ignores` must cover both, as `docs/salon/plans/**` and
+`docs/salon/tasks/**` do above, for a merge to carry or skip it; otherwise the check runs at
+every merge.
 
-`salon plan recheck <address> --all` runs every check at the branch's tip and ignores carries.
-It is recorded as a full run.
+`salon plan recheck <address> --all` runs every check at the branch's tip, those carried or
+skipped among them. It is recorded as a full run.
 
 ### What a run keeps over a restart
 
 Where the server ends in the middle of the checks of a plan's branch, the next run of the same
-commit and for the same reason (after main was taken in, after a task's merge, or at a gate)
-does not run again what had passed. It does not matter whether the server stopped in order or
-was killed, or how often: a later run keeps what both earlier runs passed.
+commit does not run again what had passed, whether either run is after main was taken in,
+after a task's merge or at a gate. It does not matter whether the server stopped in order or
+was killed, or how often: a later run keeps what both earlier runs passed. Once any run records
+a result at that commit, nothing is kept from the runs before it, and a run stopped because
+the branch moved keeps nothing.
 
 Kept are the checks that passed, an advisory check among them, where the check's command and the
 settings that bear on how it ends (its report reader, its time limit, whether it is advisory,

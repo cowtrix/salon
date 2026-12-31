@@ -211,5 +211,6 @@ public class PlanCarriedTests
         Assert.True(Landing(Checked(Build)).Same(Landing(Checked(Build with { }))));
         Assert.False(Landing(Checked(Build)).Same(Landing(Checked(Process))));
         Assert.False(Landing(Checked(Build)).Same(Landing(new LandingChecked { Gate = "b", Commit = Commit, Passed = ["build"] })));
+        Assert.False(Landing(Checked(Build) with { Skipped = ["test"] }).Same(Landing(Checked(Build) with { Skipped = ["process"] })));
     }
 }

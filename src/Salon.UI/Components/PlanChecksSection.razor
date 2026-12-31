@@ -11,7 +11,7 @@
             <div><dt>Gate</dt><dd><b class="step-letter">@gate</b></dd></div>
         }
         <div><dt>Commit</dt><dd><code>@PlanChecksText.Short(Run.Commit)</code></dd></div>
-        <div><dt>State</dt><dd>@(Run.End switch { PlanRunEnd.Passed => "Passed", PlanRunEnd.Failed => "Failed", PlanRunEnd.Stopped => "Stopped", _ => "Under way" })</dd></div>
+        <div><dt>State</dt><dd>@State</dd></div>
     </dl>
 
     @foreach (var row in Run.Checks)
@@ -66,6 +66,9 @@
                     }
                 </CheckLine>
                 break;
+            case PlanCheckState.Skipped:
+                <CheckLine Name="@row.Name" Css="skipped" Sign="↷" Word="@($"skipped: {CheckSkipped.Why}")" />
+                break;
             case PlanCheckState.Running:
                 <CheckLine Name="@row.Name" Css="running" Sign="▸" Word="running">
                     @if (Clock is { } clock && Run.At != default)
@@ -82,6 +85,11 @@
                 break;
         }
     }
+
+    @if (Run.LeftOut.Count > 0)
+    {
+        <p class="muted">Advisory, not run on this commit: <code>@string.Join(", ", Run.LeftOut)</code></p>
+    }
 </section>
 
 @code {
@@ -91,6 +99,24 @@
     public PlanChecksRun Run { get; set; } = default!;
 
     private IPageClock? Clock => Parts.Clock;
+
+    // A run that ran nothing passed nothing.
+    private string State => Run.End switch
+    {
+        PlanRunEnd.Passed when Run.NoneRan => (Run.Checks.Any(row => row.State == PlanCheckState.Carried), Run.Checks.Any(row => row.State == PlanCheckState.Skipped)) switch
+        {
+            (true, false) => $"No check was run: {All}carried",
+            (false, _) => $"No check was run: {All}skipped ({CheckSkipped.Why})",
+            _ => $"No check was run: some carried, {(Run.LeftOut.Count == 0 ? "the rest" : "some")} skipped ({CheckSkipped.Why})",
+        },
+        PlanRunEnd.Passed => "Passed",
+        PlanRunEnd.Failed => "Failed",
+        PlanRunEnd.Stopped => "Stopped",
+        _ => "Under way",
+    };
+
+    // Not said of a run that left a check out.
+    private string All => Run.LeftOut.Count == 0 ? "all " : "";
 
     private string Why => (Run.Why, Run.Rechecked) switch
     {

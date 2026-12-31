@@ -79,6 +79,8 @@ public class PlanTaskCarryTests
     public async Task A_check_the_step_skipped_runs_on_the_merge()
     {
         using var repo = Planned(Ignoring(("build", [.. Plans, "src/**"])));
+        // A change of the plan's own that the build reads and the task's work is not part of.
+        repo.MoveBranch("tst/pl-1", repo.MakeCommit(repo.Rev("tst/pl-1"), new Dictionary<string, string?> { ["other.txt"] = "the plan's\n" }, "A change of the plan's branch"));
         var checks = new SimulatedChecks();
 
         await Start(repo, checks);

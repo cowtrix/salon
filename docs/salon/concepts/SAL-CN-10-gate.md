@@ -132,13 +132,29 @@ and the landing's checks are run on it: those `salon.json` names in
 not advisory pass the landing is recorded in the plan's log as shown, and when one of them
 fails none is and it is an escalation about the branch, which holds the plan only at that gate; checks that
 failed are run again only when the branch has moved. A run of the branch's checks that ended with no
-result, cut off or its server gone, is gone on with on the same commit: what had passed with the same
-command and settings is kept and named as kept, save salon's check of the plans. A gate is under way (running on the page) while its landing's checks run or wait their turn, and
+result, cut off or its server gone, is gone on with on the same commit by the next run there, after a
+merge, after a taking in or at a landing: what had passed with the same command and settings is kept
+and named as kept, save salon's check of the plans. A result recorded at the commit ends that. Runs of
+one plan's branch at one commit take turns. A gate is under way (running on the page) while its landing's checks run or wait their turn, and
 until the landing is shown or its checks fail; checks run for a task's merge or for taking in leave
 the gate as it was. A gate shown stands though the
 repository's branch moves. It is withdrawn when a task is merged into the plan's branch;
-the merge's checks are carried by the rule of a check's `ignores` and may run none, and a
-landing carries from the branch's runs for the checks that are not `landing: true`. It is
+the merge's checks are carried or skipped by the rules of a check's `ignores` and may run none,
+and a landing carries from the branch's runs for the checks that are not `landing: true`. A merge's
+run and a taking in's read a landing's results at the very commit they check, and at no other,
+so that runs at one commit share passes and run a failed check again. A check
+those runs carried counts as passed at the commit it was run at; a pass got only on a rerun is
+carried to no other commit. A check of the plan's branch that is not carried is skipped, after
+a merge, after a taking in or at a landing, where its newest run behind the commit did not
+fail, or there is none, and the commit differs from the repository's branch as the plan's
+branch holds it only in paths the check ignores. A skip is no pass, and nothing is carried
+from it. So a plan of documents only lands with no such check run. A skipped check is shown as
+skipped, with why, apart from those carried, and never as passed: on the plan's page, in `salon
+plan show`, in the plan's summary and in the plan's log as a task reads it. Where every check of a
+run was carried or skipped, each of these says that no check was run, also where the run left an
+advisory check out. On the page and in `salon
+plan show`, a check that `salon plan recheck SAL-PL-1 --all` has since run at the commit is no
+longer named as carried or skipped there. A gate shown is
 also withdrawn when a task's checks of its merge fail, which is an escalation of its own.
 A check given as `{ "run": "...", "landing": true }` is for landings only: `landing`
 must name it, and a workflow whose check step names it is refused.
@@ -157,9 +173,12 @@ delay can still reach about twice its minutes, and its waits come on top.
 
 Where the landing is approved already, and its checks run again only because the repository's
 branch was taken in, an advisory check is not run: it could not change what lands. One that can
-be carried is carried as usual. An approval given while the checks run leaves none out. Where
-the approval is then withdrawn and the gate stays shown, the gate and `salon plan show` name
-the advisory checks not run on that commit, until `salon plan recheck SAL-PL-1 --all` runs them.
+be carried is carried as usual, and one that can be skipped is skipped; neither is named as left
+out. An approval given while the checks run leaves none out. A check left out is neither carried,
+skipped nor passed. The Checks section, the gate and `salon plan show` name it as not run on that
+commit, also where the approval is then withdrawn and the gate stays shown, until `salon plan
+recheck SAL-PL-1 --all` runs it. The plan's log, as a task reads it, names it with the landing's
+checks.
 
 `salon plan show SAL-PL-1` says what waits, each task of the plan under way or stopped, and
 where the difference the landing holds is written. `salon plan decide SAL-PL-1 approve` lands it: the gate is ticked in the plan's

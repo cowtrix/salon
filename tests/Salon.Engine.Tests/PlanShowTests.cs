@@ -69,6 +69,71 @@ public sealed class PlanShowTests
     }
 
     [Theory]
+    [InlineData(false, "skipped")]
+    [InlineData(true, "carried or skipped")]
+    public void A_merge_whose_checks_were_all_skipped_or_carried_says_no_check_ran_and_which_was_which(bool carried, string said)
+    {
+        var repo = Approved();
+        new PlanLog(repo.Root, new Address("TST", "PL", 1)).Append(TimeProvider.System, _ => new BranchChecked
+        {
+            Commit = "2222222222222222",
+            TaskId = "TST-TK-1",
+            Carried = carried ? [new CarriedCheck("build", "1111111111111111", 1)] : [],
+            Skipped = ["test"],
+        });
+
+        var shown = Shown(repo);
+
+        Assert.Contains($"No check was run after TST-TK-1 was merged, at 222222222222; {said}:", shown);
+        Assert.Contains("  test: skipped: nothing it reads changed", shown);
+        Assert.DoesNotContain(shown, line => line.StartsWith("Checks ") || line.Contains("passed"));
+    }
+
+    [Theory]
+    // While it waits at the branch's tip, while it is approved and not merged, and once the branch has left it.
+    [InlineData(true, false, "tip")]
+    [InlineData(false, true, "tip")]
+    [InlineData(true, false, "approved")]
+    [InlineData(false, true, "approved")]
+    [InlineData(true, false, "moved")]
+    public void A_landing_that_left_an_advisory_check_out_and_ran_none_says_no_check_ran_and_names_each_apart(bool carried, bool skipped, string stands)
+    {
+        var repo = Approved();
+        var tip = repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1");
+        var commit = stands == "tip" ? tip : "2222222222222222";
+        var log = new PlanLog(repo.Root, new Address("TST", "PL", 1));
+        log.Append(TimeProvider.System, _ => new LandingChecked
+        {
+            Gate = "b",
+            Commit = commit,
+            Carried = carried ? [new CarriedCheck("build", "1111111111111111", 1)] : [],
+            Skipped = skipped ? ["test"] : null,
+            LeftOut = ["lint"],
+        });
+        if (stands == "approved")
+        {
+            log.Append(TimeProvider.System, _ => new LandingApproved { Gate = "b", Commit = commit });
+        }
+
+        var shown = Shown(repo);
+
+        Assert.Contains($"No check was run for the landing at gate b, at {commit[..12]}; {(carried ? "carried" : "skipped")}:", shown);
+        Assert.Contains("  Advisory, not run on this commit: 'lint'.", shown);
+        Assert.DoesNotContain(shown, line => line.Contains("passed the landing") || line.Contains("checks carried to it"));
+        Assert.All(shown.Where(line => line.Contains("'lint'")), line => Assert.Equal("  Advisory, not run on this commit: 'lint'.", line));
+        if (stands == "tip")
+        {
+            Assert.Contains(shown, line => line.Contains("had no check run on it for the landing"));
+        }
+
+        if (stands != "moved")
+        {
+            Assert.Contains(shown, line => line.StartsWith("  No check was run there. ", StringComparison.Ordinal)
+                && line.Contains(carried ? "Carried: 'build'" : "Skipped: 'test'"));
+        }
+    }
+
+    [Theory]
     [InlineData("Blue", "Green")]
     // Past the title, which is all that is otherwise the same.
     [InlineData("header", "footer")]

@@ -350,6 +350,49 @@ public class PlanSummaryTests
     }
 
     [Fact]
+    public void A_summary_and_the_cited_log_name_a_skipped_check_as_skipped_and_say_where_no_check_ran()
+    {
+        var events = Dispatched(
+            new PlanApproved { Plan = "TST-PL-1", Branch = "tst/pl-1", Document = Document, Base = "base", Into = "main", Steps = [new() { Letter = "a", Text = "A." }], Budget = 1000, Territory = ["src/**"] },
+            new BranchChecked { Commit = "m1", TaskId = "one", Skipped = ["build", "test"] },
+            new LandingChecked { Gate = "b", Commit = "m2", Passed = ["build"], Skipped = ["test"] });
+
+        var summary = PlanSummary.Write(One, events, null, new PlanSpent(0, 0, 1000), new Dictionary<string, long>(), NoFriction);
+        var said = CitedLogs.Of(events, null);
+
+        Assert.Contains("## Carried or skipped after a task's merge", summary);
+        Assert.Contains("No check was run there. Skipped: 'build' (nothing it reads changed); 'test' (nothing it reads changed).", summary);
+        Assert.Contains("Skipped, not run there: 'test' (nothing it reads changed).", summary);
+        Assert.Contains("no check was run; skipped, not run there: 'build' (nothing it reads changed)", said);
+        // The landing ran one check and skipped the other, so it neither passed both nor ran none.
+        Assert.Contains("passed: build; skipped, not run there: 'test' (nothing it reads changed)", said);
+        Assert.DoesNotContain("none failed", said);
+    }
+
+    [Theory]
+    [InlineData(true, false, "carried, not run there: 'build'")]
+    [InlineData(false, true, "skipped, not run there: 'test'")]
+    public void The_cited_log_of_a_landing_that_left_an_advisory_check_out_says_no_check_ran_and_names_it_apart(bool carried, bool skipped, string named)
+    {
+        var events = Dispatched(
+            new PlanApproved { Plan = "TST-PL-1", Branch = "tst/pl-1", Document = Document, Base = "base", Into = "main", Steps = [new() { Letter = "a", Text = "A." }], Budget = 1000, Territory = ["src/**"] },
+            new LandingChecked
+            {
+                Gate = "b",
+                Commit = "m2",
+                Carried = carried ? [new CarriedCheck("build", "m1", 1)] : [],
+                Skipped = skipped ? ["test"] : null,
+                LeftOut = ["lint"],
+            });
+
+        var said = CitedLogs.Of(events, null);
+
+        Assert.Contains($"commit m2: no check was run; {named}", said);
+        Assert.Contains("; advisory, not run there: 'lint'", said);
+        Assert.DoesNotContain("none failed", said);
+    }
+
+    [Fact]
     public void A_summary_says_what_was_decided_what_went_up_and_what_got_in_the_way()
     {
         ApprovedStep Step(string letter, bool gate = false, bool ticked = false) => new() { Letter = letter, Text = $"Step {letter}.", Gate = gate, Ticked = ticked };

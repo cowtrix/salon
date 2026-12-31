@@ -157,13 +157,13 @@ public static partial class CitedLogs
                     break;
                 case BranchChecked s:
                     var after = s.TaskId.Length == 0 ? "after the repository's branch was taken in" : $"after task {s.TaskId}";
-                    Say(s, tasks.Contains(s.TaskId), $"checks of the plan's branch at {s.Commit} {after}: {Checked(s.Failed, s.Passed)}{Carried(s.Carried)}{Kept(s.Kept)}", Said(s.Rerun, s.Output));
+                    Say(s, tasks.Contains(s.TaskId), $"checks of the plan's branch at {s.Commit} {after}: {Checked(s.Failed, s.Passed, CarriedRun.Of(s).NoneRan)}{Carried(s.Carried)}{Skipped(s.Skipped)}{Kept(s.Kept)}", Said(s.Rerun, s.Output));
                     break;
                 case BranchRechecked s:
                     Say(s, false, $"checks run again at {s.Commit}: {Checked(s.Failed, s.Passed)}", Said(s.Rerun, s.Output));
                     break;
                 case LandingChecked s:
-                    Say(s, s.Gate == step, $"checks for the landing at gate {s.Gate}, commit {s.Commit}: {Checked(s.Failed, s.Passed)}{Carried(s.Carried)}{Kept(s.Kept)}", Said(s.Rerun, s.Output));
+                    Say(s, s.Gate == step, $"checks for the landing at gate {s.Gate}, commit {s.Commit}: {Checked(s.Failed, s.Passed, CarriedRun.Of(s).NoneRan)}{Carried(s.Carried)}{Skipped(s.Skipped)}{LeftOut(s.LeftOut)}{Kept(s.Kept)}", Said(s.Rerun, s.Output));
                     break;
                 case CheckPassedUnchanged s:
                     Say(s, false, s.Said(), Said(s.Rerun, ""));
@@ -289,11 +289,17 @@ public static partial class CitedLogs
         _ => "failed",
     };
 
-    private static string Checked(string? failed, IReadOnlyList<string> passed) =>
-        failed is not null ? $"'{failed}' failed" : passed.Count == 0 ? "none failed" : $"passed: {string.Join(", ", passed)}";
+    private static string Checked(string? failed, IReadOnlyList<string> passed, bool noneRan = false) =>
+        failed is not null ? $"'{failed}' failed" : noneRan ? "no check was run" : passed.Count == 0 ? "none failed" : $"passed: {string.Join(", ", passed)}";
 
     private static string Carried(IReadOnlyList<CarriedCheck> carried) =>
         carried.Count == 0 ? "" : $"; carried, not run there: {string.Join("; ", carried.Select(check => check.Said()))}";
+
+    private static string Skipped(IReadOnlyList<string>? skipped) =>
+        skipped is null ? "" : $"; skipped, not run there: {PlanChecksText.Skipped(skipped)}";
+
+    private static string LeftOut(IReadOnlyList<string>? leftOut) =>
+        leftOut is null ? "" : $"; advisory, not run there: {string.Join(", ", leftOut.Select(name => $"'{name}'"))}";
 
     private static string Kept(IReadOnlyList<string>? kept) =>
         kept is null ? "" : $"; kept from before the restart, not run again: {string.Join(", ", kept)}";

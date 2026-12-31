@@ -1859,6 +1859,11 @@ public sealed class Program
             Out.WriteLine(uncommitted);
         }
 
+        if (result.Unchecked is { } unrun)
+        {
+            Out.WriteLine(unrun);
+        }
+
         if (result.Fault is { } fault)
         {
             Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");

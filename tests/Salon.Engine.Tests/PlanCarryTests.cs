@@ -17,6 +17,7 @@ public class PlanCarryTests
     private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n";
     private const string Build = "echo ok";
     private const string Process = "run the process tier";
+    private const string Lint = "run the lint";
     private const string Ignored = "notes/a.md";
     private const string Read = "other.txt";
 
@@ -37,15 +38,24 @@ public class PlanCarryTests
     // As Advising, but build ignores nothing, so no landing carries it.
     private static readonly SalonConfig AdvisingAfresh = Ignoring(("process", "notes/**")) with { Advisory = Advising.Advisory };
 
-    /// <summary>A plan with the work of its first step merged and checked: build and test passed on that commit.</summary>
-    private static async Task<SimulatedTestRepo> Merged(SalonConfig config)
+    private const string TwoSteps = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[c]] Two.\n- [ ] [[b]] {after a; gate} Land.\n";
+
+    // Ignores what a merge adds to a task's work, so a merge carries what the task's check step passed.
+    private static readonly SalonConfig TaskCarries = DefaultConfig with
+    {
+        Landing = ["build", "test"],
+        CheckIgnores = new[] { "build", "test" }.ToDictionary(name => name, _ => (IReadOnlyList<string>)["docs/salon/plans/**", "docs/salon/tasks/**", "notes/**"]),
+    };
+
+    /// <summary>A plan with the work of its first step merged and checked: build and test passed on that commit, or were carried to it.</summary>
+    private static async Task<SimulatedTestRepo> Merged(SalonConfig config, string text = Text)
     {
         var repo = new SimulatedTestRepo(config);
         repo.ConfigureUserName("test");
-        repo.Write(Document, Text);
+        repo.Write(Document, text);
         repo.CommitPath(Document, "A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
-        await repo.DriverWithChecks(new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**", "notes/**"], TimeProvider.System);
+        await repo.DriverWithChecks(new FakeProvider(Script(Passing)), Checks()).StartAsync(Direct, new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
         return repo;
     }
 
@@ -61,7 +71,7 @@ public class PlanCarryTests
     private static SimulatedChecks Checks(string? failing = null)
     {
         var checks = new SimulatedChecks();
-        checks.Table.Answers(Process, failing == Process ? 1 : 0, "said");
+        checks.Table.Answers(Process, failing == Process ? 1 : 0, "said").Answers(Lint, 0, "said");
         if (failing == Build)
         {
             checks.Table.Answers(Build, 1, "broke");
@@ -161,6 +171,182 @@ public class PlanCarryTests
         Assert.Equal([new CarriedCheck("build", passed, 2)], LastOfBranch(repo).Carried);
     }
 
+    private static IEnumerable<(string, string, string?)> Sources(IReadOnlyList<CarriedCheck> carried) => carried.Select(c => (c.Check, c.From, c.Task));
+
+    [Fact]
+    public async Task A_landing_on_a_commit_whose_merge_carried_checks_from_the_tasks_check_step_runs_none_of_them()
+    {
+        using var repo = await Merged(TaskCarries);
+        var merge = LastOfBranch(repo);
+        Assert.Empty(merge.Passed);
+        Assert.All(merge.Carried, c => Assert.Equal("t", c.Task));
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckLandingAsync(Log(repo), "b", Tip(repo));
+
+        Assert.Empty(checks.Table.CommandLines);
+        Assert.Equal(["build", "test"], LastOfLanding(repo).Carried.Select(c => c.Check));
+        Assert.Equal(Sources(merge.Carried), Sources(LastOfLanding(repo).Carried));
+    }
+
+    [Fact]
+    public async Task A_merge_of_documents_after_a_code_tasks_merge_runs_no_check_and_names_the_first_task()
+    {
+        using var repo = await Merged(TaskCarries, TwoSteps);
+        var first = LastOfBranch(repo);
+        var checks = new SimulatedChecks();
+        var document = Passing with { Files = new Dictionary<string, string> { [Ignored] = "a note\n" } };
+
+        await repo.DriverWithChecks(new FakeProvider(Script(document)), checks).StartAsync(Direct, new TaskOptions { TaskId = "u", Steps = ["TST-PL-1c"] });
+
+        Assert.Empty(checks.Table.CommandLines);
+        var made = LastOfBranch(repo);
+        Assert.Equal("u", made.TaskId);
+        Assert.Equal(Sources(first.Carried), Sources(made.Carried));
+    }
+
+    [Fact]
+    public async Task A_code_path_changed_since_the_commit_a_carry_names_has_the_check_run()
+    {
+        using var repo = await Merged(TaskCarries);
+        TookIn(repo, "src/a.cs");
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckAsync(Log(repo));
+
+        Assert.Equal([Build], checks.Table.CommandLines);
+        Assert.Empty(LastOfBranch(repo).Carried);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_carried_check_does_not_hide_a_failure_recorded_at_its_source_commit(bool failureFirst)
+    {
+        using var repo = await Merged(Notes);
+        MoveMain(repo, Read);
+        var source = repo.Head();
+        MoveMain(repo, Ignored);
+        var holder = repo.Head();
+        MoveMain(repo, "notes/b.md");
+        BranchChecked[] records =
+        [
+            new() { Commit = source, Failed = "build" },
+            new() { Commit = holder, Carried = [new CarriedCheck("build", source, 1)] },
+        ];
+        foreach (var record in failureFirst ? records : [.. records.Reverse()])
+        {
+            Log(repo).Append(TimeProvider.System, _ => record);
+        }
+
+        Assert.Empty(Carry(repo, Notes, repo.Head()));
+    }
+
+    [Fact]
+    public async Task A_full_run_that_fails_where_a_check_was_carried_ends_the_carry()
+    {
+        using var repo = await Merged(Notes);
+        TookIn(repo, Ignored);
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        Assert.Single(LastOfBranch(repo).Carried);
+        using (var recheck = Runner(repo, Checks(failing: Build)).BeginRecheckAll(Log(repo)))
+        {
+            Assert.Equal("build", Assert.Single(await recheck.RunAsync()).Failed);
+        }
+
+        TookIn(repo, "notes/b.md");
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckAsync(Log(repo));
+
+        Assert.Contains(Build, checks.Table.CommandLines);
+        Assert.Empty(LastOfBranch(repo).Carried);
+    }
+
+    /// <summary>The build is stopped at its limit, then passes unchanged.</summary>
+    private static SimulatedChecks Faulting()
+    {
+        var checks = Checks();
+        checks.Table.TimesOutOnce(Build, "slow");
+        return checks;
+    }
+
+    private static async Task RunEvery(SimulatedTestRepo repo, SimulatedChecks checks)
+    {
+        using var recheck = Runner(repo, checks).BeginRecheckAll(Log(repo));
+        await recheck.RunAsync();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_pass_that_needed_a_rerun_is_carried_from_only_once_a_later_run_passes_there_without_one(bool passedSince)
+    {
+        using var repo = await Merged(Notes);
+        // Build is carried here from the merge's clean pass, which the rerun must not let a later run reach back to.
+        var commit = TookIn(repo, Ignored);
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        await RunEvery(repo, Faulting());
+        Assert.Single(Log(repo).State().PassedUnchanged);
+        if (passedSince)
+        {
+            await RunEvery(repo, Checks());
+        }
+
+        TookIn(repo, "notes/b.md");
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckAsync(Log(repo));
+
+        Assert.Equal(passedSince ? [] : [Build], checks.Table.CommandLines);
+        Assert.Equal(passedSince ? [new CarriedCheck("build", commit, 1)] : [], LastOfBranch(repo).Carried);
+    }
+
+    [Fact]
+    public async Task A_pass_on_a_rerun_that_a_run_gone_on_with_only_kept_is_carried_to_no_other_commit()
+    {
+        // A second check the table answers, so that the run can be held after the build.
+        using var repo = await Merged(DefaultConfig with
+        {
+            Checks = new Dictionary<string, string> { ["build"] = Build, ["lint"] = Lint },
+            CheckIgnores = new Dictionary<string, IReadOnlyList<string>> { ["build"] = ["notes/**"] },
+        });
+        TookIn(repo, Read);
+        var cut = Faulting();
+        cut.Table.Holds(Lint);
+        using var cancel = new CancellationTokenSource();
+        var running = Runner(repo, cut).CheckAsync(Log(repo), cancellationToken: cancel.Token);
+        while (!cut.Table.CommandLines.Contains(Lint))
+        {
+            await cut.Table.ArrivedAsync(Soon);
+        }
+
+        await cancel.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => running.WaitAsync(Soon));
+        await Runner(repo, Checks()).CheckAsync(Log(repo));
+        Assert.Equal(["build"], LastOfBranch(repo).Kept);
+        TookIn(repo, Ignored);
+        var checks = Checks();
+
+        await Runner(repo, checks).CheckAsync(Log(repo));
+
+        Assert.Equal([Build, Lint], checks.Table.CommandLines);
+    }
+
+    [Fact]
+    public async Task A_landing_carries_a_reruns_pass_at_its_own_commit_and_that_carry_reaches_no_further()
+    {
+        using var repo = await Merged(Notes);
+        var commit = TookIn(repo, Read);
+        await Runner(repo, Faulting()).CheckAsync(Log(repo));
+        await Runner(repo, Checks()).CheckLandingAsync(Log(repo), "b", commit);
+        Assert.Equal([new CarriedCheck("build", commit, 0)], LastOfLanding(repo).Carried);
+
+        var next = TookIn(repo, Ignored);
+
+        Assert.Equal(["process"], Carry(repo, Notes, next, landing: true).Select(c => c.Check));
+    }
+
     [Fact]
     public async Task A_check_that_failed_is_not_carried()
     {
@@ -196,9 +382,9 @@ public class PlanCarryTests
     [Fact]
     public async Task A_pass_on_a_commit_that_is_not_an_ancestor_is_not_carried()
     {
-        using var repo = await Merged(Ignoring(("process", "**")));
-        MoveMain(repo, Ignored);
-        var aside = repo.Head();
+        using var repo = await Merged(Ignoring(("process", "notes/**")));
+        // A child of the tip: no ancestor of it, and apart from it only in a path the check ignores.
+        var aside = repo.MakeCommit(Tip(repo), new Dictionary<string, string?> { [Ignored] = "aside\n" }, "Aside");
         Log(repo).Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = aside, Passed = ["build", "process"] });
         var checks = Checks();
 
@@ -211,7 +397,7 @@ public class PlanCarryTests
     [Fact]
     public async Task A_pass_of_the_branchs_checks_is_carried_to_a_landing_but_a_check_for_landings_only_runs()
     {
-        using var repo = await Merged(Ignoring(("build", "**"), ("process", "**")));
+        using var repo = await Merged(Notes);
         var passed = Tip(repo);
         var checks = Checks();
 
@@ -222,7 +408,7 @@ public class PlanCarryTests
     }
 
     private static IReadOnlyList<CarriedCheck> Carry(SimulatedTestRepo repo, SalonConfig config, string commit, bool landing = false, IReadOnlyList<PlanBranches.CheckRun>? taskRuns = null) =>
-        PlanBranches.Carried(Opened(repo), Log(repo), landing, config, landing ? config.Landing! : config.OrdinaryChecks, commit, "task-1", taskRuns);
+        PlanBranches.NotRun(Opened(repo), Log(repo), landing, config, landing ? config.Landing! : config.OrdinaryChecks, commit, "task-1", taskRuns).Carried;
 
     private static PlanBranches.CheckRun Ran(string commit, string? failed = null, params string[] passed) => new(commit, passed, failed);
 
@@ -274,6 +460,16 @@ public class PlanCarryTests
         var passed = Carry(repo, Notes, repo.Head(), taskRuns: [Ran(newer, null, "build"), Ran(older, null, "build")]);
         Assert.Equal([new CarriedCheck("build", newer, 1) { Task = "task-1" }], passed);
         Assert.Empty(Carry(repo, Notes, repo.Head(), taskRuns: [Ran(newer, "build"), Ran(older, null, "build")]));
+    }
+
+    [Fact]
+    public async Task A_failure_on_the_plans_branch_stands_over_the_tasks_own_pass_at_the_same_commit()
+    {
+        using var repo = await Merged(Notes);
+        var at = repo.Head();
+        Log(repo).Append(TimeProvider.System, _ => new BranchChecked { Commit = at, TaskId = "task-1", Passed = [], Failed = "build" });
+
+        Assert.Empty(Carry(repo, Notes, at, taskRuns: [Ran(at, null, "build")]));
     }
 
     [Fact]
@@ -332,7 +528,7 @@ public class PlanCarryTests
     [Fact]
     public async Task Nothing_is_carried_from_a_run_that_was_stopped()
     {
-        using var repo = await Merged(Ignoring(("process", "**")));
+        using var repo = await Merged(Ignoring(("process", "notes/**")));
         var holding = Checks();
         holding.Table.Holds(Process);
         var run = Runner(repo, holding).CheckLandingAsync(Log(repo), "b", Tip(repo));

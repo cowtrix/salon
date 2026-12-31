@@ -6,7 +6,7 @@ namespace Salon.Core;
 public sealed record ChecksRunner(int ProcessId, DateTimeOffset? StartedAt);
 
 /// <summary>
-/// A check on the plan's branch began. One is recorded for each check run; carried checks are not run. A later one
+/// A check on the plan's branch began. One is recorded for each check run; carried and skipped checks are not run. A later one
 /// replaces it, and a result, a stop or a cut-off of its commit ends it.
 /// </summary>
 public sealed record ChecksBegun : PlanEvent
@@ -43,6 +43,10 @@ public sealed record ChecksBegun : PlanEvent
     /// <summary>The checks the run did not make because an earlier commit's pass carried; not among <see cref="Checks"/>. Null where it carried none, and in a log written before it was recorded.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<CarriedCheck>? Carried { get; init; }
+
+    /// <summary><see cref="BranchChecked.Skipped"/>: none is among <see cref="Checks"/>.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Skipped { get; init; }
 
     /// <summary>How each of <see cref="Passed"/> ended and how long it took. Null in a log written before it was recorded.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -138,6 +142,10 @@ public sealed record PlanChecksView(string? Gate, ChecksBegun? UnderWay, string?
 public static class PlanChecksText
 {
     public static string Short(string commit) => commit.Length > 7 ? commit[..7] : commit;
+
+    /// <summary>The checks of a run that were skipped (<see cref="BranchChecked.Skipped"/>), each with why.</summary>
+    public static string Skipped(IReadOnlyList<string> checks) =>
+        string.Join("; ", checks.Select(check => $"'{check}' ({CheckSkipped.Why})"));
 
     /// <summary>What a record of a run says of the checks it did not run again (<see cref="ChecksBegun.Kept"/>).</summary>
     public static string Kept(IReadOnlyList<string> checks) =>

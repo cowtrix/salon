@@ -181,7 +181,7 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary><see cref="PlanState.LandingSince"/>.</summary>
     public long Since { get; init; }
 
-    /// <summary>What the landing's checks carried to the commit; null where they carried none.</summary>
+    /// <summary>What the landing's checks carried to the commit or skipped there; null where neither.</summary>
     public CarriedRun? Carried { get; init; }
 
     /// <summary><see cref="PlanState.LeftOutAt"/> of the commit.</summary>
@@ -223,7 +223,7 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>How many steps and parts lose their ticks, or the person's drops of them, if the landing is reverted.</summary>
     public int Unticks { get; init; }
 
-    /// <summary>Whether two say the same, what was carried compared check by check, and what is quoted, found and asked one by one.</summary>
+    /// <summary>Whether two say the same, what was carried and skipped compared check by check, and what is quoted, found and asked one by one.</summary>
     public bool Same(PlanLandingView other) =>
         this with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [], Forks = [] } == other with { Carried = null, LeftOut = [], Refused = null, Quotes = [], Choices = [], Findings = [], Forks = [] }
         && Forks.SequenceEqual(other.Forks)
@@ -235,7 +235,7 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
         && PlanChoiceView.Same(Choices, other.Choices)
         && (Carried is null
             ? other.Carried is null
-            : other.Carried is { } theirs && Carried.NoneRan == theirs.NoneRan && Carried.Checks.SequenceEqual(theirs.Checks));
+            : other.Carried is { } theirs && Carried.NoneRan == theirs.NoneRan && Carried.Checks.SequenceEqual(theirs.Checks) && Carried.Skipped.SequenceEqual(theirs.Skipped));
 }
 
 /// <summary>A change to a plan that waits on the person.</summary>

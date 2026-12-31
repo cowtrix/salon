@@ -48,6 +48,51 @@ public class PlanChecksSectionTests : BunitContext
         Assert.DoesNotContain("passed in", rows[1]);
     }
 
+    [Theory]
+    [InlineData(false, "No check was run: all skipped (nothing it reads changed)")]
+    [InlineData(true, "No check was run: some carried, the rest skipped (nothing it reads changed)")]
+    public void A_skipped_check_says_why_and_is_not_drawn_as_passed_and_a_run_of_none_does_not_say_passed(bool carried, string state)
+    {
+        PlanCheckRow[] rows = [new("test", PlanCheckState.Skipped)];
+        if (carried)
+        {
+            rows = [new("build", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("build", "59e2620f13aa", 3) }, .. rows];
+        }
+
+        var cut = Draw(Landing(rows) with { End = PlanRunEnd.Passed });
+
+        var skipped = cut.Find(".check.skipped");
+        Assert.Contains("skipped: nothing it reads changed", skipped.TextContent);
+        Assert.DoesNotContain("passed", skipped.ClassList);
+        Assert.Contains(state, cut.Find(".plan-checks-facts").TextContent);
+        Assert.DoesNotContain("Passed", cut.Markup);
+    }
+
+    [Theory]
+    [InlineData(true, false, "No check was run: carried")]
+    [InlineData(false, true, "No check was run: skipped (nothing it reads changed)")]
+    [InlineData(true, true, "No check was run: some carried, some skipped (nothing it reads changed)")]
+    public void A_run_of_none_that_left_an_advisory_check_out_names_it_apart_and_does_not_say_all(bool carried, bool skipped, string state)
+    {
+        List<PlanCheckRow> rows = [];
+        if (carried)
+        {
+            rows.Add(new("build", PlanCheckState.Carried) { CarriedBy = new CarriedCheck("build", "59e2620f13aa", 3) });
+        }
+
+        if (skipped)
+        {
+            rows.Add(new("test", PlanCheckState.Skipped));
+        }
+
+        var cut = Draw(Landing([.. rows]) with { End = PlanRunEnd.Passed, LeftOut = ["lint"] });
+
+        Assert.Contains(state, cut.Find(".plan-checks-facts").TextContent);
+        Assert.Equal("Advisory, not run on this commit: lint", cut.Find(".plan-checks-run > p.muted").TextContent.Trim());
+        Assert.All(cut.FindAll(".check"), row => Assert.DoesNotContain("lint", row.TextContent));
+        Assert.Equal(rows.Count, cut.FindAll(".check").Count);
+    }
+
     [Fact]
     public void Only_a_check_kept_from_before_the_restart_says_so()
     {

@@ -617,13 +617,17 @@ public sealed class PlanCheck
         {
             output.WriteLine($"A landing waits at gate {landing.Gate}: {document?.Find(landing.Gate)?.Text}");
             var carried = state.CarriedAt(BranchFailure.ForLanding, tip);
-            output.WriteLine($"  {branch} at {Short(tip)} {(carried is { NoneRan: true } ? "has the landing's checks carried to it" : "passed the landing's checks")}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
-            WriteCarried(carried);
-            if (state.LeftOutAt(tip) is { Count: > 0 } leftOut)
+            // A check skipped or left out is neither passed nor carried, so neither is then said of all of them.
+            var stands = carried switch
             {
-                output.WriteLine($"  Advisory, not run on this commit: {string.Join(", ", leftOut.Select(name => $"'{name}'"))}.");
-            }
-
+                { NoneRan: true } when carried.Skipped.Count > 0 || state.LeftOutAt(tip).Count > 0 => "had no check run on it for the landing",
+                { Skipped.Count: > 0 } => "passed the landing's checks that were run",
+                { NoneRan: true } => "has the landing's checks carried to it",
+                _ => "passed the landing's checks",
+            };
+            output.WriteLine($"  {branch} at {Short(tip)} {stands}. What it holds beyond {into}: {PlanLandings.DiffOf(log, landing.Gate)}");
+            WriteCarried(carried);
+            WriteLeftOut(state.LeftOutAt(tip));
             if (!branches.For(repository, resources: null, dataFolder: null).HoldsAllOf(tip, repository.ResolveBranch(into)))
             {
                 output.WriteLine($"  {into} has moved since. Approving takes it in and runs the checks again before it lands.");
@@ -648,6 +652,7 @@ public sealed class PlanCheck
             output.WriteLine($"The landing at gate {approving.Gate} is approved and not merged. The server lands it once {into} is taken in and the checks pass, or withdraws it.");
             WriteRefusal(state, approving);
             WriteCarried(state.CarriedAt(BranchFailure.ForLanding, approving.Commit));
+            WriteLeftOut(state.LeftOutAt(approving.Commit));
             WriteQuotes(state.QuotesOf(approving));
             WriteChoices(plan, state, approving, open: false);
         }
@@ -674,9 +679,10 @@ public sealed class PlanCheck
             BranchFailure.AfterTask => run.TaskId.Length > 0 ? $"after {run.TaskId} was merged" : "after a task was merged",
             _ => $"after {into} was taken in",
         };
-        if (run.Checks.Count > 0 && run.Checks.All(check => check.State == PlanCheckState.Carried))
+        if (run.NoneRan)
         {
-            output.WriteLine($"No check was run {why}, at {Short(run.Commit)}; carried:");
+            var kinds = run.Checks.Select(check => check.State == PlanCheckState.Skipped ? "skipped" : "carried").Distinct();
+            output.WriteLine($"No check was run {why}, at {Short(run.Commit)}; {string.Join(" or ", kinds)}:");
         }
         else
         {
@@ -695,6 +701,7 @@ public sealed class PlanCheck
                 PlanCheckState.Failed when check.Advisory == AdvisedOutcome.TimedOut => "timed out",
                 PlanCheckState.Failed => check.ExitCode is { } code ? $"failed, exit code {code}" : "failed",
                 PlanCheckState.Carried => check.CarriedBy is { } by ? $"carried from {Short(by.From)}{(by.Task is { } source ? $" ({source}'s check step)" : "")}, {by.Changed} {(by.Changed == 1 ? "path" : "paths")} changed since" : "carried",
+                PlanCheckState.Skipped => $"skipped: {CheckSkipped.Why}",
                 PlanCheckState.Running => "running",
                 PlanCheckState.Waiting => "waiting its turn",
                 _ => "still to run",
@@ -703,6 +710,16 @@ public sealed class PlanCheck
             {
                 output.WriteLine("    Its output is on the plan's page.");
             }
+        }
+
+        WriteLeftOut(run.LeftOut);
+    }
+
+    private void WriteLeftOut(IReadOnlyList<string> leftOut)
+    {
+        if (leftOut.Count > 0)
+        {
+            output.WriteLine($"  Advisory, not run on this commit: {string.Join(", ", leftOut.Select(name => $"'{name}'"))}.");
         }
     }
 

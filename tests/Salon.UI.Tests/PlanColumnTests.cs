@@ -650,6 +650,36 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(["build passed at 0123456789ab", "process passed at fedcba987654"], cut.FindAll(".plan-carried li").Select(li => li.TextContent.Trim()));
     }
 
+    [Theory]
+    [InlineData(false, false, "Skipped checks:")]
+    [InlineData(true, false, "No check run. All skipped:")]
+    [InlineData(true, true, "No check run. Carried:")]
+    public void A_landing_names_each_skipped_check_apart_from_the_carried_ones(bool noneRan, bool carried, string said)
+    {
+        var notRun = new CarriedRun("abc123", carried ? [new("build", "0123456789abcdef", 1)] : [], noneRan) { Skipped = ["test"] };
+        var cut = Column(true, Running() with { Landing = Waiting with { Carried = notRun } });
+
+        Assert.Contains(said, cut.Find(".plan-landing").TextContent);
+        Assert.Equal(["test nothing it reads changed"], cut.FindAll(".plan-skipped li").Select(li => li.TextContent.Trim()));
+        Assert.Equal(carried ? 1 : 0, cut.FindAll(".plan-carried li").Count);
+    }
+
+    [Theory]
+    [InlineData(true, false, "No check run. Carried:")]
+    [InlineData(false, true, "No check run. Skipped:")]
+    public void A_landing_that_left_an_advisory_check_out_and_ran_none_names_it_apart_and_does_not_say_all(bool carried, bool skipped, string said)
+    {
+        var notRun = new CarriedRun("abc123", carried ? [new("build", "0123456789abcdef", 1)] : [], true) { Skipped = skipped ? ["test"] : [] };
+        var cut = Column(true, Running() with { Landing = Waiting with { Carried = notRun, LeftOut = ["lint"] } });
+
+        var landing = cut.Find(".plan-landing").TextContent;
+        Assert.Contains(said, landing);
+        Assert.DoesNotContain("All ", landing);
+        Assert.Contains("Advisory, not run on this commit: lint", landing);
+        Assert.Equal(carried ? ["build passed at 0123456789ab"] : [], cut.FindAll(".plan-carried li").Select(li => li.TextContent.Trim()));
+        Assert.Equal(skipped ? ["test nothing it reads changed"] : [], cut.FindAll(".plan-skipped li").Select(li => li.TextContent.Trim()));
+    }
+
     [Fact]
     public void A_landing_under_check_says_what_runs_before_there_is_a_landing()
     {
