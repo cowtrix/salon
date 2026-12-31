@@ -141,11 +141,13 @@ ready step, no stalled or limited task is resumed and no checks of the plan's br
 are run. A run of those checks under way finishes its running check and starts no next one;
 it records no result, and after Resume what had passed is kept and the rest is run. Checks of a
 task's merge that a pause holds are recorded as held, no landing is due while they are, and the
-server runs them after Resume as `salon merge` does. All of it happens after Resume. A recheck
-is refused under a pause, one waiting gives up its place, and Resume does not run it. A landing
-the person approved still merges once it is the head of its merge queue, where it needs no mend
-and no checks, as does a task of no plan they approved (SAL-CN-20). A landing that needs either
-keeps its approval and waits for Resume.
+server runs them after Resume as `salon merge` does. All of it happens after Resume. Where a
+[fork holds](../manual/server.md#the-desk) the task and so ends a wait of those checks for the
+machine, they are recorded as held too, and the server runs them once no fork holds the task.
+A recheck is refused under a pause, one waiting gives up its place, and Resume does not run it.
+A landing the person approved still merges once it is the head of its merge queue, where it
+needs no mend and no checks, as does a task of no plan they approved (SAL-CN-20). A landing that
+needs either keeps its approval and waits for Resume.
 
 ## Human steps and landing
 
@@ -244,6 +246,17 @@ declined plan had not landed has those steps recorded in its log as never to be 
 `salon plan show` says; the steps wait, and the rest of that plan goes on.
 `plans/done/plan_execution_plan.md` has what is
 decided and, in its steps, what is built.
+
+A plan declined after its approval is declined to the plan check too, though its document stays
+in `docs/salon/plans/`. The check refuses an open step of a plan not yet approved that comes
+after something the declined plan had not landed, and a step that a change to an approved plan
+gives such a wait. The declined plan had landed a step that was ticked when that plan was
+approved, or whose gate has landed. A tick made on its branch since then is not enough, even
+where a later landing carried the tick into the document. A wait that an approved plan already
+holds is only recorded, as above, and not refused, so that plan's landings and changes go on.
+The exception is a wait on a step that only the declined plan's branch holds: the check says
+that it is not a step of the declined plan, and refuses a change of the waiting plan that keeps
+the wait.
 
 A stop from a terminal warns first. Where a task of the plan is running, the command ends
 nothing and declines no plan, approved or not: it names each such task, the step under way
