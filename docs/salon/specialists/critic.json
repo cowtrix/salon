@@ -9,5 +9,6 @@
   "rights": [],
   "reads": ["friction"],
   "listeners": [],
+  "samples": { "everyHours": 1, "paths": ["src/**", "tests/**"] },
   "cap": 500000
 }
