@@ -739,8 +739,13 @@
   past that number; otherwise only that it is no longer kept. The page is served a picture
   only where the task's log records it as kept.
 - **A mend of a plan's branch sits beneath its plan**, under none of its steps: a conflict
-  mend and an owner's `mend` of a failing check alike (`TaskView.Mends`). The plane draws
-  mends in a row below the steps, the list groups them under the plan, the column gives
+  mend and an owner's `mend` of a failing check alike (`TaskView.Mends`). While a mend is
+  open, not yet merged into the plan's branch and not declined or given up, the plane draws
+  it just before the gate it holds up, with a line into the gate, and the gate's tip names
+  it among what it waits on. That gate is the one whose landing is shown or under way, else
+  the first in document order that is neither done nor dropped. A mend that has ended, or
+  of a plan with no such gate, is in a row below the steps with no line. The list groups
+  mends under the plan and shows an open one's line as a link beneath it, the column gives
   them a Mends section, and the Desk's list names the plan, as `mends SAL-PL-39`. A mend
   counts toward no step's state. A plan that waits on a mend shows it as for its other tasks,
   and an ended plan with a mend under way is drawn as running. The `plan-mend` scene shows

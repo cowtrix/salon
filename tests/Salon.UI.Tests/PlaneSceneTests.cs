@@ -813,6 +813,43 @@ public class PlaneSceneTests
         Assert.Equal(40, marks.Select(m => m.Y).Distinct().Count());
     }
 
+    /// <summary>A plan's world with mends of its branch, each linked to the step given, where one is given.</summary>
+    private static WorldView Mended(WorldView plan, int? gate, params string[] mends) => new(
+        [.. plan.Nodes, .. mends.Select(m => new WorldNode { Id = Made.TaskId("r", m), Kind = NodeKind.Task, Label = m, Parent = MadePlan.Plan, Repository = "r", TaskId = m, Live = true, State = NodeState.Running })],
+        [.. plan.Links, .. gate is { } step ? mends.Select(m => new WorldLink(Made.TaskId("r", m), MadePlan.Step(step), LinkKind.ComesBefore, LinkState.Waiting)) : []]);
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(8)]
+    [InlineData(11)]
+    public void Each_mend_of_a_gate_stands_in_the_row_just_above_it_with_a_line_however_long_the_plan(int gate)
+    {
+        var world = Mended(MadePlan.World(12, s => s == 0 ? [] : [s - 1], gate: s => s == gate), gate, "one", "two");
+
+        // Sound holds that the two do not overlap, nor either a step of their row.
+        var layout = InScene.AssertSound(world, MadePlan.Plan);
+        var rows = layout.Marks.Select(m => m.Y).Distinct().Order().ToList();
+
+        var above = rows[rows.IndexOf(layout.Find(MadePlan.Step(gate))!.Y) - 1];
+        Assert.All(new[] { "one", "two" }, mend =>
+        {
+            var id = Made.TaskId("r", mend);
+            Assert.Equal(above, layout.Find(id)!.Y);
+            Assert.NotNull(layout.WayOf(world.Links.Single(l => l.From == id).Id));
+        });
+    }
+
+    [Fact]
+    public void A_mend_that_holds_up_no_step_stands_beneath_the_steps()
+    {
+        var world = Mended(MadePlan.Chain(6), null, "mend");
+
+        var layout = InScene.AssertSound(world, MadePlan.Plan);
+
+        Assert.All(Enumerable.Range(0, 6), s => Assert.True(layout.Find(Made.TaskId("r", "mend"))!.Y > layout.Find(MadePlan.Step(s))!.Y));
+    }
+
     [Fact]
     public void A_gate_written_before_a_step_of_its_row_still_stands_after_it()
     {

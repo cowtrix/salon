@@ -243,7 +243,8 @@ public sealed class WorldView
         _notDoneBefore = new Lazy<ILookup<string, WorldNode>>(() => Links
             .Where(l => l.Kind is LinkKind.ComesBefore or LinkKind.Holds or LinkKind.HandsOverTo)
             .Select(l => (l.To, From: Find(l.From)))
-            .Where(l => l.From is { State: not NodeState.Passed })
+            // A task is a mend, linked only while open, though once approved it reads as passed before it merges.
+            .Where(l => l.From is { } from && (from.State != NodeState.Passed || from.Kind == NodeKind.Task))
             .ToLookup(l => l.To, l => l.From!, StringComparer.Ordinal));
     }
 
@@ -397,6 +398,8 @@ public sealed class WorldView
         var escalations = new List<(string About, string Plan, PlanEscalationView Escalation)>();
         // A step of another plan may be listed later, so these are linked once every plan has its nodes.
         var elsewhere = new List<(string Before, string Step, LinkState State)>();
+        // Of each plan with a gate still to land, the gate its open mends hold up.
+        var heldUp = new Dictionary<string, (string Gate, LinkState State)>(StringComparer.Ordinal);
         foreach (var (repository, plan) in (plans ?? []).Where(p => listed.Contains(p.Repository)))
         {
             var planId = PlanNodeId(repository, plan.Address);
@@ -498,6 +501,13 @@ public sealed class WorldView
                     .Select(before => (before, stepId, WaitOf(step.State))));
             }
 
+            // The gate whose landing is shown or under way, else the next to come.
+            if ((steps.FirstOrDefault(s => s.Gate && s.State is PlanStepState.AtGate or PlanStepState.Running)
+                ?? steps.FirstOrDefault(s => s.Gate && s.State is not (PlanStepState.Done or PlanStepState.Dropped))) is { } landing)
+            {
+                heldUp[planId] = (PlanStepNodeId(repository, plan.Address, landing.Letter), WaitOf(landing.State));
+            }
+
             foreach (var escalation in plan.Escalations)
             {
                 var about = escalation.TaskId is { } taskId ? TaskNodeId(repository, taskId)
@@ -514,7 +524,15 @@ public sealed class WorldView
         {
             // A mend covers no step, so it sits in the plan itself.
             var mended = task.Mends is { } plan && there.Contains($"{task.Repository}/@plan/{plan}") ? $"{task.Repository}/@plan/{plan}" : null;
-            Add(task, nodes, links, beneath.GetValueOrDefault(TaskNodeId(task.Repository, task.TaskId)) ?? mended);
+            var id = TaskNodeId(task.Repository, task.TaskId);
+            var covering = beneath.GetValueOrDefault(id);
+            Add(task, nodes, links, covering ?? mended);
+            // Open until it is merged, declined or given up, however long it is stopped on the way.
+            if (covering is null && mended is not null && heldUp.TryGetValue(mended, out var held)
+                && !Unread(task) && MergeState(task) is not (NodeState.Passed or NodeState.Failed))
+            {
+                links.Add(new WorldLink(id, held.Gate, LinkKind.ComesBefore, held.State));
+            }
         }
 
         Place(escalations, nodes);

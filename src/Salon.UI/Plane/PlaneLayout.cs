@@ -573,18 +573,26 @@ public sealed class PlaneLayout
     {
         var steps = inside.Where(n => n.Kind == NodeKind.PlanStep).ToList();
         var ids = steps.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        // A mend that holds up a step stands in the tree, before it.
+        var holding = world.Links.Where(l => IsWait(l.Kind) && ids.Contains(l.To)).Select(l => l.From).ToHashSet(StringComparer.Ordinal);
+        var mends = inside.Except(steps).Where(n => holding.Contains(n.Id)).ToList();
+        var late = mends.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        ids.UnionWith(late);
         var waits = world.Links.Where(l => IsWait(l.Kind) && ids.Contains(l.From) && ids.Contains(l.To)).ToList();
         var written = waits.Where(l => l.Kind == LinkKind.ComesBefore).ToLookup(l => l.To, l => l.From);
         // A split step may be held by a gate that comes after a done part of it. That hold places nothing, or the tree would go round.
         var before = waits.Where(l => l.Kind == LinkKind.ComesBefore || !ComesAfter(written, l.From, l.To)).ToLookup(l => l.To, l => l.From);
         var gates = steps.Where(s => s.Marks.Contains("gate")).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
-        var (places, rows, spread, bundles) = PlaneTree.Of([.. steps.Select(s => s.Id)], before, gates);
+        var (places, rows, spread, bundles) = PlaneTree.Of([.. steps.Concat(mends).Select(n => n.Id)], before, gates, late);
         var routed = PlaneRouter.Of(places, rows, bundles);
         var high = ((rows == 0 ? 0 : routed.Rows[^1] - routed.Rows[0]) + PlaneTree.RowPitch) / 2;
         foreach (var (id, place) in places)
         {
             marks[id] = new Mark(id, place.X, routed.Rows[place.Row], TaskRadius);
-            _letters.Add(PlaneShape.LetterCircle(marks[id]));
+            if (!late.Contains(id))
+            {
+                _letters.Add(PlaneShape.LetterCircle(marks[id]));
+            }
         }
 
         var between = new Dictionary<(string, string), string>();
@@ -596,9 +604,9 @@ public sealed class PlaneLayout
 
         _shared.AddRange(routed.Shared.Select(s => (s.Path, (IReadOnlyList<string>)[.. s.Links.Select(l => between[l])])));
 
-        // Anything else a plan holds, such as a mend of its branch, stands in a row beneath its steps, at a size that is named.
+        // Anything else a plan holds, such as a mend that has ended, stands in a row beneath its steps, at a size that is named.
         // It goes right and left of the middle in turn, clear of the line that leads out of the steps.
-        var rest = inside.Except(steps).ToList();
+        var rest = inside.Except(steps).Except(mends).ToList();
         var low = high + TaskRadius;
         for (var i = 0; i < rest.Count; i++)
         {
@@ -665,7 +673,7 @@ public sealed class PlaneLayout
         var lines = new List<(Mark From, Mark To)>();
         if (FlowIn is { Mark: var holder })
         {
-            var within = world.Links.Where(l => BetweenSteps(world, l) && Find(l.From) is not null).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
+            var within = world.Links.Where(l => IsWait(l.Kind) && Find(l.From) is not null).Select(l => l.To).ToHashSet(StringComparer.Ordinal);
             lines.AddRange(_marks.Values.Where(m => !within.Contains(m.Id) && world.Find(m.Id)?.Kind == NodeKind.PlanStep).Select(m => (holder, m)));
             lines.AddRange(_flowOut.Where(o => Find(o.Key) is not null).Select(o => (Find(o.Key)!, o.Value.Mark)));
         }

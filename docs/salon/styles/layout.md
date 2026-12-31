@@ -437,6 +437,9 @@ A report of a step's attempt is drawn in this order:
   Any other step has its letter in the middle. The small circle takes the panel's and the
   line's colours, never a state's, and no link or name runs through it. A proxy has no small
   circle.
+- In a plan's scene an open mend of the plan's branch stands in the row just above the gate it
+  holds up, with a line into it as from a step, and no line from the Desk into the mend. A
+  mend that holds up no gate stands in a row beneath the steps, with no line.
 - The room between two rows of repositories follows the widest row, as the room over the
   top row does.
 - A repository's name over its circle is never smaller than 12 pixels either. It is cut

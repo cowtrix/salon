@@ -527,6 +527,76 @@ public class WorldViewTests
         Assert.True(plan.WaitsInside);
     }
 
+    private static PlanStepView PGate(string letter, PlanStepState state) => PStep(letter, state) with { Gate = true };
+
+    private static List<(string From, string To, LinkState State)> FromMends(WorldView world) =>
+        [.. world.Links.Where(l => world.Find(l.From)?.Kind == NodeKind.Task && world.Find(l.To)?.Kind == NodeKind.PlanStep).Select(l => (l.From, l.To, l.State))];
+
+    private static TaskView Mend(string where) => where switch
+    {
+        "under way" => StoppedTask(TaskOutcome.Running),
+        "escalated" => StoppedTask(TaskOutcome.Escalated),
+        "paused" => StoppedTask(TaskOutcome.Paused),
+        "approved, not yet merged" => StoppedTask(TaskOutcome.Approved),
+        "its merge held" => StoppedTask(TaskOutcome.Approved) with { Merge = new MergeStanding("tst/pl-1", null, "It conflicts.") },
+        "merged" => StoppedTask(TaskOutcome.Approved) with { Merge = new MergeStanding("tst/pl-1", "abc123", null) },
+        "declined" => StoppedTask(TaskOutcome.Rejected),
+        "given up" => StoppedTask(TaskOutcome.Escalated) with { GivenUpBy = "the person" },
+        _ => throw new ArgumentOutOfRangeException(nameof(where), where, null),
+    };
+
+    [Theory]
+    [InlineData("under way")]
+    [InlineData("escalated")]
+    [InlineData("paused")]
+    [InlineData("approved, not yet merged")]
+    [InlineData("its merge held")]
+    public void An_open_mend_comes_before_the_next_gate_which_names_it_as_not_done(string where)
+    {
+        var world = WithPlan(
+            APlan(steps: [PGate("a", PlanStepState.Done), PStep("b", PlanStepState.Running), PGate("c", PlanStepState.Waiting), PGate("d", PlanStepState.Waiting)]),
+            Mend(where));
+
+        Assert.Equal([("demo/r", StepId("c"), LinkState.Waiting)], FromMends(world));
+        Assert.Equal(["demo/r"], world.NotDoneBefore(StepId("c")).Select(n => n.Id));
+    }
+
+    [Theory]
+    [InlineData(PlanStepState.AtGate)]
+    [InlineData(PlanStepState.Running)]
+    public void A_mend_holds_up_the_gate_whose_landing_is_shown_or_under_way_over_an_earlier_one(PlanStepState state)
+    {
+        var world = WithPlan(APlan(steps: [PGate("a", PlanStepState.Waiting), PGate("b", state)]), Mend("escalated"));
+
+        Assert.Equal([("demo/r", StepId("b"), LinkState.Live)], FromMends(world));
+    }
+
+    [Theory]
+    [InlineData("merged")]
+    [InlineData("declined")]
+    [InlineData("given up")]
+    public void A_mend_that_has_ended_comes_before_no_step(string where)
+    {
+        var world = WithPlan(APlan(steps: [PStep("a", PlanStepState.Running), PGate("b", PlanStepState.Waiting)]), Mend(where));
+
+        Assert.Empty(FromMends(world));
+    }
+
+    [Fact]
+    public void A_mend_of_a_plan_with_no_gate_left_comes_before_no_step()
+    {
+        var world = WithPlan(
+            APlan(steps:
+            [
+                PGate("a", PlanStepState.Done),
+                PGate("b", PlanStepState.Dropped) with { Dropped = true },
+                PStep("c", PlanStepState.Waiting) with { Human = true },
+            ]),
+            Mend("escalated"));
+
+        Assert.Empty(FromMends(world));
+    }
+
     [Fact]
     public void A_finished_or_declined_plan_is_shown_ended()
     {

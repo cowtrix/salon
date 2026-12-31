@@ -54,9 +54,13 @@ internal static class PlaneTree
     /// </summary>
     /// <param name="steps">The steps in the order of the document.</param>
     /// <param name="before">What each step comes after, among the steps.</param>
-    public static (Dictionary<string, TreePlace> Places, int Rows, double Spread, List<TreeBundle> Bundles) Of(IReadOnlyList<string> steps, ILookup<string, string> before, IReadOnlySet<string> gates)
+    /// <param name="late">
+    /// Those of the steps, such as a mend, that come after nothing and stand in the row just above what comes after them.
+    /// </param>
+    public static (Dictionary<string, TreePlace> Places, int Rows, double Spread, List<TreeBundle> Bundles) Of(IReadOnlyList<string> steps, ILookup<string, string> before, IReadOnlySet<string> gates,
+        IReadOnlySet<string> late)
     {
-        var (spots, bundles) = Spots(steps, before, gates);
+        var (spots, bundles) = Spots(steps, before, gates, late);
         var rows = Ordered(spots);
         foreach (var row in rows)
         {
@@ -103,7 +107,7 @@ internal static class PlaneTree
     /// The steps in the order of the document, and after them the lanes; and the bundles. Links from one step into
     /// one bundle share its lanes.
     /// </summary>
-    private static (List<Spot> Spots, List<Bundle> Bundles) Spots(IReadOnlyList<string> steps, ILookup<string, string> before, IReadOnlySet<string> gates)
+    private static (List<Spot> Spots, List<Bundle> Bundles) Spots(IReadOnlyList<string> steps, ILookup<string, string> before, IReadOnlySet<string> gates, IReadOnlySet<string> late)
     {
         var depth = steps.ToDictionary(s => s, _ => 0, StringComparer.Ordinal);
 
@@ -114,6 +118,11 @@ internal static class PlaneTree
             {
                 depth[step] = Math.Min(steps.Count - 1, before[step].Select(b => depth[b] + 1).DefaultIfEmpty(0).Max());
             }
+        }
+
+        foreach (var step in late)
+        {
+            depth[step] = steps.Where(s => before[s].Contains(step)).Min(s => depth[s]) - 1;
         }
 
         var spots = steps.Select(s => new Spot(s, depth[s], gates.Contains(s))).ToList();
