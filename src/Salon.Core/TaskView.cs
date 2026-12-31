@@ -234,6 +234,9 @@ public sealed record TaskView
     /// <summary>The plan the task is of. Null for a task that has no plan.</summary>
     public string? Plan { get; init; }
 
+    /// <summary>The address of the plan the task writes; null for a task that writes none.</summary>
+    public string? WritesPlan { get; init; }
+
     /// <summary>The plan whose branch the task mends: one of a plan that builds none of its steps. Null for any other task.</summary>
     public string? Mends => PlanSteps.Count == 0 ? Plan : null;
 
@@ -874,6 +877,7 @@ public sealed record TaskView
             Specialist = state.Specialist,
             PlanSteps = state.PlanSteps,
             Plan = state.Plan,
+            WritesPlan = state.WritesPlan,
             Territory = state.Territory,
             Address = state.Address,
             Name = state.Name,

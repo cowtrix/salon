@@ -1,0 +1,99 @@
+@* The address of work, as a link to it: an item in its agent's conversation, or the node the world has for the task or
+   the address, or an archived task's own page. Plain text where salon has none of these, so that a link never leads
+   nowhere. *@
+@using Salon.Core
+@implements IDisposable
+@inject WorldSession Session
+@inject ITaskFeed Tasks
+@inject IWorldFeed World
+
+@if (Agent is { } agent && Item is { } item)
+{
+    <button type="button" class="as-link work-link" @onclick="() => Session.ShowItem(agent, item)"><code class="address">@Address</code></button>
+}
+else if (NodeId() is { } node)
+{
+    <button type="button" class="as-link work-link" data-bar-details="@Session.Narrow" @onclick="() => OpenInColumn(node)"><code class="address">@Address</code></button>
+}
+else if (ArchivedPage() is { } archivedAt)
+{
+    <a class="work-link" href="@archivedAt" data-bar-details="@Session.Narrow" @onclick="() => Open?.Invoke(null)"><code class="address">@Address</code></a>
+}
+else if (!OnlyAsNode)
+{
+    <code class="address">@Address</code>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    /// <summary>The text of the link, and what finds the node where <see cref="TaskId"/> is null.</summary>
+    [Parameter, EditorRequired]
+    public string Address { get; set; } = "";
+
+    [Parameter]
+    public string? TaskId { get; set; }
+
+    [Parameter]
+    public string? Agent { get; set; }
+
+    [Parameter]
+    public string? Item { get; set; }
+
+    /// <summary>Draws nothing, not even the text, while the world has no node: for a plan that is yet to be written.</summary>
+    [Parameter]
+    public bool OnlyAsNode { get; set; }
+
+    [CascadingParameter]
+    private OpenNode? Open { get; set; }
+
+    // The parameters are the same when a node arrives, so nothing above draws this again for it.
+    protected override void OnInitialized()
+    {
+        Session.Changed += OnChanged;
+        Tasks.Changed += OnChanged;
+        World.Changed += OnChanged;
+    }
+
+    public void Dispose()
+    {
+        Session.Changed -= OnChanged;
+        Tasks.Changed -= OnChanged;
+        World.Changed -= OnChanged;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string? NodeId()
+    {
+        if (TaskId is { } task)
+        {
+            return World.World.Nodes.FirstOrDefault(n => n.Repository == Repository && n.Kind == NodeKind.Task && n.TaskId == task)?.Id;
+        }
+
+        // A part of a step has no node of its own: it is found in its step.
+        return Find(Address) ?? (Address.IndexOf('.') is var dot and > 0 ? Find(Address[..dot]) : null);
+    }
+
+    private string? Find(string address) =>
+        World.World.Nodes
+            .FirstOrDefault(n => n.Repository == Repository && n is { Kind: NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep } && n.Address == address)?.Id;
+
+    private string? ArchivedPage() =>
+        TaskId is { } task && Tasks.Archived.Any(t => t.Repository == Repository && t.TaskId == task)
+            ? $"r/{Uri.EscapeDataString(Repository)}/tasks/{Uri.EscapeDataString(task)}"
+            : null;
+
+    private void OpenInColumn(string node)
+    {
+        if (Open is { } open)
+        {
+            open(node);
+        }
+        else
+        {
+            Session.Select(node);
+        }
+    }
+}

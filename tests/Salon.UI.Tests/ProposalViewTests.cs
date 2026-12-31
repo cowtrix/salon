@@ -285,7 +285,7 @@ public class ProposalViewTests : BunitContext
         Assert.Empty(cut.FindAll("form"));
         Assert.Empty(cut.FindAll("textarea"));
         Assert.Equal("Changed text", cut.Find(".description .markdown").TextContent.Trim());
-        Assert.Equal("20261126-0900-direct", cut.Find("p.muted code").TextContent);
+        Assert.Equal("20261126-0900-direct", cut.Find("header code").TextContent);
         Assert.Contains("Approved", cut.Find("header").TextContent);
     }
 
@@ -297,7 +297,7 @@ public class ProposalViewTests : BunitContext
         Assert.NotNull(cut.Find("article.widget.proposal.declined"));
         Assert.Empty(cut.FindAll("form"));
         Assert.Contains("not now", cut.Find("p.muted").TextContent);
-        Assert.Empty(cut.FindAll("p.muted code"));
+        Assert.Empty(cut.FindAll("header code"));
         Assert.Contains("Declined", cut.Find("header").TextContent);
         Assert.Empty(Render(Open() with { State = ProposalState.Declined, Note = "" }).FindAll("p.muted"));
     }
@@ -329,7 +329,7 @@ public class ProposalViewTests : BunitContext
 
         Assert.Equal(Samples.Markup, open.Find("p.fork").TextContent);
         Assert.Equal(Samples.Markup, open.Find("textarea").GetAttribute("value"));
-        Assert.Equal(Samples.Markup, approved.Find("p.muted code").TextContent);
+        Assert.Equal(Samples.Markup, approved.Find("header code").TextContent);
     }
 
     [Fact]

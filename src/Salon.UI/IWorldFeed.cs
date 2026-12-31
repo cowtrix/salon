@@ -227,10 +227,19 @@ public sealed record ChooseWidget(
 public enum ProposalState { Open, Approved, Declined, Withdrawn, Waiting, Held, Dropped }
 
 /// <summary>
+/// What opens an address a proposal awaits: the task with that id, or the item <see cref="Item"/> of the conversation
+/// of <see cref="Agent"/>, for a proposal whose task has not started.
+/// </summary>
+public sealed record AwaitedOpens(string Address, string? TaskId = null, string? Agent = null, string? Item = null);
+
+/// <summary>
 /// A preview of a task an agent would have started. It starts only when the human approves it, as it is or with
 /// what it asks for changed. <see cref="TaskId"/> is the task that was started. <see cref="Assembled"/> is the
 /// workflow put together for this task alone, where <see cref="Workflow"/> names none of the repository's.
 /// <see cref="Address"/> is the proposal's <c>SAL-PR-n</c> address; null for an older proposal that has none.
+/// <see cref="Repository"/> is where its links lead; null draws them as text. <see cref="TaskAddress"/> and
+/// <see cref="Plan"/> are the started task's address and the plan it writes, and <see cref="Opens"/> says what each
+/// awaited address opens, with none for one salon has no record of.
 /// </summary>
 public sealed record ProposalWidget(
     string From,
@@ -252,7 +261,9 @@ public sealed record ProposalWidget(
     IReadOnlyList<string>? Waits = null,
     string? HeldWhy = null,
     string? Mends = null,
-    IReadOnlyList<ForkWait>? Forks = null) : Widget(Widgets.Propose, From, At)
+    IReadOnlyList<ForkWait>? Forks = null,
+    string? Repository = null, string? TaskAddress = null, string? Plan = null,
+    IReadOnlyList<AwaitedOpens>? Opens = null) : Widget(Widgets.Propose, From, At)
 {
     public override PendingState Pending => State switch
     {

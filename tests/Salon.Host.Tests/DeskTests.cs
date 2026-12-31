@@ -1016,12 +1016,12 @@ public class DeskFeedTests : IDisposable
         }
     }
 
-    private (FolderTaskFeed Tasks, DeskFeed Desks, string Key) Feed(string key = "one")
+    private (FolderTaskFeed Tasks, DeskFeed Desks, string Key) Feed(string key = "one", ArchivedTasks? archive = null)
     {
         var repo = new SimulatedTestRepo();
         _repos.Add(repo);
         _list.Add(repo, key);
-        var tasks = repo.Source.FeedOf(_list);
+        var tasks = repo.Source.FeedOf(_list, archive);
         // The repository must have been opened before a test reads: until then its look is one more change.
         Until.True(() => { tasks.Refresh(); return tasks.LastTimes.Icon > TimeSpan.Zero; }, "the repository to be opened");
         return (tasks, new DeskFeed(tasks, _data, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(repo.Source)), key);
@@ -1547,6 +1547,50 @@ public class DeskFeedTests : IDisposable
         Assert.Equal((ProposalState.Held, "SAL-TK-5 was declined", PendingState.Open), (widgets[1].State, widgets[1].HeldWhy, widgets[1].Pending));
         Assert.Equal((ProposalState.Approved, "t-3"), (widgets[2].State, widgets[2].TaskId));
         Assert.Equal((ProposalState.Dropped, PendingState.Ended), (widgets[3].State, widgets[3].Pending));
+    }
+
+    [Fact]
+    public void A_proposal_says_where_its_task_the_plan_it_writes_and_what_it_awaits_are_opened()
+    {
+        var archive = new ArchivedTasks(_data);
+        var (tasks, desks, key) = Feed(archive: archive);
+        void Start(string id, string workflow, string address, string? writes)
+        {
+            var folder = Path.Combine(_repos[0].TasksDirectory, id);
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, "workflow.json"), SalonJson.Serialize(new Workflow { Id = workflow, Steps = [new Step { Id = "implement", Kind = StepKind.Author }] }));
+            new EventStore(Path.Combine(folder, "events.jsonl")).Append(
+                new TaskStarted { TaskId = id, WorkflowId = workflow, BaseCommit = "c", TaskBranch = $"salon/{id}", Address = address, WritesPlan = writes, Seq = 1 });
+        }
+
+        Start("planning", "plan", "TST-TK-1", "TST-PL-2");
+        Start("put-away", "direct", "TST-TK-2", null);
+        archive.Set(_list.Items.Single().Path, "put-away", true);
+        Until.True(() => { tasks.Refresh(); return tasks.Tasks.Count == 1 && tasks.Archived.Count == 1; }, "the tasks to be found");
+
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var s = Settings(key);
+        TaskProposed Proposed(int number, params string[] after) => new() { Id = $"TST-PR-{number}", Name = "n", Description = "d", Workflow = "direct", After = after };
+        host.Record(s, Proposed(1));
+        host.Record(s, new ProposalDecided { Id = "TST-PR-1", Approved = true, TaskId = "planning" });
+        host.Record(s, Proposed(2));
+        host.Record(s, new ProposalDecided { Id = "TST-PR-2", Approved = true, TaskId = "put-away" });
+        host.Record(s, Proposed(3));
+        host.Record(s, Proposed(4, "TST-TK-2", "TST-PR-1", "TST-PR-3", "TST-TK-99"));
+        host.Record(s, new ProposalDecided { Id = "TST-PR-4", Approved = true, Waiting = true });
+        desks.Refresh();
+        var widgets = desks.Conversation(WorldView.DeskNodeId(key))!.Items.Select(i => (ProposalWidget)i.Widget!).ToList();
+
+        Assert.Equal((key, "TST-TK-1", "TST-PL-2"), (widgets[0].Repository, widgets[0].TaskAddress, widgets[0].Plan));
+        Assert.Equal(("TST-TK-2", null), (widgets[1].TaskAddress, widgets[1].Plan));
+        // A proposal not started opens where it was proposed; an address salon has no record of opens nothing.
+        Assert.Equal(
+            [
+                new AwaitedOpens("TST-TK-2", "put-away"),
+                new AwaitedOpens("TST-PR-1", "planning"),
+                new AwaitedOpens("TST-PR-3", Agent: WorldView.DeskNodeId(key), Item: "TST-PR-3"),
+            ],
+            widgets[3].Opens);
     }
 
     [Fact]

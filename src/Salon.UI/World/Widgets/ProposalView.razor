@@ -7,21 +7,55 @@
     var waits = proposal.State is ProposalState.Waiting or ProposalState.Held;
     var sent = _busy || Move is { AsSent: true };
     var forks = proposal.Forks ?? [];
-    var awaited = string.Join(", ", (proposal.Waits ?? []).Concat(forks.Select(fork => fork.Fork)));
+    var awaited = proposal.Waits ?? [];
+    var started = proposal.State == ProposalState.Approved ? proposal.TaskId : null;
+    var awaiting = waits && (awaited.Count > 0 || forks.Count > 0);
     // An open proposal folds the workflow's steps and the description, and keeps what is approved in sight.
     // Where the body may be shut behind its line, what a move answered is said outside it.
     var toldOutside = Ended is not null && proposal.Pending != PendingState.Open;
     <PendingItem State="proposal.Pending" Kind="Proposed task" From="@proposal.From" Class="@($"proposal {proposal.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Task proposed by {proposal.From}: {proposal.Name}")" Headline="@proposal.Name"
-                 Told="@(toldOutside ? _refusal ?? Move?.Refusal : null)" ActionsBesideLine="waits"
+                 Told="@(toldOutside ? _refusal ?? Move?.Refusal : null)" ActionsBesideLine="waits" BadgeBesideLine="started is not null || awaiting"
                  BadgeKind="@(open || proposal.State == ProposalState.Held ? "awaiting" : proposal.State == ProposalState.Approved ? "passed" : "waiting")"
-                 BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => $"Waiting on {awaited}", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })"
-                 Said="@(proposal.TaskId is { } started ? started : null)">
+                 BadgeText="@(open ? "Waiting on you" : proposal.State switch { ProposalState.Approved => "Approved", ProposalState.Withdrawn => $"Withdrawn by {proposal.From}", ProposalState.Waiting => "Waiting on", ProposalState.Held => $"Held: {proposal.HeldWhy}", ProposalState.Dropped => "Wait dropped", _ => "Declined" })">
         <Stated>
-            @if (forks.Count > 0)
+            @if (started is not null)
             {
-                @* A waiting proposal's badge has said what the forks are; one held by an ended wait has not. *@
-                <span class="state-line">@(open ? "Held by " : proposal.State == ProposalState.Held ? "Waiting on " : "")<ForkWaits Forks="forks" /></span>
+                <span class="work-links started">
+                    @Linked(proposal, proposal.TaskAddress ?? started, started)
+                    @if (proposal.Rewrites is { } named)
+                    {
+                        @* The lead is the plan the task writes, so that one is not drawn a second time. *@
+                        @foreach (var plan in Plans.Named(named))
+                        {
+                            @Linked(proposal, plan)
+                        }
+                    }
+                    else if (proposal.Plan is { } written)
+                    {
+                        @Linked(proposal, written, onlyAsNode: true)
+                    }
+                </span>
+            }
+            else if (open && forks.Count > 0)
+            {
+                <span class="state-line">Held by <ForkWaits Forks="forks" /></span>
+            }
+            else if (awaiting)
+            {
+                @* The badge of one that waits reads "Waiting on" and these follow it; a held one says why, so says it here. *@
+                <span class="work-links">
+                    @(proposal.State == ProposalState.Held ? "Waiting on " : "")
+                    @for (var at = 0; at < awaited.Count; at++)
+                    {
+                        var address = awaited[at];
+                        @(at > 0 ? ", " : "")@Awaited(proposal, address)
+                    }
+                    @if (forks.Count > 0)
+                    {
+                        @(awaited.Count > 0 ? ", " : "")<ForkWaits Forks="forks" />
+                    }
+                </span>
             }
         </Stated>
         <Actions>
@@ -56,15 +90,15 @@
             }
             @if (proposal.Mends is { } mends)
             {
-                <div><dt>Mends</dt><dd>@mends</dd></div>
+                <div><dt>Mends</dt><dd>@Listed(proposal, [mends])</dd></div>
             }
             @if (proposal.Builds is { Count: > 0 } builds)
             {
-                <div><dt>Builds</dt><dd>@string.Join(", ", builds)</dd></div>
+                <div><dt>Builds</dt><dd>@Listed(proposal, builds)</dd></div>
             }
-            @if (proposal.Rewrites is { } rewrites)
+            @if (started is null && proposal.Rewrites is { } rewrites)
             {
-                <div><dt>Rewrites</dt><dd>@rewrites</dd></div>
+                <div><dt>Rewrites</dt><dd>@Listed(proposal, Plans.Named(rewrites))</dd></div>
             }
             <div>
                 <dt>Budget</dt>
@@ -156,11 +190,6 @@
         else
         {
             <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" /></div>
-            @if (proposal.TaskId is { } task)
-            {
-                <p class="muted">Task <code>@task</code></p>
-            }
-
             @if (proposal.Note.Length > 0)
             {
                 <p class="muted">@proposal.Note</p>
@@ -299,6 +328,33 @@
             </ul>
         }
     };
+
+    // A widget that names no repository has nowhere to look an address up.
+    private static RenderFragment Linked(ProposalWidget proposal, string address, string? taskId = null, string? agent = null, string? item = null, bool onlyAsNode = false) => __builder =>
+    {
+        if (proposal.Repository is { } repository)
+        {
+            <WorkLink Repository="@repository" Address="@address" TaskId="@taskId" Agent="@agent" Item="@item" OnlyAsNode="onlyAsNode" />
+        }
+        else if (!onlyAsNode)
+        {
+            <code class="address">@address</code>
+        }
+    };
+
+    private static RenderFragment Listed(ProposalWidget proposal, IReadOnlyList<string> addresses) => __builder =>
+    {
+        for (var at = 0; at < addresses.Count; at++)
+        {
+            @(at > 0 ? ", " : "")@Linked(proposal, addresses[at])
+        }
+    };
+
+    // An awaited address that salon has no record of stays text.
+    private static RenderFragment Awaited(ProposalWidget proposal, string address) =>
+        proposal.Opens?.FirstOrDefault(o => o.Address == address) is { } opens
+            ? Linked(proposal, address, opens.TaskId, opens.Agent, opens.Item)
+            : __builder => { <code class="address">@address</code> };
 
     private static IEnumerable<StepRight> RightsOf(ProposalWidget proposal) =>
         (proposal.Assembled ?? proposal.Named)?.Steps.SelectMany(s => s.Rights ?? []) ?? [];

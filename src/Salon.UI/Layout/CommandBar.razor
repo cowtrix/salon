@@ -265,8 +265,10 @@
             <OlderServerLine />
         }
         <CascadingValue TValue="ChangeDecided" Value="@((repository, plan) => _decided = (repository, plan))">
-            <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Folder="@Tasks.Repositories.FirstOrDefault(r => r.Key == listener.Repository)?.Path" Docked="true" Writes="false"
-                              Asked="@(Session.ItemAsked is { } asked && asked.Agent == listener.Id ? asked.Item : null)" AskedShown="Session.ItemShown" />
+            <CascadingValue TValue="OpenNode" Value="OpenLinked">
+                <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Folder="@Tasks.Repositories.FirstOrDefault(r => r.Key == listener.Repository)?.Path" Docked="true" Writes="false"
+                                  Asked="@(Session.ItemAsked is { } asked && asked.Agent == listener.Id ? asked.Item : null)" AskedShown="Session.ItemShown" />
+            </CascadingValue>
         </CascadingValue>
     }
 
@@ -599,17 +601,44 @@
     private void Details(WorldNode listener)
     {
         _pinned = false;
+        InColumn(listener.Id, leave: true);
+    }
+
+    // A link to work pressed in the panel. Only a narrow window has to close the panel to show what it leads to.
+    private void OpenLinked(string? nodeId)
+    {
+        var leave = Session.Narrow;
+        if (leave)
+        {
+            _pinned = false;
+        }
+
+        if (nodeId is not null)
+        {
+            InColumn(nodeId, leave);
+        }
+
+        // The press was the link's own, so nothing else draws the bar again.
+        StateHasChanged();
+    }
+
+    private void InColumn(string nodeId, bool leave)
+    {
         var path = PagePath;
         // The pages with a column: each skin and a repository's own, but not a task at full width.
         if (Skins.All.Any(s => s.Address == path) || path.Split('/') is ["r", _])
         {
-            // The focus leaves the closed bar for the column.
-            _goTo = [".column > .back", "aside.column h2"];
-            Session.Select(listener.Id);
+            if (leave)
+            {
+                // The focus leaves the closed bar for the column.
+                _goTo = [".column > .back", "aside.column h2"];
+            }
+
+            Session.Select(nodeId);
         }
         else
         {
-            Navigation.NavigateTo($"{Skins.Default.Address}?at={Uri.EscapeDataString(listener.Id)}");
+            Navigation.NavigateTo($"{Skins.Default.Address}?at={Uri.EscapeDataString(nodeId)}");
         }
     }
 

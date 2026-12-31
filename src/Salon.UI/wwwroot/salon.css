@@ -1292,6 +1292,22 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .widget.pending .from { font-size: 0.8rem; }
 .widget.pending .state { align-items: center; display: inline-flex; flex: 1 1 auto; gap: 0.4rem; min-width: 0; }
 .widget.pending .state-line { font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A proposal's work, as links beside its badge: outside the folded line's button, and wrapping where they have to. */
+.widget.pending .work-links { font-size: 0.85rem; min-width: 0; overflow-wrap: anywhere; }
+.widget.pending .work-links.started { align-items: center; display: inline-flex; flex-wrap: wrap; gap: 0.4rem; }
+.widget.pending .state:has(.work-links) { flex-wrap: wrap; }
+.widget.pending .line-end { align-items: center; display: flex; flex-wrap: wrap; gap: 0.4rem; min-width: 0; }
+a.work-link code.address { color: var(--accent); }
+a.work-link:hover code.address, a.work-link:focus-visible code.address { text-decoration: underline; }
+.work-link code.address { white-space: normal; }
+@media (max-width: 640px) {
+    /* Large enough to press with a finger. */
+    .work-link, .widget.pending .work-links button.as-link { align-items: center; display: inline-flex; justify-content: center; min-height: 2.5rem; min-width: 2.5rem; }
+    /* The badge's row is its own, so a waiting proposal's buttons keep theirs; the links take what the badge leaves and wrap inside it. */
+    .widget.pending .line-end { flex: 1 1 100%; }
+    .widget.pending .line-end > .work-links { flex: 1 1 8rem; }
+    .widget.pending > .ended-row:has(> .line-end) > .ended-line { align-items: center; min-height: 2rem; }
+}
 .widget.pending .fold > summary { color: var(--muted); cursor: pointer; font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .widget.pending .fold[open] > summary { margin-bottom: 0.4rem; }
 .widget.pending .fold { display: flex; flex-direction: column; }

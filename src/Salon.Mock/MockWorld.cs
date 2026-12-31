@@ -1369,8 +1369,32 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
     /// <summary>A task the agent proposes, with the <c>SAL-PR-n</c> address given. Returns the item's id.</summary>
     internal string Propose(string conversationId, string from, string name, string address, ProposalState state, string? taskId = null, IReadOnlyList<string>? waits = null, string? heldWhy = null, string? row = null, string? belongs = null,
-        Workflow? assembled = null, string why = "") =>
-        Raise(conversationId, new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", assembled?.Id ?? "reviewed", 0, Salon.Core.Desk.Alongside, why, state, taskId, "", assembled, Address: address, Waits: waits, HeldWhy: heldWhy), row, belongs);
+        Workflow? assembled = null, string why = "", string? rewrites = null)
+    {
+        // What the links need is filled as a server fills it, from the tasks and proposals the scene has by now.
+        var repository = conversationId.Split('/')[0];
+        var task = _tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == taskId);
+        var opens = (waits ?? []).Select(awaited =>
+        {
+            if (_tasks.FirstOrDefault(t => t.Repository == repository && t.Shortcode == awaited) is { } other)
+            {
+                return new AwaitedOpens(awaited, other.TaskId);
+            }
+
+            var proposed = _said.Where(c => c.Key.StartsWith($"{repository}/", StringComparison.Ordinal))
+                .SelectMany(c => c.Value.Select(item => (Agent: c.Key, Item: item)))
+                .FirstOrDefault(x => x.Item.Widget is ProposalWidget p && p.Address == awaited);
+            return proposed.Item?.Widget is ProposalWidget found
+                ? found.TaskId is { } started ? new AwaitedOpens(awaited, started) : new AwaitedOpens(awaited, Agent: proposed.Agent, Item: proposed.Item.Id)
+                : null;
+        }).OfType<AwaitedOpens>().ToList();
+        return Raise(
+            conversationId,
+            new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", assembled?.Id ?? "reviewed", 0, Salon.Core.Desk.Alongside, why, state, taskId, "", assembled,
+                Rewrites: rewrites, Address: address, Waits: waits, HeldWhy: heldWhy, Repository: repository, TaskAddress: task?.Shortcode, Plan: task?.View.WritesPlan, Opens: opens),
+            row,
+            belongs);
+    }
 
     /// <summary>Gives a fork the address it is told by. Returns that.</summary>
     internal string Addressed(string conversationId, string itemId, string address)

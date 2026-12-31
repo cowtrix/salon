@@ -588,7 +588,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         var items = state.Lines
             .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}",
                 Message(line, agent) with { Sources = SourcesOf(line, questions), Evidence = EvidenceOf(line), ActOutcome = ActOutcomeOf(state, line), Prompt = PromptOf(state, line) })))
-            .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p, agent) with { Forks = forked.GetValueOrDefault(p.Asked.Id) })
+            .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Linked(Widget(p, agent), id, chats) with { Forks = forked.GetValueOrDefault(p.Asked.Id) })
                 { Row = RowOf(p.Asked.Seq), Belongs = RowOf(p.Asked.Seq) is null ? Unrowed("Proposed") : null })))
             .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent, _holding.GetValueOrDefault(id)?.GetValueOrDefault(f.Put.Id)))
                 { Row = RowOf(f.Put.Seq), Belongs = RowOf(f.Put.Seq) is null ? Unrowed("Asked") : null })))
@@ -1262,6 +1262,59 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         proposal.Waiting || proposal.Dropped ? proposal.Asked.After : null,
         proposal.Waiting ? proposal.HeldFor?.Why : null,
         proposal.Asked.Mends?.Step);
+
+    /// <summary>The widget with what its links need, for a proposal of the conversation with the node id given.</summary>
+    private ProposalWidget Linked(ProposalWidget widget, string id, Chats chats)
+    {
+        if (_tasks.Repositories.FirstOrDefault(r => id.StartsWith($"{r.Key}/", StringComparison.Ordinal)) is not { Key: var repository })
+        {
+            return widget;
+        }
+
+        var task = widget.TaskId is { } started ? _tasks.Find(repository, started) : null;
+        return widget with
+        {
+            Repository = repository,
+            TaskAddress = task?.Address,
+            Plan = task?.WritesPlan,
+            Opens = widget.Waits is { Count: > 0 } waits ? [.. waits.Select(address => Opening(repository, address, chats)).OfType<AwaitedOpens>()] : null,
+        };
+    }
+
+    /// <summary>
+    /// What opens an awaited task's or proposal's address: the task, or the proposal in its agent's conversation while
+    /// none has started. Null for an address salon has no record of.
+    /// </summary>
+    private AwaitedOpens? Opening(string repository, string address, Chats chats)
+    {
+        switch (Addresses.Parse(address)?.Kind)
+        {
+            case Addresses.Task:
+                return _tasks.Tasks.Concat(_tasks.Archived).FirstOrDefault(t => t.Repository == repository && t.Address == address) is { } task
+                    ? new AwaitedOpens(address, task.TaskId)
+                    : null;
+
+            case Addresses.Proposal:
+                var conversations = chats.Desks.Where(d => d.Key == repository).Select(d => (Agent: WorldView.DeskNodeId(repository), State: d.Value))
+                    .Concat(chats.Owners.Concat(chats.Specialists)
+                        .Where(c => c.Key.StartsWith($"{repository}/", StringComparison.Ordinal))
+                        .Select(c => (Agent: c.Key, State: c.Value)));
+                foreach (var (agent, state) in conversations)
+                {
+                    if (state.Proposals.FirstOrDefault(p => p.Asked.Id == address) is { } proposal)
+                    {
+                        return proposal.Decided?.TaskId is { } taskId
+                            ? new AwaitedOpens(address, taskId)
+                            : new AwaitedOpens(address, Agent: agent, Item: address);
+                    }
+                }
+
+                return null;
+
+            default:
+                return null;
+        }
+    }
 
     /// <summary>The line as the page draws it: by who worded it, and where the line does not say, by whom it is from.</summary>
     private static WorldMessage Message(Line line, string agent)

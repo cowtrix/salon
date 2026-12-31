@@ -161,7 +161,12 @@ has none of the places.
   turn" or "Being answered". Answered, its line says "Answered", with "Reply" beside it to go
   to the Desk's message, where the Desk said one. Not answered, it is an open card with the
   reason: a gap says to send the Desk a message and waits on the person, and a task's or a
-  plan's matter says where it waits and is neither counted nor marked again.
+  plan's matter says where it waits and is neither counted nor marked again. A proposal's
+  links to work (its task, the plan that task writes, and what it waits on) stand beside its
+  badge, outside the fold and outside the button of its folded line, so they are read with the
+  card shut and pressing one never opens or folds it. A folded line with such links has its
+  badge outside the button too. Where the row has no room, as on a phone, the badge and the
+  links go under the title together, and a link that does not fit beside the badge wraps.
 - The closed bar always shows the count of the listener's open items, advice not among them,
   also while a command is typed. Where other agents have open items, it shows their total and the first agent's
   name. Pressing that points the bar there.
@@ -247,10 +252,11 @@ has none of the places.
   steps. A routine cause is in a hint. A failure, blocked work or a required decision is
   never only in a hint.
 - Work that a fork holds says "Held by" with the fork's address, as a field or on a pending
-  item's state line, never only in a hint. An approved proposal's badge says "Waiting on" with
-  it. Once the fork is answered, each also says that the agent has still to act on the answer,
-  and why no turn is coming. Pressing the address opens the fork in the agent's conversation in
-  the bar; the fork is not drawn in the column.
+  item's state line, never only in a hint. An approved proposal's badge says "Waiting on", and
+  the fork's address follows it, among whatever else is awaited. Once the fork is answered, each
+  also says that the agent has still to act on the answer, and why no turn is coming. Pressing
+  the address opens the fork in the agent's conversation in the bar; the fork is not drawn in the
+  column.
 - A plan's checks and a gate's checks are drawn as a task's checks are.
 - An escalation shows in the column its title, who has it and what was said in passing it
   up, with its full text behind a button.

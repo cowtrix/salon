@@ -12,13 +12,26 @@
                 <span aria-hidden="true">@(line.Open ? "▾" : "▸")</span>
                 <span class="tool">@Kind</span>
                 <span class="line-title" @attributes="Tip.On(Headline)">@Headline</span>
-                <StatusBadge Kind="@Badge" Text="@BadgeText" />
+                @if (!BadgeBesideLine)
+                {
+                    <StatusBadge Kind="@Badge" Text="@BadgeText" />
+                }
                 @if (Said is { Length: > 0 })
                 {
                     <span class="state-line">@Said</span>
                 }
             </button>
-            @Stated
+            @if (BadgeBesideLine)
+            {
+                <span class="line-end">
+                    <StatusBadge Kind="@Badge" Text="@BadgeText" />
+                    @Stated
+                </span>
+            }
+            else
+            {
+                @Stated
+            }
             @if (ActionsBesideLine)
             {
                 @Actions
@@ -113,6 +126,10 @@
     /// <summary>Beside <see cref="Said"/>, for what holds something that can be pressed.</summary>
     [Parameter]
     public RenderFragment? Stated { get; set; }
+
+    /// <summary>Set where <see cref="Stated"/> holds links: the line's badge stands outside its button, and the two wrap as one.</summary>
+    [Parameter]
+    public bool BadgeBesideLine { get; set; }
 
     [Parameter]
     public string? StateTip { get; set; }
