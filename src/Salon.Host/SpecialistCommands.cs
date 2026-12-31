@@ -84,10 +84,10 @@ public sealed class SpecialistCommands(
         repository, (opened) => new SpecialistActivations(dataFolder).Activate(opened, specialist, shown), moved => $"{moved} is activated on this machine.");
 
     public Task<CommandOutcome> ConfirmAsync(string repository, string specialist, SpecialistDifference shown) => Moved(
-        repository, (opened) => new SpecialistActivations(dataFolder).Confirm(opened, specialist, shown), moved => $"{moved} now holds what was shown.");
+        repository, (opened) => new SpecialistActivations(dataFolder).Confirm(opened, specialist, shown), moved => $"{moved} definition updated.");
 
     public Task<CommandOutcome> DeclineAsync(string repository, string specialist, SpecialistDifference shown) => Moved(
-        repository, (opened) => new SpecialistActivations(dataFolder).Decline(opened, specialist, shown), moved => $"What was shown for {moved} is declined. What was withdrawn stays withdrawn.");
+        repository, (opened) => new SpecialistActivations(dataFolder).Decline(opened, specialist, shown), moved => $"{moved} definition update declined. Anything already withdrawn stays withdrawn.");
 
     public Task<CommandOutcome> SetListenerAsync(string repository, string specialist, SpecialistListener listener) => MoveAsync(repository, (_, opened) =>
         Listened(new SpecialistListeners(dataFolder, time).Set(opened, specialist, SpecialistListening.Person, listener), $"{listener.Name} is set on this machine."));

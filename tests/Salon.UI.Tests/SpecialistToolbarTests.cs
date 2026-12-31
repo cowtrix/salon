@@ -121,7 +121,20 @@ public sealed class SpecialistToolbarTests : PlaneContext
 
         column.WaitForAssertion(() => Assert.Empty(column.FindAll(".specialist-difference")));
         Assert.Equal(drawn.Fingerprint, _commands.Sent!.Fingerprint);
-        Assert.Contains("now holds what was shown", column.Find(".banner.passed").TextContent);
+        Assert.Equal("mixed definition updated.", column.Find(".banner.passed").TextContent);
+    }
+
+    [Fact]
+    public void Activate_on_a_dormant_specialist_is_refused_once_its_definition_changed_then_sent_again_from_the_redrawn_difference()
+    {
+        // The mock commits a new definition on the first act, so the first press is refused and the column draws that one.
+        var column = Column("dormant");
+        Button(column, "Activate").Click();
+        column.WaitForAssertion(() => Assert.Contains("has changed since it was shown", column.Find(".banner.failed").TextContent));
+
+        Button(column, "Activate").Click();
+
+        column.WaitForAssertion(() => Assert.Equal("dormant is activated on this machine.", column.Find(".banner.passed").TextContent));
     }
 
     [Fact]
@@ -220,6 +233,7 @@ public sealed class SpecialistToolbarTests : PlaneContext
         Button(column, "Decline").Click();
 
         column.WaitForAssertion(() => Assert.Equal("Declined", column.Find(".grant-declined").TextContent));
+        Assert.Equal("mixed definition update declined. Anything already withdrawn stays withdrawn.", column.Find(".banner.passed").TextContent);
         Assert.Empty(column.FindAll("[role=alertdialog], [role=dialog]"));
         Assert.Contains("Confirm", Buttons(column));
         Assert.DoesNotContain("Decline", Buttons(column));

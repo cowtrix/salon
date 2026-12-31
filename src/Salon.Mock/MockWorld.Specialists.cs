@@ -195,7 +195,9 @@ public sealed partial class MockWorld
         held.Accepted = accept ? difference.To : difference.From;
         held.Declined = accept ? null : difference.Fingerprint;
         Draw(repository, held);
-        return new CommandOutcome(true, accept ? $"{held.Name} now holds what was shown." : $"What was shown for {held.Name} is declined. What was withdrawn stays withdrawn.");
+        return new CommandOutcome(true, activating ? $"{held.Name} is activated on this machine."
+            : accept ? $"{held.Name} definition updated."
+            : $"{held.Name} definition update declined. Anything already withdrawn stays withdrawn.");
     });
 
     public Task<CommandOutcome> SetListenerAsync(string repository, string specialist, SpecialistListener listener) => Do(() =>
