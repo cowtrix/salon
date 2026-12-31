@@ -434,7 +434,7 @@ public sealed class SpecialistTurnTests : IDisposable
 
         Assert.True(exit == Program.Ok, output);
         Assert.Empty(Specialist.Pending);
-        Assert.Equal(1, Told.Split("activated").Length - 1);
+        Assert.Equal(1, Told.Split("- activated").Length - 1);
         // The commit that arrived while it waited is the next turn's, not lost.
         Assert.Equal(1, await Tick());
         Assert.Contains("src/outside.txt", Told);

@@ -61,6 +61,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | `manual/installing.md` | `salon install`, versions, the launcher, API keys |
 | `manual/architecture.md` | the projects, processes and providers, where a step may write, the task's records, friction |
 | [`manual/plugins/design.md`](manual/plugins/design.md) | proposed plugin boundaries and how to check them in salon's own code |
+| [`manual/plugins/evidence.md`](manual/plugins/evidence.md) | what enforces salon's boundaries, what verification costs and the decision on the compiler check |
 | `manual/providers.md` | what an adapter does: its registration, the duties of a step and of a conversation, adding one, a provider without conversations |
 | `manual/evals.md` | `salon eval`: cases, calibration, results, the baseline |
 | `manual/compression-baseline.md` | what `salon measure` gave before the compression note, which later measurements are compared with |

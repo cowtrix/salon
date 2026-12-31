@@ -192,8 +192,12 @@
         <p>@text</p>
     </li>;
 
-    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, RenderFragment within) => @<li @key="item.Id" class="@(message.Mine ? "mine" : "")"
+    private RenderFragment MessageItem(ConversationItem item, WorldMessage message, RenderFragment within) => @<li @key="item.Id" class="@(message.Mine ? "mine" : message.Voice == MessageVoice.Chat ? "" : "quiet")"
         data-message="@(_replies.Contains(item.Id) ? item.Id : null)" tabindex="@(_replies.Contains(item.Id) ? "-1" : null)">
+        @if (message.Voice != MessageVoice.Chat)
+        {
+            <Icon Name="@(message.Voice == MessageVoice.Salon ? "cog" : "bot")" />
+        }
         <span class="who">@message.From</span> <MessageTime At="message.At" />
         @if (message.Prompt is { Length: > 0 } prompt)
         {
@@ -203,9 +207,13 @@
         {
             <p>@message.Text</p>
         }
-        else
+        else if (message.Voice == MessageVoice.Chat)
         {
             <MarkdownText Text="@message.Text" />
+        }
+        else
+        {
+            <LongText Text="@message.Text" Title="@($"From {message.From}")" />
         }
         @if (message.Sources is { } sources)
         {

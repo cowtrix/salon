@@ -183,11 +183,11 @@ public sealed class NovaMigrationRehearsalTests : IDisposable
         await Driving(Editing).DecideAsync("change", approve: false);
 
         Assert.Equal(1, await Tick());
-        Assert.Equal(1, Told.Split("task-declined").Length - 1);
+        Assert.Equal(1, Told.Split("- task-declined").Length - 1);
         Assert.Contains("Observed state is what a client last heard.", _repo.Show("main", Observed));
         // Another look says nothing more of it.
         Assert.Equal(0, await Tick());
-        Assert.Equal(1, Told.Split("task-declined").Length - 1);
+        Assert.Equal(1, Told.Split("- task-declined").Length - 1);
     }
 
     [Fact]

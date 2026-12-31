@@ -1190,6 +1190,14 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .conversation .said { display: flex; flex-direction: column; gap: 0.5rem; list-style: none; margin: 0 0 0.7rem; padding: 0; }
 .conversation .said > li { background: var(--soft); border-radius: 10px; max-width: 92%; padding: 0.4rem 0.7rem; }
 .conversation .said > li.mine { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--panel)); }
+/* What salon or another agent says is set back: an outline and quieter words. Its actions are drawn as in any message. */
+.conversation .said > li.quiet { background: none; border: 1px solid var(--line); }
+.conversation .said > li.quiet > :is(.icon, .who, .long-text, .markdown) { color: var(--muted); }
+.conversation .said > li.quiet > .icon { height: 0.9rem; margin-right: 0.3rem; vertical-align: -0.12rem; width: 0.9rem; }
+.conversation .said > li.quiet > :is(.long-text, .markdown) { font-size: 0.86rem; }
+/* The preview's own padding and border would set its words in from the head above them. */
+.conversation .said > li.quiet > .long-text { margin: 0.1rem -0.35rem 0; }
+.conversation .said > li.quiet > .long-text > .long-preview { color: inherit; }
 .conversation .said .who { font-size: 0.8rem; font-weight: 700; }
 .conversation .said time { font-size: 0.75rem; }
 .conversation .said p { margin: 0.15rem 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }

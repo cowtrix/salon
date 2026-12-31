@@ -587,7 +587,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         string Unrowed(string how) => $"{how} by {ofWhom ?? "the Desk"}";
         var items = state.Lines
             .Select(line => (line.Seq, Item: new ConversationItem($"m{line.Seq}",
-                new WorldMessage(Who(line.From, agent), line.Text, line.At, line.From == ConversationState.Human, line.Report) { Sources = SourcesOf(line, questions), Evidence = EvidenceOf(line), ActOutcome = ActOutcomeOf(state, line), Prompt = PromptOf(state, line) })))
+                Message(line, agent) with { Sources = SourcesOf(line, questions), Evidence = EvidenceOf(line), ActOutcome = ActOutcomeOf(state, line), Prompt = PromptOf(state, line) })))
             .Concat(state.Proposals.Select(p => (p.Asked.Seq, Item: new ConversationItem(p.Asked.Id, Widget: Widget(p, agent) with { Forks = forked.GetValueOrDefault(p.Asked.Id) })
                 { Row = RowOf(p.Asked.Seq), Belongs = RowOf(p.Asked.Seq) is null ? Unrowed("Proposed") : null })))
             .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent, _holding.GetValueOrDefault(id)?.GetValueOrDefault(f.Put.Id)))
@@ -1263,12 +1263,18 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         proposal.Waiting ? proposal.HeldFor?.Why : null,
         proposal.Asked.Mends?.Step);
 
-    private static string Who(string from, string agent) => from switch
+    /// <summary>The line as the page draws it: by who worded it, and where the line does not say, by whom it is from.</summary>
+    private static WorldMessage Message(Line line, string agent)
     {
-        ConversationState.Human => "you",
-        ConversationState.Agent => agent,
-        _ => "salon",
-    };
+        var (from, voice) = (line.WordedBy, line.From) switch
+        {
+            (ConversationState.Salon, _) or (null, ConversationState.Salon) => ("salon", MessageVoice.Salon),
+            ({ } another, _) => (another, MessageVoice.OtherAgent),
+            (null, ConversationState.Human) => ("you", MessageVoice.Chat),
+            _ => (agent, MessageVoice.Chat),
+        };
+        return new WorldMessage(from, line.Text, line.At, voice == MessageVoice.Chat && line.From == ConversationState.Human, line.Report) { Voice = voice };
+    }
 
     private void Raise()
     {

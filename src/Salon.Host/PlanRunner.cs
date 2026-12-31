@@ -301,7 +301,7 @@ public sealed class PlanRunner(
                 }
                 else if (!Paused(repository, Core.PauseSubject.Plan(step.Plan.ToString())))
                 {
-                    scheduler.Failed(step, time.GetUtcNow());
+                    scheduler.Failed(step, time.GetUtcNow(), outcome.Message);
                     logger?.LogWarning("No task was started for {Step} in {Repository}: {Why}", step.Step, repository.Key, outcome.Message);
                 }
             }

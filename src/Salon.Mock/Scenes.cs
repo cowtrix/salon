@@ -162,6 +162,7 @@ public static class Scenes
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("looks", "one task whose author looked at pages with look: thumbnails of kept pictures, one of them since removed and one too large to keep", false), Looked),
         (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions inside their messages: stacked, tall, far up, ended, one with no message, and a gate's three choices", false), Actions),
+        (new("senders", "conversations of the Desk and a plan's owner with messages of salon's and of a Specialist's among the person's and the agent's own, short and long, one with an open action", false), Senders),
         (new("long-conversation", "for the speed of a long conversation: a Desk conversation of 900 rows with actions near the top, the middle and the end; open it in the chat panel", false), LongConversation),
         (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
         (new("queue", "two tasks hold the machine, a third waits for its memory and a branch check waits behind it", false), Queue),
@@ -627,6 +628,42 @@ public static class Scenes
             PassedState.BeingAnswered, PassedMatter.Gap);
         Pass("Reports", "Old reports", "Reports older than a year are still listed. Should they be archived?",
             PassedState.Waiting, PassedMatter.Gap);
+    }
+
+    private static void Senders(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.Say(desk, "you", "Is the yearly export ready to try?", mine: true);
+        world.Say(desk, "Desk", "Not yet. Its task is at the gate, and I will tell you when it lands.");
+        world.Say(desk, "salon", "The person approved the gate of task DEM-TK-3.", voice: MessageVoice.Salon);
+        world.Say(desk, "salon",
+            "Task DEM-TK-3 merged at 3b9c41d0e7a2.\n\n- Each batch is recorded as it is written, so a broken export resumes where it stopped.\n- The totals row is written last.\n- The tests of the export pass, and the branch check passed on its second run.\n\nNothing waits on it.",
+            voice: MessageVoice.Salon);
+        world.Say(desk, "you",
+            "Good. Before I try it: what happens if the store cuts the upload off half way? Last time I had to delete the half-written file by hand before it would start again, and I would rather not do that on a Friday afternoon.",
+            mine: true);
+        world.Say(desk, "Desk",
+            "It resumes after the last batch that was written whole, and writes the half-written batch again.\n\nYou no longer delete anything by hand: the export reads its own record first, and starts from the beginning only where that record is gone.");
+        var held = world.Say(desk, "salon",
+            "The check of main failed after DEM-TK-4 landed.\n\n`ExportTests.A_broken_export_resumes` timed out after 30 seconds, on the second run as well, so no further task lands until it passes. The log of the run is kept with the task, and the Desk or the user says what to do.",
+            voice: MessageVoice.Salon);
+        world.Propose(desk, "Desk", "Give the export's test longer to run", "SAL-PR-1", ProposalState.Open, row: held);
+
+        world.AddPlan("demo", "Exports can be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Record each batch.** The export records the last batch it wrote.", PlanStepState.Done),
+            Step("b", "**Resume from the record.** A broken export starts after that batch.", PlanStepState.Running));
+        var owner = WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 1));
+        world.MayTalkTo(owner);
+        const string ownerFrom = "Owner of DEM-PL-1";
+        world.Say(owner, "you", "Is step b still on course?", mine: true);
+        world.Say(owner, ownerFrom, "Yes. Its task is under way and has used about half of its estimate.");
+        var request = new PlanRequest(1, "Exports",
+            "Step b resumes after the last batch written, but a correction made to an earlier batch while the export was stopped is then lost.\n\nPlease add a step, or widen step b, so that a resumed export reads the invoices as they stood when it began.");
+        world.Say(owner, "Exports", PlanRequests.Said("DEM-PL-1", request), voice: MessageVoice.OtherAgent);
+        world.Say(owner, ownerFrom, "I will put that to you as a change to step b.");
+        world.Say(owner, "salon", "Step a of this plan is done.", voice: MessageVoice.Salon);
     }
 
     /// <summary>

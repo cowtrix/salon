@@ -396,6 +396,10 @@ public static partial class Plans
     public static Address? AddressOf(string fileName) =>
         FileName().Match(fileName) is { Success: true } match ? Addresses.Parse(match.Groups[1].Value) : null;
 
+    /// <summary>Whether a path is the document of a plan.</summary>
+    public static bool IsDocumentOf(Address plan, string path) =>
+        path.StartsWith($"{Folder}/", StringComparison.Ordinal) && AddressOf(path[(Folder.Length + 1)..]) == plan;
+
     /// <summary>
     /// The paths of a territory written in one line, separated by commas, each as written or in backticks. A full
     /// stop that ends the line is not part of the last.

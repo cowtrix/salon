@@ -29,6 +29,14 @@ public sealed record Said : TaskEvent
     /// <summary>Where sent from a draft, whether the words differ from the draft's text (<see cref="DraftActs.Differs"/>).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Edited { get; init; }
+
+    /// <summary>
+    /// Who worded the line, where <see cref="From"/> does not say: <see cref="ConversationState.Salon"/> for salon's words
+    /// recorded as the person's, which give a turn as theirs do, or the name of the Specialist whose request salon passes
+    /// on. Only how the line is shown goes by it. Null for any other message, and in older logs.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? WordedBy { get; init; }
 }
 
 /// <summary>
@@ -352,6 +360,9 @@ public sealed record Line(long Seq, DateTimeOffset At, string From, string Text)
 
     /// <summary>The quoted passage the person asked about. Null for any other message.</summary>
     public QuoteReference? About { get; init; }
+
+    /// <inheritdoc cref="Said.WordedBy"/>
+    public string? WordedBy { get; init; }
 
     /// <summary>
     /// The checkout whose quoted passage or evidence <see cref="Report"/> may repeat, where it was sent after the line
@@ -704,7 +715,7 @@ public sealed record ConversationState
                     .Append(new Line(x.Seq, x.At, x.From, x.Text) { Report = Unplaced, Checkout = SessionCheckout })
                     .ToImmutableList(),
             },
-            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text) { About = x.About, Checkout = x.From == Agent ? SessionCheckout : x.About?.Checkout ?? CheckoutOf(x.Tells) }) },
+            Said x => this with { Lines = Lines.Add(new Line(x.Seq, x.At, x.From, x.Text) { About = x.About, WordedBy = x.WordedBy, Checkout = x.From == Agent ? SessionCheckout : x.About?.Checkout ?? CheckoutOf(x.Tells) }) },
             MessageReported x when x.Turn == OpenTurn =>
                 Lines.FindLastIndex(l => l.From == Agent && l.Seq > OpenFrom) is >= 0 and var at
                     ? this with

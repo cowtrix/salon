@@ -374,17 +374,23 @@ public sealed class OwnerRoom
                 return Refused($"The plan's branch is being mended by `{fixing.Address}`.");
             }
 
-            if (state.Conflict is { } conflict && !PlanScheduler.Mendable(state, room.Plan, conflict))
+            if (state.Conflict is not null && !state.Mendable)
             {
                 return Refused("The conflict is in a file no task of the plan may write, in the plan's document or in a submodule's pointer. That merge is the user's to make by hand: pass it up.");
             }
 
             var conversation = ConversationHost.Read(room.Settings.Directory);
-            var about = state.Conflict is not null ? Escalations.Conflict : Escalations.Branch;
+
+            // A conflict that salon is still to mend by itself is no one's to mend. What else of the branch waits
+            // is, and the task for it then mends the conflict first.
+            var toCome = state.MendToCome;
+            var about = state.Conflict is not null && !toCome ? Escalations.Conflict : Escalations.Branch;
             var waits = PlanEscalations.Current(room._archive, state, room._spending.TryPlan(room.Plan, state)).Where(e => e.About == about).ToList();
             if (waits.Count == 0)
             {
-                return Refused("Nothing of the plan's branch waits to be mended: no check fails on it, no landing or task of it is sent back, and it is in no conflict that no task mends.");
+                return Refused(toCome
+                    ? "Salon's own mend of this conflict is still to start: salon starts it by itself when a step or a landing of the plan next needs the repository's branch taken in and a task may run. You have nothing to do for it."
+                    : "Nothing of the plan's branch waits to be mended: no check fails on it, no landing or task of it is sent back, and it is in no conflict that no task mends.");
             }
 
             // One that went up does not take what came about since from the owner.

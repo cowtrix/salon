@@ -308,7 +308,9 @@ public sealed class OwnerNews(
                         _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
                     }
 
-                    Tell(settings, key, text + Owner.Printed(state, key) + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)));
+                    // A request is its Specialist's words, though salon frames them.
+                    var asker = state.Requests.FirstOrDefault(request => Core.PlanRequests.Key(request) == key)?.Specialist;
+                    Tell(settings, key, text + Owner.Printed(state, key) + Acted(settings, conversation, waiting.FirstOrDefault(task => Owner.TaskKey(task) == key)), asker);
                 }
 
                 conversation = ReadConversation(settings.Directory);
@@ -508,7 +510,7 @@ public sealed class OwnerNews(
     public StepToStart? MendStep(Address plan, OwnerAsk ask)
     {
         var state = _states.Of(new PlanLog(repositoryRoot, plan));
-        var told = state.Conflict is { } conflict ? PlanScheduler.Mendable(state, plan, conflict) ? PlanScheduler.MendText(state, plan, conflict) : null
+        var told = state.Conflict is { } conflict ? state.Mendable ? PlanScheduler.MendText(state, plan, conflict) : null
             : Told(state, plan);
         return told is null ? null : new StepToStart(plan, plan.ToString(), PlanScheduler.Workflow, $"{told}\n\nFrom the plan's owner:\n\n{ask.Note}") { Mend = true };
     }
@@ -786,8 +788,8 @@ public sealed class OwnerNews(
         return ReadConversation(settings.Directory);
     }
 
-    private void Tell(ConversationSettings settings, string key, string text) =>
-        _host.Record(settings, new OwnerTold { Key = key, Line = _host.Say(settings, ConversationState.Salon, text) });
+    private void Tell(ConversationSettings settings, string key, string text, string? wordedBy = null) =>
+        _host.Record(settings, new OwnerTold { Key = key, Line = _host.Say(settings, ConversationState.Salon, text, wordedBy: wordedBy) });
 
     /// <summary>A declined task the plan has not yet let go may come from its record, which lacks the words the owner is told.</summary>
     private IReadOnlyList<TaskView> Waiting(PlanState state) =>

@@ -155,6 +155,9 @@ public sealed class SpecialistProposalTests : IDisposable
         Assert.True(SpecialistAgent.Holds(start.Description, Name));
         Assert.Equal("20261217-0001-plan", State.Proposals[0].Decided?.TaskId);
         Assert.True(State.Asked);
+        // It gives a turn as the person's line, and is shown as the words salon put there.
+        var line = Assert.Single(State.Lines, l => l.Text.Contains("approved proposal", StringComparison.Ordinal));
+        Assert.Equal((ConversationState.Human, ConversationState.Salon), (line.From, line.WordedBy));
         var told = await Told();
         Assert.Contains($"approved proposal {id}, after changing what it asks", told, StringComparison.Ordinal);
         Assert.Contains("SAL-TK-9", told, StringComparison.Ordinal);

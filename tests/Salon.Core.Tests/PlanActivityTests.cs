@@ -257,6 +257,17 @@ public class PlanActivityTests
     }
 
     [Fact]
+    public void A_plan_in_conflict_says_so_while_its_own_tasks_run_and_its_mend_waits()
+    {
+        var state = Approved with { Plan = "TST-PL-1", Territory = ["src/**"], Conflict = new BranchConflict(Tip, "c2", ["src/a.cs"]), Tasks = [new PlanTask("t", "TST-TK-1", ["a"])] };
+
+        var doing = Told(state).Doing!;
+
+        Assert.Equal("main conflicts with the plan's branch", doing.What);
+        Assert.Equal(doing.What, doing.UnderPause()!.What);
+    }
+
+    [Fact]
     public void A_plan_with_nothing_ready_says_what_it_waits_for()
     {
         var yours = Plans.Read(Plan, "- [ ] [[a]] {human} Sign the form.\n- [ ] [[b]] {after a; gate} Land.");

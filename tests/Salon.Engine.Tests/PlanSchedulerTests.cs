@@ -204,7 +204,7 @@ public class PlanSchedulerTests
         var scheduler = Scheduler(repo);
         var first = scheduler.Next(Noon)[0];
 
-        scheduler.Failed(first, Noon);
+        scheduler.Failed(first, Noon, "It could not be started.");
 
         Assert.Equal(["TST-PL-1d"], Next(scheduler, Noon + PlanScheduler.Patience - TimeSpan.FromSeconds(1)));
         Assert.Equal(["TST-PL-1b", "TST-PL-1d"], Next(scheduler, Noon + PlanScheduler.Patience));
@@ -881,7 +881,7 @@ public class PlanSchedulerTests
     {
         using var repo = Approved("# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {gate} Land.\n");
         var scheduler = Scheduler(repo);
-        scheduler.Failed(Assert.Single(scheduler.Next(Noon)), Noon);
+        scheduler.Failed(Assert.Single(scheduler.Next(Noon)), Noon, "It could not be started.");
         var moved = CommitOnMain(repo, "src/ok.txt", "pass\n");
 
         Assert.Empty(Next(scheduler));

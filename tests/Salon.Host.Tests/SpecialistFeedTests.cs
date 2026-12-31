@@ -238,6 +238,10 @@ public sealed class SpecialistFeedTests : IDisposable
         Assert.Equal(AskState.Withdrawn, ended.State);
         Assert.Equal("Withdrawn by Migration: The name was settled.", ended.Withdrawal, ignoreCase: true);
         Assert.Equal(0, _feed.Specialist(IdOf(Migration))!.Waiting);
+        // Salon words the line that tells of an answer, though it is recorded as the person's.
+        Assert.Equal(
+            [(MessageVoice.Salon, false), (MessageVoice.Salon, false)],
+            items.Where(i => i.Message is not null).Select(i => (i.Message!.Voice, i.Message.Mine)));
     }
 
     /// <summary>Puts a question that holds a plan's step and answers it, so that it holds until a turn takes the answer.</summary>

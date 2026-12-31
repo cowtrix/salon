@@ -1,6 +1,8 @@
 using System.Text.RegularExpressions;
 using Salon.Cli;
 using Salon.Providers;
+using Salon.SourceControl;
+using Salon.SourceControl.Simulated;
 
 namespace Salon.Engine.Tests;
 
@@ -12,29 +14,35 @@ namespace Salon.Engine.Tests;
 public class RegisteredThingsSourceTests
 {
     private const string Clock = "clock";
-    private const string Runner = "command runner";
-    private const string Provider = "provider";
-    private const string SourceControl = "source control";
-    private const string Queue = "queue";
-    private const string DataFolder = "data folder";
-    private const string Limit = "spending limit";
+    internal const string Runner = "command runner";
+    internal const string Provider = "provider";
+    internal const string SourceControl = "source control";
+    internal const string Queue = "queue";
+    internal const string DataFolder = "data folder";
+    internal const string Limit = "spending limit";
     private const string Services = "service provider";
+
+    /// <summary>The kinds that are constructed, each with its types and what a class takes in place of making one.</summary>
+    internal static readonly (string Kind, Type[] Types, string Instead)[] Constructed =
+    [
+        (Runner, [typeof(ShellCommandRunner)], "ICommandRunner"),
+        (Provider, ShippedProviders(), "IAgentProvider"),
+        (SourceControl, [typeof(GitSourceControl), typeof(SimulatedSourceControl)], "ISourceControl"),
+        (Queue, [typeof(ResourceQueue)], "IResourceQueue"),
+        (DataFolder, [typeof(Salon.Host.DataFolder)], "the registered DataFolder"),
+        (Limit, [typeof(SpendingLimit)], "SpendingLimitFactory"),
+    ];
 
     private static readonly (string Kind, Regex Pattern)[] Patterns =
     [
         (Clock, new(@"\b(?:TimeProvider\.System|DateTimeOffset\.(?:Utc)?Now)\b")),
-        .. Made(Runner, "ShellCommandRunner"),
-        .. Made(Provider, ShippedProviders()),
-        .. Made(SourceControl, "GitSourceControl|SimulatedSourceControl"),
-        .. Made(Queue, "ResourceQueue"),
-        .. Made(DataFolder, "DataFolder"),
+        .. Constructed.SelectMany(one => Made(one.Kind, string.Join('|', one.Types.Select(type => Regex.Escape(type.Name))))),
         (DataFolder, new(@"\bSalonHome\.Root\b")),
-        .. Made(Limit, "SpendingLimit"),
         (Services, new(@"\bIServiceProvider\b")),
     ];
 
     /// <summary>The files that may, each with what it may do there and why.</summary>
-    private static readonly Dictionary<string, (string[] May, string Why)> Excepted = new()
+    internal static readonly Dictionary<string, (string[] May, string Why)> Excepted = new()
     {
         ["Salon.Cli/Composition.cs"] = ([Clock, Queue, DataFolder], "the command line program's registrations"),
         ["Salon.Providers.ClaudeCode/ClaudeCodeRegistration.cs"] = ([Provider], "the adapter's registration, whose factory makes its provider"),
@@ -95,23 +103,22 @@ public class RegisteredThingsSourceTests
     [InlineData("return new ResourceQueueState([], []);")]
     public void The_scan_passes_taking_one_of_these_things_and_asking_a_factory_for_one(string line) => Assert.Empty(Found(line));
 
-    private static IEnumerable<(string Kind, string Text)> Found(string source) =>
+    internal static IEnumerable<(string Kind, string Text)> Found(string source) =>
         Patterns.SelectMany(pattern => pattern.Pattern.Matches(source).Select(match => (pattern.Kind, match.Value)));
 
     /// <summary>
-    /// The provider classes of every shipped adapter, so that a new one's joins the scan by itself. Each registration is
+    /// The provider classes of every shipped adapter, so that a new one's joins the checks by itself. Each registration is
     /// asked by itself: one that yields none would be hidden in the whole list.
     /// </summary>
-    private static string ShippedProviders() =>
-        string.Join('|', ProviderRegistrations.Shipped.All.SelectMany(registration =>
+    private static Type[] ShippedProviders() =>
+        [.. ProviderRegistrations.Shipped.All.SelectMany(registration =>
         {
             var providers = registration.Make.Method.DeclaringType!.Assembly.GetTypes()
                 .Where(type => type.IsClass && !type.IsAbstract && type.IsAssignableTo(typeof(IAgentProvider)))
-                .Select(type => Regex.Escape(type.Name))
                 .ToList();
             Assert.True(providers.Count > 0, $"The adapter of the registration '{registration.Name}' has no provider class to scan for.");
             return providers;
-        }));
+        })];
 
     /// <summary>One of the types made: named after <c>new</c>, or where what a bare <c>new</c> fills is declared.</summary>
     private static (string Kind, Regex Pattern)[] Made(string kind, string types) =>

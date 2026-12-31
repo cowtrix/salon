@@ -46,7 +46,8 @@ where the session begins on a turn that is for a sample alone
 
 The server tells the owner, once each, of what happens to its plan: a step ready to start,
 a task merged or ended, a task that waits escalated or stopped, an escalation or a conflict
-of the plan's branch, a merged task sent back, a landing merged, sent back or reverted, a
+of the plan's branch (no conflict while the server is only still to start its mend of it,
+[SAL-CN-9](SAL-CN-9-plan-branch.md)), a merged task sent back, a landing merged, sent back or reverted, a
 step that can no longer be met. A `human` step the user failed is told too, as what asks
 nothing of the owner: it is the Desk's, and the owner has no tool for it
 ([SAL-CN-3](SAL-CN-3-escalation.md)). A landing merged or sent back is told with the user's answers

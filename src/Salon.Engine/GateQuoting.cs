@@ -85,7 +85,7 @@ public sealed class GateQuoting(TimeProvider time)
             {
                 foreach (var (_, taskId) in TasksOf(repository, archive, state, new StepAddress(plan, letter), commit))
                 {
-                    unlisted.AddRange(ChangedBy(archive, taskId).Where(file => !PlanTasks.IsDocumentOf(plan, file) && !listed.Exists(path => Plans.SameFilePath(path, file))));
+                    unlisted.AddRange(ChangedBy(archive, taskId).Where(file => !Plans.IsDocumentOf(plan, file) && !listed.Exists(path => Plans.SameFilePath(path, file))));
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)

@@ -24,8 +24,9 @@ else
 
 @if (_open)
 {
-    @* Nothing pressed or clicked in the dialog reaches what holds it. The empty spans turn Tab back inside. *@
-    <div class="modal-backdrop" @onclick="CloseAsync" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
+    @* Nothing pressed or clicked in the dialog reaches what holds it. The empty spans turn Tab back inside. Where this
+       stands in a live region, such as a conversation's log, the dialog is not read out as something new. *@
+    <div class="modal-backdrop" aria-live="off" @onclick="CloseAsync" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
         <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_close)"></span>
         <div class="modal text-modal" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onclick:stopPropagation="true">
             <h2>@Title</h2>

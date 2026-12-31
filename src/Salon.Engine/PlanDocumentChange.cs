@@ -14,7 +14,7 @@ internal sealed record PlanDocumentChange(Address Plan, IReadOnlyCollection<stri
     /// <summary>Whether the task may tick and split its steps.</summary>
     public bool Offered => PlanStepTool.Offered(Task, Steps);
 
-    public bool Holds(string path) => PlanTasks.IsDocumentOf(Plan, Globs.Normalize(path));
+    public bool Holds(string path) => Plans.IsDocumentOf(Plan, Globs.Normalize(path));
 
     /// <summary>Why the change at the plan's document is not kept; empty where it is.</summary>
     public IReadOnlyList<string> Refusals(string path) => Refusals(path, After(Globs.Normalize(path)));
