@@ -506,6 +506,51 @@ public sealed class HandoverTests : IDisposable
         Assert.Equal("The Desk's turn could not be given.", Assert.Single(agent.State.Handovers).Reason);
     }
 
+    public enum Closer
+    {
+        HeldBack,
+        Refusal,
+        SessionLost,
+    }
+
+    /// <summary>The note is written and the process dies before the turn's end is logged, so the request is closed with the turn still open.</summary>
+    [Theory]
+    [InlineData(Closer.HeldBack)]
+    [InlineData(Closer.Refusal)]
+    [InlineData(Closer.SessionLost)]
+    public async Task A_request_closed_after_its_cut_off_turn_wrote_the_note_leaves_one_record(Closer closer)
+    {
+        var (agent, _) = Start(closer == Closer.HeldBack ? ConversationRole.Specialist : ConversationRole.Desk);
+        await agent.Say("Keep the old scheduler.");
+        Assert.Null(agent.Ask(""));
+        var session = agent.State.SessionId!;
+        agent.Left(new TurnStarted { Turn = 2, SessionId = session, Provider = "fake", Handover = agent.State.HandoverRequest!.Seq }, _clock.Now);
+        agent.Left(new HandedOver { Turn = 2, Note = Note }, _clock.Now);
+
+        string reason;
+        switch (closer)
+        {
+            case Closer.HeldBack:
+                reason = (await HeldBack().TakeTurnAsync(agent.Host))!;
+                break;
+            case Closer.Refusal:
+                reason = "The Desk's turn could not be given.";
+                agent.Host.Refuse(agent.Settings, reason);
+                break;
+            default:
+                reason = "The session was lost, so it could not be resumed.";
+                agent.Left(new SessionLost { SessionId = session }, _clock.Now);
+                break;
+        }
+
+        // The next process to look at the conversation closes the turn that was cut off.
+        await agent.Turn();
+
+        Assert.Null(agent.State.OpenTurn);
+        var record = Assert.Single(agent.State.Handovers);
+        Assert.Equal((true, false, reason), (record.Asked, record.Ended, record.Reason));
+    }
+
     private void Decline() =>
         new PlanLog(_repo.Root, Plan).Append(TimeProvider.System, _ => new PlanDeclined { Commit = _repo.Head(), Tag = "declined" });
 

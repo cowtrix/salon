@@ -607,8 +607,11 @@ public sealed record ConversationState
             || (stillWaiting && (Proposals.Any(p => p.Checkout is not null && (p.Open || p.Waiting)) || Forks.Any(f => f.Checkout is not null && f.Open)))
         : Pending.Any(l => l.Checkout is not null);
 
-    /// <summary>A hand-over the agent made in the turn under way, which takes effect if that turn ends well.</summary>
-    private (int Turn, string Note, long Seq, DateTimeOffset At)? HandingOver { get; init; }
+    /// <summary>
+    /// A hand-over the agent made in the turn under way, which takes effect if that turn ends well. Recorded once its
+    /// request was closed ahead of the turn's end, which then adds no record of its own.
+    /// </summary>
+    private (int Turn, string Note, long Seq, DateTimeOffset At, bool Recorded)? HandingOver { get; init; }
 
     /// <summary>The person's request for a hand-over that nothing has yet ended; null when none is open.</summary>
     public HandoverRequest? HandoverRequest { get; init; }
@@ -859,7 +862,7 @@ public sealed record ConversationState
                 FailedTries = x.Succeeded || x.GivenAgain ? FailedTries : FailedTries.Add(new FailedTry(x.Seq, OpenUpTo, x.Problem)),
                 HandingOver = null,
             },
-            HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note, x.Seq, x.At) },
+            HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note, x.Seq, x.At, false) },
             // The session holds the evidence from here on, whatever becomes of the turn.
             EvidenceShown { Records.Count: > 0 } x => this with
             {
@@ -1056,7 +1059,7 @@ public sealed record ConversationState
                 var written = HandingOver is { } over && over.Turn == x.Turn;
                 var well = x is { Succeeded: true, Aborted: false, AtLimit: false };
                 // A first turn that ended well with no note leaves the request open for one follow-up.
-                if (!written && (taken is null || (well && !taken.Again)))
+                if (HandingOver is { Recorded: true } || (!written && (taken is null || (well && !taken.Again))))
                 {
                     return next;
                 }
@@ -1093,6 +1096,8 @@ public sealed record ConversationState
     {
         HandoverRequest = null,
         Handovers = next.Handovers.Add(new HandoverRecord(HandoverRequest!.Seq, HandoverRequest.At, true, false, "", why)),
+        // Only the note of the turn that took this request: another turn's is a hand-over of its own.
+        HandingOver = next.HandingOver is { } over && over.Turn == HandoverRequest.Turn ? over with { Recorded = true } : next.HandingOver,
     };
 
     /// <summary>The drafts with <paramref name="made"/> added, and a live draft for the same target and act replaced.</summary>

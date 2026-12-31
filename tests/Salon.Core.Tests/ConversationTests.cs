@@ -962,6 +962,26 @@ public class ConversationRetoldTests
     }
 
     [Fact]
+    public void A_note_whose_request_was_closed_before_its_turn_ended_still_reaches_the_next_session()
+    {
+        var state = Fold(
+            Human("q"), Begin(1, 1, fresh: true), End(1), new HandoverAsked { Keep = "" }, Begin(2, 1) with { Handover = 4 }, Over(2),
+            new SessionLost { SessionId = S1 }, End(2));
+
+        Assert.Equal("keep this", state.Handover);
+        Assert.False(Assert.Single(state.Handovers).Ended);
+    }
+
+    [Fact]
+    public void An_unasked_hand_over_cut_off_before_a_request_that_is_then_closed_is_recorded_beside_it()
+    {
+        var state = Fold(
+            Human("q"), Begin(1, 1, fresh: true), Over(1), new HandoverAsked { Keep = "" }, new HandoverUnmade { Why = "Paused." }, End(1, ok: false));
+
+        Assert.Equal([true, false], state.Handovers.Select(h => h.Asked));
+    }
+
+    [Fact]
     public void The_last_note_is_told_to_every_session_begun_after_it_until_another_replaces_it()
     {
         var lost = Fold(
