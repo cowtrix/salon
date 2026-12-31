@@ -155,9 +155,7 @@ public sealed class ForkHoldsFactory(
     }
 
     public ForkHolds For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, archives, pauses, spending, sourceControl, time, _heard);
-
-    private readonly HeardConversations _heard = new();
+        new(dataFolder, repository, repositoryRoot, archives, pauses, spending, sourceControl, time);
 
     /// <summary>The forks of a checkout the machine lists; null for one it does not, which has no conversation.</summary>
     public ForkHolds? OfListed(string dataFolder, string repositoryRoot)

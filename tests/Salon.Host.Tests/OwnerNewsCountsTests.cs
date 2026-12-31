@@ -38,6 +38,7 @@ public sealed class OwnerNewsCountsTests : IDisposable
         var many = CountedOverEndedPlans(ended: 12);
 
         Assert.Equal(0, few.Folds);
+        Assert.NotEqual(0, few.Looks);
         Assert.NotEmpty(few.Calls);
         Assert.Equal(few, many);
     }
@@ -208,8 +209,8 @@ public sealed class OwnerNewsCountsTests : IDisposable
             string.Concat(events.Select((e, n) => SalonJson.SerializeEvent(e with { Seq = n + 1, At = DateTimeOffset.UtcNow }) + "\n")));
     }
 
-    /// <summary>What the owners' news alone folds, reads and asks git in a round once nothing is left to tell.</summary>
-    private static (int Folds, int Reads, string Calls) CountedOverEndedPlans(int ended)
+    /// <summary>What the owners' news alone folds, looks at, reads and asks git in a round once nothing is left to tell.</summary>
+    private static (int Folds, long Looks, int Reads, string Calls) CountedOverEndedPlans(int ended)
     {
         using var repo = LargeWorld.OnSimulated();
         var work = LargeWorld.AddEnded(
@@ -254,11 +255,11 @@ public sealed class OwnerNewsCountsTests : IDisposable
         Round();
         Round();
         Assert.True(states.Folds > ended);
-        var (folds, reads) = (states.Folds, news.ConversationReads);
+        var (folds, looks, reads) = (states.Folds, ConversationLogs.Looks(data.Path), news.ConversationReads);
         calls.Clear();
         Round();
 
-        return (states.Folds - folds, news.ConversationReads - reads, string.Join(", ", calls.OrderBy(call => call.Key, StringComparer.Ordinal).Where(call => !call.Key.Contains(' '))));
+        return (states.Folds - folds, ConversationLogs.Looks(data.Path) - looks, news.ConversationReads - reads, string.Join(", ", calls.OrderBy(call => call.Key, StringComparer.Ordinal).Where(call => !call.Key.Contains(' '))));
     }
 
     /// <summary>A plan that has landed its last gate, with steps still in its document.</summary>

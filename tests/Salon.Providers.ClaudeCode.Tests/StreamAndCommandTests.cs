@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Salon.Providers;
 using Salon.Providers.ClaudeCode;
 
@@ -413,6 +414,105 @@ public class StreamTests
 
         Assert.Equal((false, false), (finished.Succeeded, finished.NoAnswer));
         Assert.Equal("a is wrong\n\nb is missing", finished.Result);
+    }
+
+    private const string Fail = """{"type":"result","is_error":false,"structured_output":{"verdict":"fail"}}""";
+
+    private static string Said(string text, string? parent = null) =>
+        JsonSerializer.Serialize(new { type = "assistant", parent_tool_use_id = parent, message = new { content = new[] { new { type = "text", text } } } });
+
+    // Every number is told apart, so a cut in the wrong place shows.
+    private static string Numbers(int from, int count) => string.Concat(Enumerable.Range(from, count).Select(i => $"{i};"));
+
+    /// <summary>What a failed review is to leave: its own blocks that are not empty, joined, trimmed, then the last 8,000 characters.</summary>
+    private static string LeftOf(params string[] blocks)
+    {
+        var joined = string.Join("\n\n", blocks.Where(b => b.Length > 0)).Trim();
+        return joined.Length > 8_000 ? joined[^8_000..] : joined;
+    }
+
+    private static void AssertLeavesTheEndOf(params string[] blocks)
+    {
+        var stream = new ClaudeStream(Requests.Verify(), TimeProvider.System);
+        foreach (var block in blocks)
+        {
+            stream.Read(Said(block));
+        }
+
+        stream.Read(Fail);
+
+        // The text and the whitespace after it, 8,000 characters of each at most.
+        Assert.InRange(stream.HeldCharacters, 1, 16_000);
+        Assert.Equal(LeftOf(blocks), Assert.IsType<AgentFinished>(stream.Finish(new ProcessEnd(0))[^1]).Result);
+    }
+
+    [Fact]
+    public void A_failed_review_that_wrote_much_leaves_the_end_of_it_over_all_its_blocks()
+    {
+        AssertLeavesTheEndOf(Numbers(0, 800), Numbers(800, 800), "so", Numbers(1_600, 100));
+        AssertLeavesTheEndOf("first", Numbers(0, 5_000));
+        AssertLeavesTheEndOf(Numbers(0, 5_000), "last");
+    }
+
+    [Fact]
+    public void Much_whitespace_at_the_end_does_not_push_out_the_words_before_it()
+    {
+        AssertLeavesTheEndOf(Numbers(0, 3_000), new string(' ', 20_000));
+        AssertLeavesTheEndOf("a is wrong" + new string('\n', 9_000), new string('\t', 9_000), " ");
+    }
+
+    [Fact]
+    public void Words_after_much_whitespace_are_left_with_the_end_of_the_whitespace_before_them()
+    {
+        AssertLeavesTheEndOf(Numbers(0, 3_000), new string(' ', 20_000), "after");
+        AssertLeavesTheEndOf("before" + new string(' ', 5_000), new string('\n', 5_000), new string('\t', 100) + "after  ");
+        AssertLeavesTheEndOf("before", new string(' ', 7_990), "after");
+    }
+
+    [Fact]
+    public void Whitespace_at_block_boundaries_is_kept_between_words_and_dropped_around_them()
+    {
+        AssertLeavesTheEndOf(" \r\n\t ", "  first  ", "", " \u00a0\u2003\u2028 ", "\nsecond\n\n", "   ");
+        AssertLeavesTheEndOf("\n", " ", "\u3000only", "\v\f");
+    }
+
+    [Fact]
+    public void A_subagents_text_is_no_part_of_what_a_failed_review_leaves()
+    {
+        var finished = End(Requests.Verify(), new ProcessEnd(0),
+            Said("a subagent's words first", "toolu_1"),
+            Said("first "),
+            Said(new string('s', 9_000), "toolu_1"),
+            Said("  "),
+            Said("   ", "toolu_1"),
+            Said("second"),
+            Said("a subagent's words last", "toolu_1"),
+            Fail);
+
+        Assert.Equal(LeftOf("first ", "  ", "second"), finished.Result);
+    }
+
+    [Fact]
+    public void A_failed_review_that_wrote_only_whitespace_has_no_findings()
+    {
+        var finished = End(Requests.Verify(), new ProcessEnd(0), Said(" \n"), Said("a subagent's words", "toolu_1"), Said("\t"), Fail);
+
+        Assert.Equal("fail, with no findings given", finished.Result);
+    }
+
+    [Fact]
+    public void Only_a_session_that_ends_in_a_verdict_holds_what_its_agent_wrote()
+    {
+        var author = new ClaudeStream(Requests.Author(), TimeProvider.System);
+        var reviewer = new ClaudeStream(Requests.Verify(), TimeProvider.System);
+        foreach (var stream in new[] { author, reviewer })
+        {
+            stream.Read(Said("a is wrong"));
+            stream.Read(Said("b is missing"));
+        }
+
+        Assert.Equal(0, author.HeldCharacters);
+        Assert.NotEqual(0, reviewer.HeldCharacters);
     }
 }
 

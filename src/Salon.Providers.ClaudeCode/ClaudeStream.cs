@@ -47,11 +47,14 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
     // The session's model as its start named it, then any other its result counts use by.
     private readonly List<string> _models = [];
 
-    // What the session's own agent wrote as text, a subagent's left out.
-    private readonly List<string> _written = [];
+    // What the session's own agent wrote as text, a subagent's left out. Null where no verdict is to read it.
+    private readonly WrittenEnd? _written = verdict ? new(WrittenTail) : null;
 
     // A model call comes on one line for each of its content blocks, each with the call's id and its usage.
     private readonly Dictionary<string, (long Input, long Written, long Read, long Output, long? FiveMinutes, long? Hour)> _calls = new(StringComparer.Ordinal);
+
+    /// <summary>How many characters of the agent's text are held.</summary>
+    internal int HeldCharacters => _written?.Length ?? 0;
 
     /// <summary>Events for one line. A line that is not a JSON object, or is of a kind not known here, gives none.</summary>
     public IReadOnlyList<AgentEvent> Read(string line)
@@ -212,7 +215,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
             return Failed($"claude reported an error ({Text(result, "subtype")}). {Text(result, "result")}".Trim());
         }
 
-        return verdict ? Verdict(result) : new AgentFinished(Text(result, "result"), Succeeded: true);
+        return _written is { } written ? Verdict(result, written) : new AgentFinished(Text(result, "result"), Succeeded: true);
     }
 
     // Which of these carries the line on a real limit ending is not known, so each is read.
@@ -275,7 +278,7 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
 
     // The findings come by a tool, and salon puts them in the result's place. What is given here is what a review
     // that sent none leaves: for a failed one, what its agent wrote, so the author is not left with nothing.
-    private AgentFinished Verdict(JsonElement result)
+    private static AgentFinished Verdict(JsonElement result, WrittenEnd written)
     {
         if (!result.TryGetProperty("structured_output", out var output) || output.ValueKind != JsonValueKind.Object
             || Text(output, "verdict") is not ("pass" or "fail"))
@@ -284,13 +287,8 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
         }
 
         var passed = Text(output, "verdict") == "pass";
-        var written = string.Join("\n\n", _written).Trim();
-        if (written.Length > WrittenTail)
-        {
-            written = written[^WrittenTail..];
-        }
-
-        return new AgentFinished(passed ? "pass" : written.Length > 0 ? written : "fail, with no findings given", passed);
+        var left = written.ToString();
+        return new AgentFinished(passed ? "pass" : left.Length > 0 ? left : "fail, with no findings given", passed);
     }
 
     private static string ErrorStreamEnd(string errorOutput)
@@ -352,11 +350,11 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
         {
             switch (Text(block, "type"))
             {
-                case "text" when Text(block, "text").Length > 0:
-                    events.Add(new AgentText(Text(block, "text")));
+                case "text" when Text(block, "text") is { Length: > 0 } said:
+                    events.Add(new AgentText(said));
                     if (own)
                     {
-                        _written.Add(Text(block, "text"));
+                        _written?.Add(said);
                     }
 
                     break;
@@ -459,4 +457,67 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number)
             ? number
             : 0;
+
+    /// <summary>
+    /// The end of <c>string.Join("\n\n", blocks).Trim()</c> over the blocks added, at most <paramref name="most"/> characters of it,
+    /// held in room that does not grow with what is added.
+    /// </summary>
+    private sealed class WrittenEnd(int most)
+    {
+        private readonly LastCharacters _text = new(most);
+
+        // The whitespace since the text's last other character. It is part of the text only once another such character follows.
+        private readonly LastCharacters _space = new(most);
+
+        public int Length => _text.Length + _space.Length;
+
+        public void Add(string block)
+        {
+            // Before the first block this leads the whole text, so it is dropped with the rest of what does.
+            Append("\n\n");
+            Append(block);
+        }
+
+        public override string ToString() => _text.ToString();
+
+        private void Append(ReadOnlySpan<char> added)
+        {
+            var end = added.TrimEnd().Length;
+            if (end > 0)
+            {
+                _text.Add(_space.Characters);
+                _space.Clear();
+                _text.Add(_text.Length == 0 ? added[..end].TrimStart() : added[..end]);
+            }
+
+            if (_text.Length > 0)
+            {
+                _space.Add(added[end..]);
+            }
+        }
+    }
+
+    /// <summary>The last characters added, copied, so that no string added is held.</summary>
+    private sealed class LastCharacters(int most)
+    {
+        private readonly char[] _kept = new char[most];
+
+        public int Length { get; private set; }
+
+        public ReadOnlySpan<char> Characters => _kept.AsSpan(0, Length);
+
+        public void Add(ReadOnlySpan<char> added)
+        {
+            added = added[Math.Max(0, added.Length - _kept.Length)..];
+            var over = Math.Max(0, Length + added.Length - _kept.Length);
+            Characters[over..].CopyTo(_kept);
+            Length -= over;
+            added.CopyTo(_kept.AsSpan(Length));
+            Length += added.Length;
+        }
+
+        public void Clear() => Length = 0;
+
+        public override string ToString() => new(Characters);
+    }
 }

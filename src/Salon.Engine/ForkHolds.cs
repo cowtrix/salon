@@ -92,7 +92,7 @@ public sealed class ForkLook(Func<string, IReadOnlyList<ForkHold>?> read, Func<b
 /// </summary>
 public sealed class ForkHolds(
     string dataFolder, string repository, string repositoryRoot, TaskArchiveFactory archives, PauseChecksFactory pauses,
-    SpendingLimitFactory spending, ISourceControl sourceControl, TimeProvider time, HeardConversations heard)
+    SpendingLimitFactory spending, ISourceControl sourceControl, TimeProvider time)
 {
     /// <summary>What the record of an answer said a second time is kept under, before the fork's id.</summary>
     internal static string SaidAgain(string fork) => $"{Escalations.HeldKeys}{fork}";
@@ -272,7 +272,7 @@ public sealed class ForkHolds(
         var checkout = GateSources.CheckoutOf(repositoryRoot);
         Read Of(string folder, string? specialist)
         {
-            var conversation = heard.Read(folder);
+            var conversation = ConversationHost.Read(folder);
             return new Read(specialist, conversation, conversation.ToldTo(checkout));
         }
 

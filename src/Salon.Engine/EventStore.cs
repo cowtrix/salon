@@ -8,7 +8,11 @@ using Salon.Core;
 namespace Salon.Engine;
 
 /// <summary>What <see cref="EventStore.ReadFrom"/> found, and the offset to read from next.</summary>
-public sealed record EventRead(IReadOnlyList<TaskEvent> Events, long Offset, string? Problem);
+public sealed record EventRead(IReadOnlyList<TaskEvent> Events, long Offset, string? Problem)
+{
+    /// <summary>The highest <c>seq</c> on the passable lines skipped; 0 where there is none.</summary>
+    public long Skipped { get; init; }
+}
 
 /// <summary>An append-only log, one JSON event per line.</summary>
 public sealed class EventStore(string path)
@@ -58,6 +62,27 @@ public sealed class EventStore(string path)
     }
 
     /// <summary>
+    /// A last line that has no newline, as <see cref="ReadAll"/> and <see cref="HighestSkippedSeq"/> take it: its
+    /// event, or the <c>seq</c> of a passable line of an unknown type, or neither where it is damaged.
+    /// </summary>
+    internal static (TaskEvent? Event, long Skipped) Unfinished(ReadOnlySpan<byte> tail)
+    {
+        var line = Utf8.GetString(tail);
+        try
+        {
+            return (SalonJson.ParseEvent(line), 0);
+        }
+        catch (NotSupportedException) when (SalonJson.IsPassableUnknown(line))
+        {
+            return (null, SeqOf(line));
+        }
+        catch (JsonException)
+        {
+            return (null, 0);
+        }
+    }
+
+    /// <summary>
     /// The highest <c>seq</c> on the passable lines of an unknown type that <see cref="ReadAll"/> skips; 0 where there
     /// is none, or where a skipped line has no numeric <c>seq</c>. The next event numbered from the log takes a
     /// <c>Seq</c> above this as well as above the events read.
@@ -78,14 +103,16 @@ public sealed class EventStore(string path)
                 continue;
             }
 
-            using var document = JsonDocument.Parse(line);
-            if (document.RootElement.TryGetProperty("seq", out var seq) && seq.ValueKind == JsonValueKind.Number && seq.TryGetInt64(out var value))
-            {
-                highest = Math.Max(highest, value);
-            }
+            highest = Math.Max(highest, SeqOf(line));
         }
 
         return highest;
+    }
+
+    private static long SeqOf(string line)
+    {
+        using var document = JsonDocument.Parse(line);
+        return document.RootElement.TryGetProperty("seq", out var seq) && seq.ValueKind == JsonValueKind.Number && seq.TryGetInt64(out var value) ? value : 0;
     }
 
     /// <summary>
@@ -138,9 +165,11 @@ public sealed class EventStore(string path)
         return (LogIdentity.Of(bytes), Parsed(bytes, 0));
     }
 
-    private static EventRead Parsed(byte[] bytes, long offset)
+    /// <summary>The complete lines of bytes that begin at <paramref name="offset"/> in a log, as <see cref="ReadFrom"/> gives them.</summary>
+    internal static EventRead Parsed(byte[] bytes, long offset)
     {
         var events = new List<TaskEvent>();
+        long skipped = 0;
         var start = 0;
         while (Array.IndexOf(bytes, (byte)'\n', start) is var end and >= 0)
         {
@@ -160,6 +189,7 @@ public sealed class EventStore(string path)
                 catch (Exception e) when ((e is JsonException or NotSupportedException) && SalonJson.IsPassableUnknown(line))
                 {
                     fault = null;
+                    skipped = Math.Max(skipped, SeqOf(line));
                 }
                 catch (Exception e) when (e is JsonException or NotSupportedException)
                 {
@@ -168,14 +198,14 @@ public sealed class EventStore(string path)
 
                 if (fault is not null)
                 {
-                    return new EventRead(events, offset + start, $"the line at byte {offset + start} cannot be read: {fault}");
+                    return new EventRead(events, offset + start, $"the line at byte {offset + start} cannot be read: {fault}") { Skipped = skipped };
                 }
             }
 
             start = end + 1;
         }
 
-        return new EventRead(events, offset + start, null);
+        return new EventRead(events, offset + start, null) { Skipped = skipped };
     }
 
     /// <summary>The name of a member the event's type says is never null but which is, or holds a null. Json can say so; the types cannot stop it.</summary>

@@ -56,7 +56,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
     private readonly TimeProvider _time = time;
 
-    public static ConversationState Read(string directory) => ConversationState.Fold(All(Store(directory)));
+    public static ConversationState Read(string directory) => ConversationLogs.Read(directory).State;
 
     /// <summary>
     /// Whether a turn is open that no process gives any longer, so that a pause does not wait for it. A process holds
@@ -90,18 +90,18 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         Directory.CreateDirectory(settings.Directory);
         var store = Store(settings.Directory);
         using var held = HoldLog(settings.Directory);
-        var events = store.ReadAll();
-        if (events.OfType<Said>().Any(s => s.Draft == draft.Id))
+        var heard = ConversationLogs.ReadToAppend(settings.Directory);
+        if (heard.Drafts.Contains(draft.Id))
         {
             return false;
         }
 
-        Stamp(store, ConversationState.Fold(events), new Said { From = ConversationState.Human, Text = text, Draft = draft.Id, Edited = draft.Edited });
+        Stamp(store, heard.Numbering, new Said { From = ConversationState.Human, Text = text, Draft = draft.Id, Edited = draft.Edited });
         return true;
     }
 
     /// <summary>Whether the conversation in <paramref name="directory"/> holds words sent from the draft <paramref name="id"/>.</summary>
-    public static bool HoldsDraft(string directory, string id) => All(Store(directory)).OfType<Said>().Any(s => s.Draft == id);
+    public static bool HoldsDraft(string directory, string id) => ConversationLogs.Read(directory).Drafts.Contains(id);
 
     /// <summary>
     /// Records that a turn was due and could not be given, by one that never held the conversation's turn. Nothing is
@@ -113,7 +113,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         Directory.CreateDirectory(settings.Directory);
         var store = Store(settings.Directory);
         using var held = HoldLog(settings.Directory);
-        var state = Latest(store);
+        var state = ConversationLogs.ReadToAppend(settings.Directory).Numbering;
         if (state is { HandoverRequest: not null, OpenTurn: null } && TaskLock.Driver(settings.Directory) is not null)
         {
             return;
@@ -161,7 +161,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         Directory.CreateDirectory(settings.Directory);
         var store = Store(settings.Directory);
         using var held = HoldLog(settings.Directory);
-        var state = Latest(store);
+        var state = ConversationLogs.ReadToAppend(settings.Directory).Numbering;
         if (!holds(state))
         {
             return false;
@@ -258,7 +258,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         Directory.CreateDirectory(settings.Directory);
         using var held = HoldTurn(settings.Directory);
         var store = Store(settings.Directory);
-        var state = ConversationState.Fold(All(store));
+        var state = Read(settings.Directory);
 
         // A turn that was cut off never finished: it is closed as failed, and what it was told of is still to be answered.
         if (state.OpenTurn is { } cutOff)
@@ -313,7 +313,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         first?.Invoke();
-        var due = ConversationState.Fold(All(store)).ToldTo(settings.Checkout?.Invoke());
+        var due = Read(settings.Directory).ToldTo(settings.Checkout?.Invoke());
         if (!due.Pending.Any() && due.HandoverRequest is null)
         {
             return false;
@@ -342,20 +342,20 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         // A session the provider had lost says nothing; the turn is given again to a new one, once.
-        if (succeeded is false && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
+        if (succeeded is false && Read(settings.Directory) is { SessionId: null, Limited: null })
         {
             succeeded = await TurnAsync(conversations!, settings, store, tools, cause, about, cancellationToken);
         }
 
         // A turn of a request that ended well with no note is followed by one more, in the same session.
-        if (succeeded is true && ConversationState.Fold(All(store)) is { HandoverRequest: { Turn: { } taken, Again: false }, Turns: var last } && taken == last)
+        if (succeeded is true && Read(settings.Directory) is { HandoverRequest: { Turn: { } taken, Again: false }, Turns: var last } && taken == last)
         {
             await TurnAsync(conversations!, settings, store, tools, null, null, cancellationToken);
         }
 
         // The warning is written after ActNudged, so that a rerun after a crash between them does not warn twice.
         // Only the turn just given is warned of, and its follow-up is not followed up.
-        if (succeeded is true && ConversationState.Fold(All(store)) is { ActGap: { } gap, Turns: var given } && gap.Turn == given)
+        if (succeeded is true && Read(settings.Directory) is { ActGap: { } gap, Turns: var given } && gap.Turn == given)
         {
             Append(store, new ActNudged { Turn = given, FollowUp = given + 1 });
             Append(store, new Said { From = ConversationState.Salon, Text = Desk.ActWarning() });
@@ -383,7 +383,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     {
         using var held = HoldTurn(directory);
         var store = Store(directory);
-        if (ConversationState.Fold(All(store)).OpenTurn is not { } turn)
+        if (Read(directory).OpenTurn is not { } turn)
         {
             return false;
         }
@@ -401,7 +401,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// <param name="givenAgain">The caller gives the turn again at once where this one fails having lost its session.</param>
     private async Task<bool?> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, string? cause, string? subject, CancellationToken cancellationToken, bool givenAgain = false)
     {
-        var state = ConversationState.Fold(All(store));
+        var state = Read(settings.Directory);
 
         // A session is the provider's own: where the role's provider is another, a new one begins there, as after a lost session.
         if (state.SessionId is { } held && state.SessionProvider.Length > 0 && state.SessionProvider != provider!.Name)
@@ -558,16 +558,10 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// </summary>
     private ConversationState Append(EventStore store, TaskEvent e)
     {
-        using var held = HoldLog(Path.GetDirectoryName(store.Path)!);
-        var state = Latest(store);
+        var directory = Path.GetDirectoryName(store.Path)!;
+        using var held = HoldLog(directory);
+        var state = ConversationLogs.ReadToAppend(directory).Numbering;
         return state.Apply(Stamp(store, state, e));
-    }
-
-    // Read as the store itself does when it appends, so that a last line with no newline yet is counted.
-    private static ConversationState Latest(EventStore store)
-    {
-        var state = ConversationState.Fold(store.ReadAll());
-        return state with { LastSeq = Math.Max(state.LastSeq, store.HighestSkippedSeq()) };
     }
 
     private static TaskLock HoldTurn(string directory)
@@ -605,9 +599,6 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
 
     /// <summary>How long an append waits for another process that is appending.</summary>
     internal static readonly TimeSpan LogWait = TimeSpan.FromSeconds(10);
-
-    // Read so that another process may append meanwhile, which a plain read of the whole file does not allow.
-    private static IReadOnlyList<TaskEvent> All(EventStore store) => store.ReadFrom(0).Events;
 
     private static EventStore Store(string directory) => new(Path.Combine(directory, LogFile));
 }

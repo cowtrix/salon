@@ -45,8 +45,6 @@ public sealed class OwnerNews(
     private IRepository? _reading;
     private long _readingSince;
 
-    private readonly HeardConversations _heard = new();
-
     // The logs of the tasks that were no matter of a Specialist's outside a plan, each as it stood before that was read.
     private readonly Dictionary<string, (long, DateTime)> _noMatter = new(StringComparer.Ordinal);
 
@@ -54,8 +52,8 @@ public sealed class OwnerNews(
 
     private IRepository Git => _repository ??= SourceRepositories.Open(_sourceControl, repositoryRoot);
 
-    /// <summary>How many conversations it has folded, for the tests.</summary>
-    internal int ConversationReads => _conversationReads + _heard.Folds;
+    /// <summary>How many conversations it has read, for the tests; one read by <see cref="Heard"/> counts only where lines were folded for it.</summary>
+    internal int ConversationReads => _conversationReads;
 
     private int _conversationReads;
 
@@ -92,7 +90,12 @@ public sealed class OwnerNews(
         return ConversationHost.Read(directory);
     }
 
-    private ConversationState Heard(string directory) => _heard.Read(directory);
+    private ConversationState Heard(string directory)
+    {
+        var conversation = ConversationLogs.Read(directory, out var folded).State;
+        _conversationReads += folded ? 1 : 0;
+        return conversation;
+    }
 
     private ConversationSettings Desk => new(DeskRoom.Folder(dataFolder, repository), repositoryRoot, "", "");
 
@@ -1048,6 +1051,8 @@ public sealed class OwnerNews(
     /// </summary>
     private void TellRequests()
     {
+        // A look for each Specialist, not for each plan, so that the looks do not grow with the plans that have ended.
+        var conversations = new Dictionary<string, ConversationState>(StringComparer.Ordinal);
         foreach (var plan in Approved())
         {
             try
@@ -1063,12 +1068,18 @@ public sealed class OwnerNews(
                 foreach (var theirs in state.Outcomes.GroupBy(outcome => state.Requests.First(request => request.Number == outcome.Request).Specialist))
                 {
                     var settings = SpecialistSettings(theirs.Key);
-                    var told = Heard(settings.Directory).Told;
+                    if (!conversations.TryGetValue(theirs.Key, out var conversation))
+                    {
+                        conversations[theirs.Key] = conversation = Heard(settings.Directory);
+                    }
+
                     foreach (var outcome in theirs)
                     {
                         var key = Core.PlanRequests.OutcomeKey(plan, outcome);
-                        if (!told.ContainsKey(key))
+                        if (!conversation.Told.ContainsKey(key))
                         {
+                            // Taken again at the next plan, with what it is told here.
+                            conversations.Remove(theirs.Key);
                             Tell(settings, key, Core.PlanRequests.OutcomeText(plan, outcome));
                         }
                     }

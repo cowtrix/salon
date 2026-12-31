@@ -1674,9 +1674,10 @@ what a model does or what Nova holds.
   plan's branch ask git itself. A branch moved by git or by hand is seen by the next round.
   A plan's log is folded again only when its length or last write time has moved, and the
   scheduler and what tells the repository's owners share what was folded. What tells them also
-  keeps each Specialist's conversation, to say once what became of its requests, until that
-  conversation's log moves in the same way, whoever wrote to it. So in a quiet round its logs
-  folded, conversations read and calls to git do not grow with the plans that have ended. Whether
+  takes each Specialist's conversation from the process's one reader of conversation logs, to say
+  once what became of its requests. The reader reads only what was added to the log, whoever wrote
+  it. So in a quiet round its logs folded, conversations read and calls to git do not grow with
+  the plans that have ended. Whether
   an owner has fallen silent on a request is judged in every round, since a pause, the provider's
   limit or the time can change it while no plan's log moves. Showing a gate, putting a proposed
   change, giving up requests and finding which Specialists are due a turn ask git itself, and
@@ -1773,8 +1774,8 @@ what a model does or what Nova holds.
   `salon.json` of the main checkout, which gives the weights, limit and period of spending, the
   notes, conversations and logs are still read from their files at each reading. The period's
   logs are counted once for the repository's total and once for each active or paused
-  Specialist. Each Specialist's conversation is read at every refresh, as a Desk's is, and held
-  for the page.
+  Specialist. Every refresh looks at each Specialist's conversation, as at a Desk's, reads only
+  what was added to its log, and holds the conversation for the page.
 - **The plan runner and Specialists.** A round looks at the same observation. For each active
   Specialist it still asks which branch is checked out and its tip, reads the logs of the
   Specialist's own tasks and of the tasks it waits on, its conversation, and for one that hears
