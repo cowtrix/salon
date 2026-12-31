@@ -48,7 +48,7 @@ internal sealed class DeskWorld : IDisposable
 
     public MachineCommands Machine => MachineAt(TimeProvider.System);
 
-    public MachineCommands MachineAt(TimeProvider time) => new(List, null, Repo.Source, TestEngine.Of<OwnerRoomFactory>(Repo.Source), TestEngine.Of<SpendingLimitFactory>(Repo.Source), StandIn.FileName, StandIn.Leading, null, Home, new PauseFile(Home), time);
+    public MachineCommands MachineAt(TimeProvider time) => new(List, null, Repo.Source, TestEngine.Of<OwnerRoomFactory>(Repo.Source), TestEngine.Of<DeskRoomFactory>(Repo.Source), TestEngine.Of<SpecialistRoomFactory>(Repo.Source), TestEngine.Of<SpendingLimitFactory>(Repo.Source), StandIn.FileName, StandIn.Leading, null, Home, new PauseFile(Home), time);
 
     public IReadOnlyList<TaskEvent> Log => _world.Log;
 
@@ -1055,6 +1055,28 @@ public class DeskFeedTests : IDisposable
     }
 
     private static WorldNode DeskNode(DeskFeed feed, string key) => feed.World.Find(WorldView.DeskNodeId(key))!;
+
+    [Fact]
+    public void A_Desk_offers_the_hand_over_once_it_has_a_session_and_not_while_it_answers_or_one_is_asked()
+    {
+        var (tasks, desks, key) = Feed();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        Directory.CreateDirectory(DeskRoom.Folder(_data, key));
+        string? Refused()
+        {
+            tasks.Refresh();
+            desks.Refresh();
+            return desks.Conversation(WorldView.DeskNodeId(key))!.HandoverRefused;
+        }
+
+        Assert.Contains("no session", Refused());
+
+        SimulatedDesk.LeftASession(DeskRoom.Folder(_data, key));
+        Assert.Null(Refused());
+
+        host.Record(Settings(key), new HandoverAsked { Keep = "" });
+        Assert.NotNull(Refused());
+    }
 
     [Fact]
     public void With_a_data_folder_each_present_repositorys_desk_may_be_talked_to_and_is_waiting_when_nothing_is_said()

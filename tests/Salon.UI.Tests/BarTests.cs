@@ -165,8 +165,11 @@ public class BarParseTests
     [InlineData("/findings", "")]
     [InlineData("hello", "")]
     [InlineData(null, "")]
-    public void The_commands_matching_what_is_typed_are_those_whose_names_it_begins(string? text, string names) =>
-        Assert.Equal(names.Length == 0 ? [] : names.Split(','), Bar.Matching(text).Select(c => c.Name));
+    [InlineData("/handover", "")]
+    [InlineData("/", "find,archive,unarchive,view,close,handover,help", true)]
+    [InlineData("/h", "handover,help", true)]
+    public void The_commands_matching_what_is_typed_are_those_whose_names_it_begins(string? text, string names, bool handover = false) =>
+        Assert.Equal(names.Length == 0 ? [] : names.Split(','), Bar.Matching(text, handover).Select(c => c.Name));
 }
 
 public class BarFindTests

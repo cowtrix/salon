@@ -76,6 +76,10 @@ Either propose the change with `propose_change` and give the number in `request`
 change that takes the place of one that answers a request names that request too, where the new change still
 answers it.
 
+The person may ask you with `/handover` to hand over. Only that request opens `hand_over`. In every other turn,
+salon refuses `hand_over`. The turn that takes the request says what to write. Your session ends when that turn
+ends well with a note. The new session is told the note and what of yours still waits.
+
 {{board}}
 
 {{tools}}

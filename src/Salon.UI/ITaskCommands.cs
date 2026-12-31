@@ -112,6 +112,15 @@ public interface ITaskCommands
     Task<CommandOutcome> SendAsync(string nodeId, string text);
 
     /// <summary>
+    /// Asks the Desk, plan's owner or Specialist named to hand over to a new session, with the person's words about
+    /// what to keep, and starts its turn. Nothing is said to it. Done once the request is in its log and the turn is
+    /// asked for. Not done, with why, where it is refused, which records nothing, or where the turn cannot be started,
+    /// which closes the request.
+    /// </summary>
+    Task<CommandOutcome> HandOverAsync(string nodeId, string keep) =>
+        Task.FromResult(new CommandOutcome(false, "This server cannot do that."));
+
+    /// <summary>
     /// Asks the Desk of the reference's repository a question about the passage the reference names. The passage is
     /// read from the plan's record, and the question is taken as text whatever it looks like. Not done, with why,
     /// where nothing was sent. Done with a message where it is kept and the Desk has not taken its turn.

@@ -29,7 +29,7 @@ public sealed class ProposalCheckoutTests : IDisposable
 
     private byte[] Log => File.ReadAllBytes(Path.Combine(_world.Folder, ConversationHost.LogFile));
 
-    private MachineCommands Machine => new(_list, null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+    private MachineCommands Machine => new(_list, null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
         TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System);
 
     private DeskFeed Feed()

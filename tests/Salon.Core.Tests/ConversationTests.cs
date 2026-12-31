@@ -20,6 +20,8 @@ public class ConversationEventTests
         { new TurnCompressed { Turn = 3, TokensBefore = 123456, Requested = true }, "turnCompressed" },
         { new TurnCompressed { Turn = 4 }, "turnCompressed" },
         { new HandedOver { Turn = 2, Note = "keep\nthis" }, "handedOver" },
+        { new HandoverAsked { Keep = "keep\nthis" }, "handoverAsked" },
+        { new HandoverUnmade { Why = "The turn was stopped." }, "handoverUnmade" },
         { new TurnUsage { Turn = 2, InputTokens = 3, SessionTokens = 9 }, "turnUsage" },
         { new TurnStarted { Turn = 5, SessionId = "s", Cause = ActCauses.Escalation }, "turnStarted" },
         { new ActNudged { Turn = 5, FollowUp = 6 }, "actNudged" },
@@ -375,6 +377,8 @@ public class ConversationFoldTests
         Assert.Empty(other.Proposals);
         Assert.Empty(other.Forks);
         Assert.Null(other.Handover);
+        Assert.Equal("", Assert.Single(other.Handovers).Note);
+        Assert.Equal("kept", Assert.Single(first.Handovers).Note);
         Assert.Equal("-,-,2", Linked(first));
         Assert.Single(first.Proposals);
         Assert.Single(first.Forks);

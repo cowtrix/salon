@@ -940,7 +940,7 @@ internal sealed class StepToolCalls
         Call(accessor, Desk.WithdrawProposal, [proposal], cancellationToken);
 
     [McpServerTool(Name = Desk.HandOver)]
-    [Description("For a repository's Desk: ends this session when the turn ends, so that the next turn begins a new one that is told the note given here. Refused from anything else.")]
+    [Description("For a repository's Desk, a plan's owner and a Specialist: ends this session when the turn ends, so that the next turn begins a new one that is told the note given here. A Desk may call it by itself. A plan's owner and a Specialist may call it only in a turn where the person asked for a hand-over. Refused from anything else.")]
     public static Task<string> HandOver(
         IHttpContextAccessor accessor,
         [Description("What the next session is to be told: what it cannot read for itself.")] string note,

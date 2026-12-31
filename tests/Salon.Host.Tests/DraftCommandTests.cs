@@ -44,7 +44,7 @@ public sealed class DraftCommandTests : IDisposable
 
     // The program named is not there, so no process is started: a turn asked for is reported as not taken.
     private MachineCommands Machine() =>
-        new(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        new(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System);
 
     private void Draft(string id = Id, string checkout = "", string text = "Original.", string target = Name) =>

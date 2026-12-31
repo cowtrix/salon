@@ -27,6 +27,7 @@ public static class Bar
         public const string Unarchive = "unarchive";
         public const string View = "view";
         public const string Close = "close";
+        public const string Handover = "handover";
         public const string Help = "help";
     }
 
@@ -37,12 +38,20 @@ public static class Bar
         new(Names.Unarchive, "/unarchive <words>", "Unarchive a task"),
         new(Names.View, "/view <name>", "See salon another way: " + string.Join(", ", Skins.All.Select(s => s.Label.ToLowerInvariant()))),
         new(Names.Close, "/close", "Select nothing"),
+        new(Names.Handover, "/handover <words>", "Hand over to a new session; the words say what to keep"),
         new(Names.Help, "/help", "List these commands"),
     ];
 
+    /// <summary>
+    /// The commands to list. <c>/handover</c> is one only where it can act on who is listening; typed elsewhere it is
+    /// still known, and says why it cannot.
+    /// </summary>
+    public static IReadOnlyList<BarCommand> Listed(bool handover = false) =>
+        [.. Commands.Where(c => handover || c.Name != Names.Handover)];
+
     /// <summary>The commands that can do something now, for offering unasked. The list of commands is not one of them.</summary>
-    public static IReadOnlyList<BarCommand> Offered(bool task, bool selection) =>
-        [.. Commands.Where(c => c.Name switch
+    public static IReadOnlyList<BarCommand> Offered(bool task, bool selection, bool handover = false) =>
+        [.. Listed(handover).Where(c => c.Name switch
         {
             Names.Archive => task,
             Names.Close => selection,
@@ -69,8 +78,8 @@ public static class Bar
     }
 
     /// <summary>The commands whose names begin with what has been typed of one. None for a message.</summary>
-    public static IReadOnlyList<BarCommand> Matching(string? text) =>
-        Parse(text) is { IsCommand: true, Name: var name } ? [.. Commands.Where(c => c.Name.StartsWith(name, StringComparison.Ordinal))] : [];
+    public static IReadOnlyList<BarCommand> Matching(string? text, bool handover = false) =>
+        Parse(text) is { IsCommand: true, Name: var name } ? [.. Listed(handover).Where(c => c.Name.StartsWith(name, StringComparison.Ordinal))] : [];
 
     /// <summary>
     /// The nodes of the world, then the archived tasks, whose label, address, id or, for a task, what was asked

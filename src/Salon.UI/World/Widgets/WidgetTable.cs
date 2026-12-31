@@ -31,7 +31,7 @@ public sealed class WidgetTable
 {
     private readonly Dictionary<string, Type> _rows = new(StringComparer.Ordinal);
 
-    public static WidgetTable Default { get; } = new WidgetTable().With<AskView>(global::Salon.UI.Widgets.Ask).With<ChooseView>(global::Salon.UI.Widgets.Choose).With<ProposalView>(global::Salon.UI.Widgets.Propose).With<EscalationView>(global::Salon.UI.Widgets.PassUp).With<PassedView>(global::Salon.UI.Widgets.Passed).With<ChangeItemView>(global::Salon.UI.Widgets.Change);
+    public static WidgetTable Default { get; } = new WidgetTable().With<AskView>(global::Salon.UI.Widgets.Ask).With<ChooseView>(global::Salon.UI.Widgets.Choose).With<ProposalView>(global::Salon.UI.Widgets.Propose).With<EscalationView>(global::Salon.UI.Widgets.PassUp).With<PassedView>(global::Salon.UI.Widgets.Passed).With<ChangeItemView>(global::Salon.UI.Widgets.Change).With<HandoverView>(global::Salon.UI.Widgets.HandOver);
 
     public WidgetTable With<TComponent>(string tool)
         where TComponent : Microsoft.AspNetCore.Components.IComponent

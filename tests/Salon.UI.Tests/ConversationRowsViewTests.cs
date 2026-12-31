@@ -271,6 +271,43 @@ public class ConversationRowsViewTests : PlaneContext
         Assert.NotNull(Li(cut, "p1").QuerySelector("button[aria-expanded=false]"));
     }
 
+    [Theory]
+    [InlineData(HandoverState.Done, "Where things stand.", "begins a new session", true)]
+    [InlineData(HandoverState.Done, "", "begins a new session", false)]
+    [InlineData(HandoverState.Failed, "Where things stand.", "Not handed over. The turn failed.", false)]
+    public void Only_a_hand_over_that_ended_the_session_says_so_and_opens_its_note(HandoverState state, string note, string says, bool opens)
+    {
+        var line = new HandoverWidget("Desk", DateTimeOffset.UnixEpoch, state) { Note = note, Reason = state == HandoverState.Failed ? "The turn failed." : "" };
+        var cut = DrawOf(NodeKind.Desk, null, [new("h1", Widget: line)]);
+
+        Assert.Contains(says, Li(cut, "h1").TextContent);
+        Assert.Equal(state == HandoverState.Done, Li(cut, "h1").TextContent.Contains("Handed over.", StringComparison.Ordinal));
+        if (!opens)
+        {
+            Assert.Null(Li(cut, "h1").QuerySelector("button"));
+            return;
+        }
+
+        Li(cut, "h1").QuerySelector("button")!.Click();
+
+        Assert.Contains("Where things stand.", cut.Find("[role=dialog]").TextContent);
+    }
+
+    [Theory]
+    [InlineData(HandoverState.Waiting, "waiting for the agent's turn")]
+    [InlineData(HandoverState.UnderWay, "Handing over")]
+    public void A_hand_over_that_has_not_ended_says_neither_outcome_and_has_no_note_to_open(HandoverState state, string says)
+    {
+        var line = new HandoverWidget("Desk", DateTimeOffset.UnixEpoch, state) { Note = "Where things stand.", Reason = "The turn failed." };
+        var cut = DrawOf(NodeKind.Desk, null, [new("h1", Widget: line)]);
+
+        var text = Li(cut, "h1").TextContent;
+        Assert.Contains(says, text);
+        Assert.DoesNotContain("Handed over.", text);
+        Assert.DoesNotContain("Not handed over.", text);
+        Assert.Null(Li(cut, "h1").QuerySelector("button"));
+    }
+
     [Fact]
     public void A_waiting_proposal_has_no_buttons_on_a_page_that_may_not_write()
     {

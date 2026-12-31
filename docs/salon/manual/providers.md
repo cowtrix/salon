@@ -132,7 +132,9 @@ A provider that holds conversations also implements `IConversationProvider`, dec
   begins the session. A later one continues it;
 - reports a lost session with `AgentSessionLost` when it no longer holds the one asked for, and
   says nothing to the agent. The turn then ends as failed, and salon gives it again to a new
-  session once, begun again from the conversation's log;
+  session once, begun again from the conversation's log. A turn that takes a request for a
+  hand-over is the exception: no new session is asked for a note, and only what was said and is
+  unanswered is given again;
 - verifies that the conversation is isolated before it offers `Resume`. Where a harness keeps
   sessions by the directory it runs in, it runs in `TurnRequest.HomeDirectory`, so that the
   person's own sessions in the working directory cannot continue the conversation unseen;
@@ -140,7 +142,8 @@ A provider that holds conversations also implements `IConversationProvider`, dec
   the shortest where there are several times) and the fresh tokens of the turn's first model call
   (`FirstCallFresh`). Both are of the session's own calls, not a subagent's. Salon gives up a
   large session of the Desk or of a plan's owner for a new one when it was last used longer ago
-  than `KeptFor`. With no `KeptFor`, the session is always continued; with no `FirstCallFresh`,
+  than `KeptFor`, except before a turn that takes a request for a hand-over, which resumes it.
+  With no `KeptFor`, the session is always continued; with no `FirstCallFresh`,
   `salon measure --turns` prints it as unknown. The Claude Code adapter takes both from the usage
   of the model calls in its stream. The Codex adapter reports neither.
 

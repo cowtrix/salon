@@ -28,9 +28,14 @@ the plan's branch, the note, and the summaries of the plan's tasks; a session th
 begins again the same way. Salon also gives a session up before a turn, and begins a new one
 the same way, where the session holds 40,000 tokens or more and was last used longer ago
 than the provider keeps what it last wrote. Where the provider gave no time, the session
-goes on. What the owner only read and worked out is not carried over, so it says every
+goes on. A turn that takes a request for a hand-over is the exception: it resumes the session
+whatever its size and age. The user may ask the owner to hand over, and only then may it call
+`hand_over`: its session ends with that turn, and the next one begins with its note, and is
+told the change it proposed that the user has not decided and each Specialist's request it has
+not answered. What the owner only read and worked out is not carried over, so it says every
 promise and every refusal in an answer. It ends when the plan's last gate has landed or the plan is
-declined, and is given no turn after.
+declined, and is given no turn after. A request for a hand-over that still waits then is closed
+by salon with that reason.
 
 A session that begins is also told, under "What the person said and decided", what the
 last 12,000 characters of the talk do not hold whole: each proposal and fork with its number,
@@ -58,7 +63,7 @@ its conversation in the command bar, where the user answers. The terminal's way 
 `salon plan answer`, and for a change `salon plan change <address> approve|decline <number>`.
 The server then gives the
 owner a turn, in a process of its own; `salon plan owner` gives one for what the user says.
-Nothing else does, and no timer. What had happened before the owner was first told
+A request of the user's for a hand-over gives it one too. Nothing else does, and no timer. What had happened before the owner was first told
 anything is not said to it. A Specialist's [request for a change](SAL-CN-11-plan-change.md) is the
 exception: the owner is told of each open request once, whenever it was made. It answers each one:
 it proposes a change that names the request, or declines it with a reason.

@@ -18,7 +18,7 @@ public sealed class WaitingProposalFollowTests : IDisposable
     {
         _world.Repo.ConfigureUserName("test");
         _listed = new RepositoryList(_world.Home, _world.Repo.Source).Add(_world.Repo.Root);
-        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System));
     }
 
@@ -198,7 +198,7 @@ public sealed class WaitingProposalFollowTests : IDisposable
     public async Task A_Specialists_held_proposal_starts_as_the_person_approved_it_once_the_fork_is_withdrawn()
     {
         using var standIn = new StandIn();
-        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), standIn.FileName, standIn.Leading, null, _world.Home, new PauseFile(_world.Home), TimeProvider.System));
         var specialist = Specialist();
         Propose(specialist);
@@ -327,7 +327,7 @@ public sealed class WaitingProposalFollowTests : IDisposable
     public async Task A_task_that_merges_starts_the_waiting_proposals_task_once_from_a_commit_that_holds_the_merge()
     {
         using var standIn = new StandIn();
-        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), standIn.FileName, standIn.Leading, null, _world.Home, new PauseFile(_world.Home), TimeProvider.System));
         var driver = await ProposeAndApproveWaitingAsync();
         await driver.DecideAsync("other", approve: true);
@@ -359,7 +359,7 @@ public sealed class WaitingProposalFollowTests : IDisposable
     public async Task A_held_proposal_started_now_makes_its_task_and_records_that_it_started_anyway()
     {
         using var standIn = new StandIn();
-        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), standIn.FileName, standIn.Leading, null, _world.Home, new PauseFile(_world.Home), TimeProvider.System));
         await ProposeAndApproveWaitingAsync();
         new ConversationHost(provider: null, TimeProvider.System).Record(Desk, new ProposalHeld { Id = "TST-PR-1", Awaited = "TST-TK-1", Why = "It was declined." });

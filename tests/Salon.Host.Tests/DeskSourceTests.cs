@@ -248,6 +248,40 @@ public sealed class DeskSourceTests : Bunit.BunitContext
         Assert.Contains("First?", view.Markup);
     }
 
+    [Fact]
+    public void A_hand_over_keeps_one_row_through_its_states_and_its_note_is_not_told_to_another_checkout()
+    {
+        _world.Say("Plain.");
+        Write(new HandoverAsked());
+        var asked = _world.State.LastSeq;
+        var feed = Feed();
+        (string Id, HandoverState State, string Note) Line()
+        {
+            var item = Assert.Single(feed.Conversation(Id)!.Items, i => i.Widget is HandoverWidget);
+            var widget = (HandoverWidget)item.Widget!;
+            return (item.Id, widget.State, widget.Note);
+        }
+
+        var row = Line().Id;
+        Assert.Equal((row, HandoverState.Waiting, ""), Line());
+
+        Write(new TurnStarted { Turn = 1, SessionId = "s", UpTo = asked, Quoting = _first.Checkout, Handover = asked });
+        using var turn = TaskLock.Take(_world.Folder, "conversation");
+        feed.Refresh();
+        Assert.Equal((row, HandoverState.UnderWay, ""), Line());
+
+        Write(new HandedOver { Turn = 1, Note = "Kept for the next session." }, new TurnFinished { Turn = 1, Succeeded = true });
+        feed.Refresh();
+        Assert.Equal((row, HandoverState.Done, "Kept for the next session."), Line());
+        Assert.Empty(feed.Conversation(Id)!.OpenWidgets);
+
+        using var clone = new SimulatedTestRepo(beside: _world.Repo);
+        _list.Items.Clear();
+        _list.Add(clone, _world.Key);
+        Until.True(() => { _tasks!.Refresh(); feed.Refresh(); return Line().Note.Length == 0; }, "the note to be withheld");
+        Assert.Equal((row, HandoverState.Done, ""), Line());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

@@ -162,6 +162,7 @@ public static class Scenes
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("looks", "one task whose author looked at pages with look: thumbnails of kept pictures, one of them since removed and one too large to keep", false), Looked),
         (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions inside their messages: stacked, tall, far up, ended, one with no message, and a gate's three choices", false), Actions),
+        (new("handovers", "a Desk's conversation after a hand-over, with the reply of its turn and its note, a plan owner's after one that failed, another's with one under way and a Specialist's with one that waits", false), Handovers),
         (new("senders", "conversations of the Desk and a plan's owner with messages of salon's and of a Specialist's among the person's and the agent's own, short and long, one with an open action", false), Senders),
         (new("long-conversation", "for the speed of a long conversation: a Desk conversation of 900 rows with actions near the top, the middle and the end; open it in the chat panel", false), LongConversation),
         (new("inspector", "two tasks with a long brief and a long role: one waiting at its gate with a finished author's report, one with its author at work", false), Inspector),
@@ -848,6 +849,58 @@ public static class Scenes
         var done = world.Offer(specialist, "Exports", "Is the record kept in the export's folder?",
             [new("yes", "Yes", "It sits beside the export", "A move")], "yes", "It is found there.", "A lost record.", proceedsMeanwhile: true, row: specialistSecond);
         world.Take(specialist, done, "yes", "you");
+    }
+
+    /// <summary>
+    /// The Desk's conversation after a hand-over, that of the owner of DEM-PL-1 after one that failed, that of the owner of
+    /// DEM-PL-2 with one under way and a Specialist's with one that waits.
+    /// </summary>
+    private static void Handovers(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
+        world.Say(desk, "you", "What is left of the export?", mine: true);
+        world.Say(desk, "Desk", "The resume of a broken upload. Its task waits to be proposed.");
+        world.ShowHandover(desk, "Desk", HandoverState.Done, note: """
+            ## Where things stand
+
+            - The totals row landed with DEM-TK-3.
+            - The resume of a broken upload is still to be proposed.
+
+            ## What you asked me to keep
+
+            The export's record stays beside the work.
+            """);
+        world.Say(desk, "Desk", "I have written the note. It keeps that the export's record stays beside the work.");
+        world.Say(desk, "you", "What comes next?", mine: true);
+        world.Say(desk, "Desk", "The resume of a broken upload. I will propose it now.");
+
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done),
+            Step("b", "**The landing.** The list lands.", PlanStepState.Waiting, gate: true));
+        var owner = WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 1));
+        world.MayTalkTo(owner);
+        world.Say(owner, "you", "Where is step a?", mine: true);
+        world.Say(owner, "Owner of DEM-PL-1", "Step a is done and merged.");
+        world.ShowHandover(owner, "Owner of DEM-PL-1", HandoverState.Failed, reason: "The agent wrote no note.");
+
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (300, 10_000),
+            Step("a", "**The page lists exports.** Newest first.", PlanStepState.Waiting));
+        var other = WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 2));
+        world.MayTalkTo(other);
+        world.Say(other, "you", "How many exports does the page list?", mine: true);
+        world.Say(other, "Owner of DEM-PL-2", "The last fifty.");
+        world.ShowHandover(other, "Owner of DEM-PL-2", HandoverState.UnderWay);
+        world.BeginTurn(other);
+
+        var specialist = world.AddSpecialist("demo", new SpecialistPicture("Exports", SpecialistPhase.Active)
+        {
+            Goal = "Exports finish, and one that breaks is taken up where it stopped.",
+        });
+        world.Say(specialist, "you", "How far are the statements?", mine: true);
+        world.Say(specialist, "Exports", "Invoices resume. Statements are not begun.");
+        world.ShowHandover(specialist, "Exports", HandoverState.Waiting);
     }
 
     /// <summary>

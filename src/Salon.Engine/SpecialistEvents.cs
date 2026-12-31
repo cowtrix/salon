@@ -162,6 +162,10 @@ public sealed class SpecialistEvents(string dataFolder, LandedWork landedWork)
         Rescan(repository, name).Unable is null
         && (Read(repository, name).Record?.Inbox is not { } inbox || (!inbox.Ends.Contains(end) && !inbox.Waits.Contains(task)));
 
+    /// <summary><see cref="OpenWaits"/> of what a Specialist waits on.</summary>
+    internal IReadOnlyList<(string Id, string Address)> WaitsOf(IRepository repository, string name) =>
+        OpenWaits(repository, Read(repository, name).Record?.Inbox?.Waits ?? []);
+
     /// <summary>The waits whose task has not ended, each with its task's id; an ended one waits only for the next look.</summary>
     internal static IReadOnlyList<(string Id, string Address)> OpenWaits(IRepository repository, IReadOnlyList<string> waits)
     {

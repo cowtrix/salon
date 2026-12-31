@@ -27,6 +27,9 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
     /// <summary>Whether a session that begins is told what the person said and decided that the end of the talk does not hold.</summary>
     public bool SaidAndDecided { get; init; }
 
+    /// <summary>Whether a session that begins is told the agent's own proposals, forks and questions that still wait.</summary>
+    public bool TellsStillWaiting { get; init; }
+
     /// <summary>
     /// The size in tokens from which a session that the provider no longer keeps is given up for a new one. Null never
     /// gives one up.
@@ -100,11 +103,28 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     /// <summary>Whether the conversation in <paramref name="directory"/> holds words sent from the draft <paramref name="id"/>.</summary>
     public static bool HoldsDraft(string directory, string id) => All(Store(directory)).OfType<Said>().Any(s => s.Draft == id);
 
-    /// <summary>Records that a turn was due and could not be given, by one that never held the conversation's turn.</summary>
+    /// <summary>
+    /// Records that a turn was due and could not be given, by one that never held the conversation's turn. Nothing is
+    /// recorded where a hand-over is asked for and the turn is held with none open in the log, as before a turn opens and
+    /// before the one that asks for the note again: the refusal would end a request that the holder has.
+    /// </summary>
     public void Refuse(ConversationSettings settings, string why)
     {
         Directory.CreateDirectory(settings.Directory);
-        Append(Store(settings.Directory), new TurnRefused { Problem = why });
+        var store = Store(settings.Directory);
+        using var held = HoldLog(settings.Directory);
+        var state = Latest(store);
+        if (state is { HandoverRequest: not null, OpenTurn: null } && TaskLock.Driver(settings.Directory) is not null)
+        {
+            return;
+        }
+
+        var refused = Stamp(store, state, new TurnRefused { Problem = why });
+        // The fold keeps a request through a refusal while the log has an open turn, even one whose process died.
+        if (state.HandoverRequest is not null && Abandoned(settings.Directory, state))
+        {
+            Stamp(store, state.Apply(refused), new HandoverUnmade { Why = why });
+        }
     }
 
     /// <summary>Writes into the conversation's log something that is not a thing said: what the agent proposed, or what became of it.</summary>
@@ -141,8 +161,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         Directory.CreateDirectory(settings.Directory);
         var store = Store(settings.Directory);
         using var held = HoldLog(settings.Directory);
-        var state = ConversationState.Fold(store.ReadAll());
-        state = state with { LastSeq = Math.Max(state.LastSeq, store.HighestSkippedSeq()) };
+        var state = Latest(store);
         if (!holds(state))
         {
             return false;
@@ -249,12 +268,18 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         // Ahead of everything that could record a refusal, which would end what the agent was told as a failed turn does.
         if (state.HeldAtLimit(_time.GetUtcNow()))
         {
+            // A request for a hand-over lasts one turn, so one that can be given none ends here.
+            if (state.HandoverRequest is not null)
+            {
+                Append(store, new HandoverUnmade { Why = "The provider's usage limit is reached." });
+            }
+
             return false;
         }
 
         // Only the person gives a turn, unless the caller names something salon alone has to tell that cannot wait.
         // A question kept from this checkout asks for none.
-        var asked = state.ToldTo(settings.Checkout?.Invoke()).Asked;
+        var asked = state.ToldTo(settings.Checkout?.Invoke()).Asked || state.HandoverRequest is not null;
         if (!asked && !(wakes?.Invoke() ?? false))
         {
             return false;
@@ -283,7 +308,8 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         first?.Invoke();
-        if (!ConversationState.Fold(All(store)).ToldTo(settings.Checkout?.Invoke()).Pending.Any())
+        var due = ConversationState.Fold(All(store)).ToldTo(settings.Checkout?.Invoke());
+        if (!due.Pending.Any() && due.HandoverRequest is null)
         {
             return false;
         }
@@ -304,15 +330,27 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         using var ready = prepared;
         var succeeded = await TurnAsync(conversations!, settings, store, tools, cause, about, cancellationToken, givenAgain: true);
 
+        // A request whose session cannot be resumed has ended, and with nothing said there is no turn to give.
+        if (succeeded is null)
+        {
+            return false;
+        }
+
         // A session the provider had lost says nothing; the turn is given again to a new one, once.
-        if (!succeeded && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
+        if (succeeded is false && ConversationState.Fold(All(store)) is { SessionId: null, Limited: null })
         {
             succeeded = await TurnAsync(conversations!, settings, store, tools, cause, about, cancellationToken);
         }
 
+        // A turn of a request that ended well with no note is followed by one more, in the same session.
+        if (succeeded is true && ConversationState.Fold(All(store)) is { HandoverRequest: { Turn: { } taken, Again: false }, Turns: var last } && taken == last)
+        {
+            await TurnAsync(conversations!, settings, store, tools, null, null, cancellationToken);
+        }
+
         // The warning is written after ActNudged, so that a rerun after a crash between them does not warn twice.
         // Only the turn just given is warned of, and its follow-up is not followed up.
-        if (succeeded && ConversationState.Fold(All(store)) is { ActGap: { } gap, Turns: var given } && gap.Turn == given)
+        if (succeeded is true && ConversationState.Fold(All(store)) is { ActGap: { } gap, Turns: var given } && gap.Turn == given)
         {
             Append(store, new ActNudged { Turn = given, FollowUp = given + 1 });
             Append(store, new Said { From = ConversationState.Salon, Text = Desk.ActWarning() });
@@ -354,8 +392,9 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         return true;
     }
 
+    /// <summary>One turn: whether it ended well, or null where the only reason for it was a request that ended without one.</summary>
     /// <param name="givenAgain">The caller gives the turn again at once where this one fails having lost its session.</param>
-    private async Task<bool> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, string? cause, string? subject, CancellationToken cancellationToken, bool givenAgain = false)
+    private async Task<bool?> TurnAsync(IConversationProvider conversations, ConversationSettings settings, EventStore store, IStepTools? tools, string? cause, string? subject, CancellationToken cancellationToken, bool givenAgain = false)
     {
         var state = ConversationState.Fold(All(store));
 
@@ -368,10 +407,24 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         var checkout = settings.Checkout?.Invoke();
         var told = state.ToldTo(checkout);
 
-        // The key may have gone to another checkout since the turn was found due, as between a lost session and its retry.
-        if (!told.Pending.Any())
+        // Only the session in being is asked for a note: not one that would begin now.
+        if (told.HandoverRequest is not null && told.SessionId is null)
         {
-            return true;
+            state = Append(store, new HandoverUnmade
+            {
+                Why = state.SessionId is null
+                    ? "The agent has no session to write a note from."
+                    : "The session was told of another checkout's quotation, so it could not be resumed.",
+            });
+            told = state.ToldTo(checkout);
+        }
+
+        var handover = told.HandoverRequest;
+
+        // The key may have gone to another checkout since the turn was found due, as between a lost session and its retry.
+        if (!told.Pending.Any() && handover is null)
+        {
+            return null;
         }
 
         if (settings.RenewsWhere?.Invoke(told) == false)
@@ -380,7 +433,8 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         }
 
         // A session the provider no longer keeps is paid for whole, so that a large one costs more than a new one.
-        if (told.SessionId is { } old && settings.RenewFrom is { } size && state.SessionTokens >= size
+        // A request is for what that session holds, so its turn resumes it whatever it costs.
+        if (handover is null && told.SessionId is { } old && settings.RenewFrom is { } size && state.SessionTokens >= size
             && state.KeptFor is { } kept && _time.GetUtcNow() - state.UsedAt > kept)
         {
             state = Append(store, new SessionLost { SessionId = old, ForAge = true });
@@ -391,8 +445,9 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         var session = told.SessionId ?? Guid.NewGuid().ToString();
         var turn = state.Turns + 1;
         var mark = TextMarks.OfAsWritten(settings.Standing);
-        var message = told.Message(first, settings.Standing, again: told.StandingMark != mark, aside: settings.Aside?.Invoke(told), opening: first ? settings.Opening?.Invoke(told) : null, evidence: settings.Evidence, saidAndDecided: settings.SaidAndDecided);
-        var upTo = told.Pending.Last().Seq;
+        var message = told.Message(first, settings.Standing, again: told.StandingMark != mark, aside: handover?.Turn is null ? settings.Aside?.Invoke(told) : null, opening: first ? settings.Opening?.Invoke(told) : null, evidence: settings.Evidence, saidAndDecided: settings.SaidAndDecided);
+        // A request may have nothing said with it: the turn is then told of nothing past what is answered.
+        var upTo = told.Pending.LastOrDefault()?.Seq ?? state.AnsweredUpTo;
         var withheld = state.Pending.Where(l => l.Seq <= upTo && l.Checkout is not null && l.Checkout != checkout).Select(l => l.Seq).ToList();
         state = Append(store, new TurnStarted
         {
@@ -404,10 +459,11 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Provider = provider!.Name,
             Model = settings.Model,
             Effort = settings.Effort,
-            Quoting = told.TellsQuotation(first, settings.SaidAndDecided) ? checkout : null,
+            Quoting = told.TellsQuotation(first, settings.SaidAndDecided, settings.TellsStillWaiting) ? checkout : null,
             Withheld = withheld.Count > 0 ? withheld : null,
             Cause = cause,
             Subject = subject,
+            Handover = handover?.Seq,
         });
 
         ToolEndpoint? endpoint = null;
@@ -485,7 +541,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Problem = problem,
             AtLimit = limit is not null,
             Until = limit?.ResetsAt,
-            GivenAgain = givenAgain && !succeeded && limit is null && state.SessionId is null,
+            GivenAgain = givenAgain && !succeeded && limit is null && state.SessionId is null && state.ToldTo(checkout).Pending.Any(),
         });
         return succeeded;
     }
@@ -498,13 +554,15 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
     private ConversationState Append(EventStore store, TaskEvent e)
     {
         using var held = HoldLog(Path.GetDirectoryName(store.Path)!);
+        var state = Latest(store);
+        return state.Apply(Stamp(store, state, e));
+    }
 
-        // Read as the store itself does when it appends, so that a last line with no newline yet is counted.
+    // Read as the store itself does when it appends, so that a last line with no newline yet is counted.
+    private static ConversationState Latest(EventStore store)
+    {
         var state = ConversationState.Fold(store.ReadAll());
-        state = state with { LastSeq = Math.Max(state.LastSeq, store.HighestSkippedSeq()) };
-        var stamped = e with { Seq = state.LastSeq + 1, At = _time.GetUtcNow() };
-        store.Append(stamped);
-        return state.Apply(stamped);
+        return state with { LastSeq = Math.Max(state.LastSeq, store.HighestSkippedSeq()) };
     }
 
     private static TaskLock HoldTurn(string directory)

@@ -1,0 +1,44 @@
+@namespace Salon.UI.World.Widgets
+
+@* One line, with nothing to answer: only a hand-over that ended the session has anything to open. *@
+@if (Item.Widget is HandoverWidget handover)
+{
+    <div class="handover" data-handover="@handover.State.ToString().ToLowerInvariant()">
+        @switch (handover.State)
+        {
+            case HandoverState.Waiting:
+                <span>Hand-over waiting for the agent's turn.</span>
+                break;
+            case HandoverState.UnderWay:
+                <span>Handing over…</span>
+                break;
+            case HandoverState.Done:
+                <span>Handed over. The turn after the one that wrote the note begins a new session.</span>
+                @if (handover.Note.Length > 0)
+                {
+                    <LongText Title="Hand-over note" ClosedLabel="Hand-over note" Text="@handover.Note" />
+                }
+                break;
+            default:
+                <span>Not handed over. @handover.Reason</span>
+                break;
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public ConversationItem Item { get; set; } = default!;
+
+    [Parameter]
+    public bool CanAnswer { get; set; }
+
+    [Parameter]
+    public AnswerWidget? Answer { get; set; }
+
+    [Parameter]
+    public bool Expanded { get; set; }
+
+    [Parameter]
+    public EventCallback<bool> OnExpand { get; set; }
+}

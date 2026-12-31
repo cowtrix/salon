@@ -25,9 +25,50 @@ public class DeskForkTurnTests
 
     // The program named is not there, so no process is started: a turn asked for is reported as not taken.
     private static Task<CommandOutcome> AnswerAsync(SimulatedDesk world, string option = "b") =>
-        new MachineCommands(new RepositoryList(world.Home, world.Repo.Source), null, world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(world.Repo.Source),
+        new MachineCommands(new RepositoryList(world.Home, world.Repo.Source), null, world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(world.Repo.Source), TestEngine.Of<DeskRoomFactory>(world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(world.Repo.Source), "never-started", [], null, world.Home, new PauseFile(world.Home), TimeProvider.System)
             .AnswerAsync(WorldView.DeskNodeId(world.Key), "TST-PR-1", option, null);
+
+    private static Task<CommandOutcome> HandOverAsync(SimulatedDesk world) =>
+        new MachineCommands(new RepositoryList(world.Home, world.Repo.Source), null, world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(world.Repo.Source), TestEngine.Of<DeskRoomFactory>(world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(world.Repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(world.Repo.Source), "never-started", [], null, world.Home, new PauseFile(world.Home), TimeProvider.System)
+            .HandOverAsync(WorldView.DeskNodeId(world.Key), "the plan");
+
+    [Fact]
+    public async Task A_hand_over_whose_Desk_turn_could_not_start_is_closed_and_one_refused_records_nothing()
+    {
+        using var world = new SimulatedDesk();
+        Directory.CreateDirectory(world.Folder);
+
+        var refused = await HandOverAsync(world);
+
+        Assert.False(refused.Done, refused.Message);
+        Assert.Empty(world.Log);
+
+        SimulatedDesk.LeftASession(world.Folder);
+
+        var unstarted = await HandOverAsync(world);
+
+        Assert.False(unstarted.Done, unstarted.Message);
+        Assert.Contains("never-started", unstarted.Message);
+        Assert.Null(world.State.HandoverRequest);
+        Assert.Single(world.Log, e => e is HandoverUnmade);
+    }
+
+    // The launch has answered well by then, so the move cannot close the request: the turn must.
+    [Fact]
+    public async Task A_pause_set_before_the_Desks_turn_closes_the_hand_over_that_waited()
+    {
+        using var world = new SimulatedDesk();
+        SimulatedDesk.LeftASession(world.Folder);
+        new ConversationHost(provider: null, TimeProvider.System).Record(world.Settings, new HandoverAsked { Keep = "" });
+        Assert.True(new PauseFile(world.Home).Pause(world.Repo.Source.Open(world.Repo.Root, new("test", "test@localhost")), PauseNode.Repository));
+
+        await world.RunAsync("desk", "turn", world.Key);
+
+        Assert.Null(world.State.HandoverRequest);
+        Assert.StartsWith("The Desk is held by the repository", Assert.Single(world.State.Handovers).Reason);
+    }
 
     [Fact]
     public async Task Dismissing_a_fork_from_the_page_asks_for_no_turn()
@@ -201,6 +242,18 @@ internal sealed class SimulatedDesk : IDisposable
 
     public ConversationState State => ConversationHost.Read(Folder);
 
+    public ConversationSettings Settings => new(Folder, Repo.Root, "model-a", "");
+
+    /// <summary>Writes into a conversation's log a turn that ended well, which leaves its agent a session.</summary>
+    public static void LeftASession(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        var store = new EventStore(Path.Combine(folder, ConversationHost.LogFile));
+        var last = ConversationHost.Read(folder).LastSeq;
+        store.Append(new TurnStarted { Turn = 1, SessionId = "11111111-1111-4111-8111-111111111111", Fresh = true, Seq = last + 1, At = DateTimeOffset.UnixEpoch });
+        store.Append(new TurnFinished { Turn = 1, Succeeded = true, Seq = last + 2, At = DateTimeOffset.UnixEpoch });
+    }
+
     public IReadOnlyList<TaskEvent> Log => File.Exists(Path.Combine(Folder, ConversationHost.LogFile)) ? new EventStore(Path.Combine(Folder, ConversationHost.LogFile)).ReadAll() : [];
 
     private string Sessions => Path.Combine(_outside, "sessions");
@@ -225,7 +278,7 @@ internal sealed class SimulatedDesk : IDisposable
     public Task<(int ExitCode, string Output)> RunAsync(params string[] arguments) =>
         InProcessSalon.RunAsync(Repo.Root, Home, Repo.Source, arguments);
 
-    public void Say(string text) => new ConversationHost(provider: null, TimeProvider.System).Say(new ConversationSettings(Folder, Repo.Root, "model-a", ""), ConversationState.Human, text);
+    public void Say(string text) => new ConversationHost(provider: null, TimeProvider.System).Say(Settings, ConversationState.Human, text);
 
     /// <summary>A file kept outside the repository.</summary>
     public string Outside(string name, string content)

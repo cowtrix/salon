@@ -27,7 +27,7 @@ public class PairedPageTests
         "ISpecialistCommands.DeclineAsync", "ISpecialistCommands.ListenersAsync", "ISpecialistCommands.LookAsync",
         "ISpecialistCommands.PauseAsync", "ISpecialistCommands.ResumeAsync", "ISpecialistCommands.RetryTurnAsync",
         "ITaskCommands.AnswerAsync", "ITaskCommands.AnswerQuestionAsync", "ITaskCommands.ArchiveAsync", "ITaskCommands.AskDeskAsync",
-        "ITaskCommands.DecideAsync", "ITaskCommands.DismissDraftAsync", "ITaskCommands.InterveneAsync", "ITaskCommands.RetryAfterAsync",
+        "ITaskCommands.DecideAsync", "ITaskCommands.DismissDraftAsync", "ITaskCommands.HandOverAsync", "ITaskCommands.InterveneAsync", "ITaskCommands.RetryAfterAsync",
         "ITaskCommands.ReturnDraftAsync", "ITaskCommands.SendAsync", "ITaskCommands.SendDraftAsync", "ITaskCommands.Workflows",
         "ITaskCommands.add_WorkflowsChanged", "ITaskCommands.remove_WorkflowsChanged",
     ];

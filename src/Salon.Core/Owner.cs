@@ -58,7 +58,7 @@ public static class Owner
     public const int SettledLimit = 400;
 
     /// <summary>The owner's tools of salon's.</summary>
-    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, WithdrawChange, PlanRequests.Decline, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [Brief, RetryTask, UpdateTask, AddBudget, Mend, ProposeChange, WithdrawChange, PlanRequests.Decline, ShowAtGate, Core.Escalations.Tool, AgentReports.Tool, Desk.HandOver, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>Whether what a tool asks is an act on a task, of which the owner has only so many.</summary>
     public static bool Counts(string kind) => kind is RetryTask or AddBudget or Mend;
@@ -508,6 +508,9 @@ public static class Owner
             case ShowAtGate:
                 template = "owner-tool-show-at-gate";
                 break;
+            case Desk.HandOver:
+                template = "owner-tool-hand-over";
+                break;
             case Core.Escalations.Tool:
                 template = "owner-tool-pass-up";
                 values["lineLimit"] = $"{Core.Escalations.LineLimit}";
@@ -592,6 +595,36 @@ public static class Owner
         }
 
         return sb.ToString();
+    }
+
+    /// <summary>
+    /// What a session that begins is told still waits of the owner's own, beside its proposals and forks: the change it
+    /// proposed that the user has not decided, and each Specialist's request it has not answered. Null where none waits.
+    /// </summary>
+    public static string? Waiting(ConversationState conversation, PlanState state)
+    {
+        var sb = new StringBuilder();
+        var proposed = conversation.Asks.Where(ask => ask.Kind == ProposeChange && ask.Seq > state.LastAsk).ToList();
+        foreach (var ask in proposed)
+        {
+            sb.Append("\nYou proposed this change, and salon has still to put it to the user:\n\n");
+            sb.Append(Fenced(Cut(ask.Note ?? "", SummaryLimit))).Append('\n');
+        }
+
+        if (state.Change is { } change)
+        {
+            sb.Append($"\nChange {change.Number}, which you proposed, waits for the user's decision:\n\n");
+            sb.Append(Fenced(Cut($"{change.Lines}\n\nWhy: {change.Why}", SummaryLimit))).Append('\n');
+        }
+
+        // A request that a proposed change names is answered, though it stays open until salon puts the change.
+        foreach (var request in state.Requests.Where(request => request.Open && !proposed.Any(ask => ask.Requests.Contains(request.Number))))
+        {
+            sb.Append($"\nRequest {request.Number} of the Specialist {request.Specialist} waits for your answer. These are its words:\n\n");
+            sb.Append(Fenced(Cut(request.Words, SummaryLimit))).Append('\n');
+        }
+
+        return sb.Length == 0 ? null : "## What still waits\n" + sb;
     }
 
     /// <summary>Why a plan has no owner to give a turn to, or null while it has one.</summary>

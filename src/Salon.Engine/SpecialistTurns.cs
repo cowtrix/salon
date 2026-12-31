@@ -16,11 +16,13 @@ internal static class SpecialistTurns
         conversation.Pending.Any(line => line.Seq <= conversation.FailedUpTo);
 
     /// <summary>
-    /// Whether something waits for a turn: a word of the person's, a matter salon told of, or a reason that earns one.
+    /// Whether something waits for a turn: a word or a request for a hand-over of the person's, a matter salon told of,
+    /// or a reason that earns one.
     /// News of advice is none: it goes along with the next turn.
     /// </summary>
     public static bool Waiting(ConversationState conversation, IReadOnlyList<SpecialistReason> reasons) =>
         conversation.Asked
+        || conversation.HandoverRequest is not null
         || reasons.Any(r => r.Turn || r.Batch is not null)
         || conversation.Told.Keys.Any(key => !key.StartsWith(Escalations.AdviceKeys, StringComparison.Ordinal)
             && !conversation.Passed.ContainsKey(key) && Owner.Waits(conversation, key));

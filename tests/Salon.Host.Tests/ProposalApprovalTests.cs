@@ -17,7 +17,7 @@ public sealed class ProposalApprovalTests : IDisposable
     private ConversationSettings Desk => new(_world.Folder, _world.Repo.Root, "model", "");
 
     private Task<CommandOutcome> ApproveAsync(string id) =>
-        new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System)
             .AnswerAsync(WorldView.DeskNodeId(_world.Key), id, Widgets.Approve, null);
 

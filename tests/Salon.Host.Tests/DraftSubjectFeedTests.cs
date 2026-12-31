@@ -150,7 +150,7 @@ public sealed class DraftSubjectFeedTests : IDisposable
     public async Task A_tied_message_is_sent_while_its_problem_stands_and_is_refused_and_left_unsent_once_it_is_settled()
     {
         var key = await EscalatedPlan();
-        var machine = new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        var machine = new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System);
         Draft(DraftActs.Message, Plan, DraftActs.RecipientSubject(Plan, key));
         var sent = await machine.SendDraftAsync(Node, Id, "Name the check.");

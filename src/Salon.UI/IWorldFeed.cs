@@ -63,6 +63,8 @@ public static class Widgets
 
     public const string Change = Owner.ProposeChange;
 
+    public const string HandOver = Desk.HandOver;
+
     /// <summary>The options a proposal is answered with.</summary>
     public const string Approve = "approve";
     public const string Decline = "decline";
@@ -387,6 +389,23 @@ public sealed record PassedWidget(
     public override string Summary => Title.Length > 0 ? Title : Line;
 }
 
+/// <summary>Where a hand-over stands: asked for and not yet ended, or ended with or without the session.</summary>
+public enum HandoverState { Waiting, UnderWay, Done, Failed }
+
+/// <summary>A hand-over of the agent's session, at the time it was asked for, or made where nobody asked. It is never open.</summary>
+public sealed record HandoverWidget(string From, DateTimeOffset At, HandoverState State) : Widget(Widgets.HandOver, From, At)
+{
+    /// <summary>What the agent wrote for its next session; empty where there is none to show.</summary>
+    public string Note { get; init; } = "";
+
+    /// <summary>Why the session did not end, as recorded.</summary>
+    public string Reason { get; init; } = "";
+
+    public override PendingState Pending => PendingState.Ended;
+
+    public override string Label => "Hand-over";
+}
+
 /// <summary>A call to a tool the page does not know, kept with its arguments as text. It is never open.</summary>
 public sealed record OtherWidget(string Tool, string From, DateTimeOffset At, IReadOnlyList<KeyValuePair<string, string>> Arguments) : Widget(Tool, From, At)
 {
@@ -456,6 +475,12 @@ public sealed record ItemTag(string Text, string Tip);
 /// <summary>Everything said or raised between the user and one node, or between the two ends of a link, oldest first.</summary>
 public sealed record Conversation(IReadOnlyList<ConversationItem> Items)
 {
+    /// <summary>
+    /// Why `/handover` cannot act on the agent of this conversation, in one line; null where it can. Only a
+    /// conversation that was judged offers the command. The move judges again, and knows more.
+    /// </summary>
+    public string? HandoverRefused { get; init; } = "Only a Desk, a plan's owner or a Specialist hands over.";
+
     /// <summary>The agent is taking its turn now.</summary>
     public bool Answering { get; init; }
 

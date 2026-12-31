@@ -21,7 +21,7 @@ public sealed class StaleClaimAnswerTests : IDisposable
     public void Dispose() => _world.Dispose();
 
     private MachineCommands NeverStarting() =>
-        new(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        new(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System);
 
     private Task<CommandOutcome> AnswerAsync(string option, string? nodeId = null) =>

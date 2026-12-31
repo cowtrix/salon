@@ -19,8 +19,12 @@
     var name = listener is not null ? WorldSession.SpeakerName(listener) : question is null ? null : "Desk";
     _named = Session.Listener?.Id;
     var found = Found(line);
-    var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(Ordinary) : Bar.Commands) : [];
     var conversation = listener is null ? null : _feed?.Conversation(listener.Id);
+    var hands = question is null && Commands is not null && conversation is { HandoverRefused: null } and not { Answering: true, Abandoned: false };
+    var offered = line.IsCommand && line.Command is null || line is { Command.Name: Bar.Names.Help } ? (line.Command is null ? Bar.Matching(Ordinary, hands) : Bar.Listed(hands)) : [];
+    // A hand-over acts on the listener, so its line names the listener as a message's does.
+    var handing = line.Command?.Name == Bar.Names.Handover;
+    var unaddressed = line.IsCommand && !handing;
     var waiting = conversation?.OpenWidgets.Count() ?? 0;
     var others = _feed is null ? null : OthersWaiting.Of(_feed, listener?.Id);
     var answering = !line.IsCommand && conversation is { Answering: true };
@@ -49,8 +53,8 @@
 @* The panel is opened and closed by the script; the server only knows whether it is pinned. The box is in the panel; the header holds a stand-in that opens it. *@
 <div class="bar-wrap @(_pinned ? "pinned" : "")" @ref="_wrap">
 <button type="button" class="bar-fake" data-bar-open aria-controls="bar-panel">
-    <span class="bar-to @(line.IsCommand || listener is not null ? "" : "none")" @attributes='Tip.On(line.IsCommand || listener is not null ? "Where what you type goes" : "Select an agent or a Desk")'>
-        @if (line.IsCommand)
+    <span class="bar-to @(unaddressed || listener is not null ? "" : "none")" @attributes='Tip.On(unaddressed || listener is not null ? "Where what you type goes" : "Select an agent or a Desk")'>
+        @if (unaddressed)
         {
             <text>Command</text>
         }
@@ -160,7 +164,7 @@
     }
     <header class="bar-panel-head">
         <nav class="bar-target" aria-label="Who this is with">
-            @if (line.IsCommand)
+            @if (unaddressed)
             {
                 <span class="muted">Commands</span>
             }
@@ -200,7 +204,7 @@
             }
         </nav>
         <div class="bar-chips" role="group" aria-label="Commands that apply">
-            @foreach (var command in question is null ? Bar.Offered(task, Session.Selected is not null) : [])
+            @foreach (var command in question is null ? Bar.Offered(task, Session.Selected is not null, hands) : [])
             {
                 <button type="button" @key="command.Name" @attributes="Tip.On(command.About)" @onclick="() => TakeAsync(command)"><code>/@command.Name</code></button>
             }
@@ -927,7 +931,7 @@
     {
         if (Session.Listener?.Id != _named)
         {
-            return new CommandOutcome(false, "Recipient changed. Check, then send again.");
+            return Changed;
         }
 
         if (Session.Listener is not { } listener)
@@ -937,7 +941,7 @@
 
         if (_feed?.Conversation(listener.Id) is { Answering: true })
         {
-            return new CommandOutcome(false, $"{WorldSession.SpeakerName(listener)} is still answering.");
+            return StillAnswering(listener);
         }
 
         if (Commands is not { } commands)
@@ -993,6 +997,8 @@
                 return new CommandOutcome(true, "");
             case Bar.Names.Archive:
                 return await ArchiveSelectedAsync();
+            case Bar.Names.Handover:
+                return await HandOverAsync(line.Argument);
             case Bar.Names.Find or Bar.Names.Unarchive:
                 return Found(line) is [var first, ..]
                     ? await PickAsync(line, first)
@@ -1000,6 +1006,37 @@
             default:
                 return new CommandOutcome(false, $"There is no command /{line.Name}. Try /help.");
         }
+    }
+
+    private static CommandOutcome Changed => new(false, "Recipient changed. Check, then send again.");
+
+    private static CommandOutcome StillAnswering(WorldNode listener) => new(false, $"{WorldSession.SpeakerName(listener)} is still answering.");
+
+    /// <summary>A move of its own: nothing is said to the listener, so nothing is held among the messages on their way.</summary>
+    private async Task<CommandOutcome> HandOverAsync(string keep)
+    {
+        if (Session.Listener?.Id != _named)
+        {
+            return Changed;
+        }
+
+        if (Session.Listener is not { } listener)
+        {
+            return new CommandOutcome(false, "No one to hand over. Select an agent or a Desk.");
+        }
+
+        var conversation = _feed?.Conversation(listener.Id) ?? new Conversation([]);
+        if (conversation is { Answering: true, Abandoned: false })
+        {
+            return StillAnswering(listener);
+        }
+
+        if (conversation.HandoverRefused is { } refused)
+        {
+            return new CommandOutcome(false, refused);
+        }
+
+        return Commands is { } commands ? await commands.HandOverAsync(listener.Id, keep) : new CommandOutcome(false, "Read-only server.");
     }
 
     private async Task<CommandOutcome> ArchiveSelectedAsync()

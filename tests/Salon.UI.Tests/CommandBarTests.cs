@@ -86,6 +86,130 @@ public class BarSaysWhoTheMessageIsForTests : BunitContext
     }
 }
 
+public class HandOverFromTheBarTests : BunitContext
+{
+    private const string Desk = "r/@desk";
+    private readonly ChattyFeed _feed = new();
+    private readonly RecordingCommands _commands = new();
+    private readonly WorldSession _session = new();
+
+    public HandOverFromTheBarTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _feed.World = new(
+            [
+                .. BarWorld.Of().Nodes,
+                BarWorld.Node("r/@plan", NodeKind.Plan, "r", talk: true),
+                BarWorld.Node("r/@specialist", NodeKind.Specialist, "r", talk: true),
+                BarWorld.Node("r/t1/board", NodeKind.Board, "r/t1", talk: true),
+            ],
+            []);
+        Services.AddSingleton<ITaskFeed>(new ArchiveFeed());
+        Services.AddSingleton<IWorldFeed>(_feed);
+        Services.AddSingleton<ITaskCommands>(_commands);
+        Services.AddSingleton(_session);
+        _session.Show(_feed.World);
+    }
+
+    private static void Type(IRenderedComponent<CommandBar> cut, string text) => cut.Find("textarea.bar-input").Input(text);
+
+    private static void Enter(IRenderedComponent<CommandBar> cut) => cut.Find("form.bar").Submit();
+
+    private static bool Offers(IRenderedComponent<CommandBar> cut) => cut.FindAll("ul.commands-offered li code").Any(c => c.TextContent.StartsWith("/handover", StringComparison.Ordinal));
+
+    private static bool HasButton(IRenderedComponent<CommandBar> cut) => cut.FindAll(".bar-chips button").Any(b => b.TextContent == "/handover");
+
+    private void CanAct(string node) => _feed.Conversations[node] = new([]) { HandoverRefused = null };
+
+    [Theory]
+    [InlineData(Desk)]
+    [InlineData("r/@plan")]
+    [InlineData("r/@specialist")]
+    public void Each_agent_that_can_hand_over_is_offered_it_and_asked_without_being_sent_a_message(string node)
+    {
+        CanAct(node);
+        _session.Select(node);
+        var cut = Render<CommandBar>();
+
+        Assert.True(HasButton(cut));
+        Type(cut, "/");
+        Assert.True(Offers(cut));
+        Type(cut, "/help");
+        Assert.True(Offers(cut));
+        Type(cut, "/handover keep the plan");
+        Assert.StartsWith("To ", cut.Find(".bar-to").TextContent.Trim());
+        Enter(cut);
+
+        cut.WaitForAssertion(() => Assert.Equal([(node, "keep the plan")], _commands.HandedOver));
+        Assert.Empty(_commands.Sent);
+    }
+
+    private const string NotOne = "Only a Desk, a plan's owner or a Specialist hands over.";
+
+    // A task's agent's and a board's conversation is one that nobody said can hand over.
+    [Theory]
+    [InlineData(Desk, Desk, "The agent has no session.", "The agent has no session.")]
+    [InlineData("r/t1", "r/t1/a", null, NotOne)]
+    [InlineData("r/t1/board", "r/t1/board", null, NotOne)]
+    public void Where_it_cannot_act_it_is_not_offered_and_typed_it_gives_the_reason_and_spends_nothing(string selected, string listener, string? reason, string said)
+    {
+        _feed.Conversations[listener] = reason is null ? new([]) : new([]) { HandoverRefused = reason };
+        _session.Select(selected);
+        var cut = Render<CommandBar>();
+
+        Assert.False(HasButton(cut));
+        Type(cut, "/");
+        Assert.False(Offers(cut));
+        Type(cut, "/help");
+        Assert.False(Offers(cut));
+        Type(cut, "/handover");
+        Enter(cut);
+
+        Assert.Equal(said, cut.Find(".bar-said").TextContent.Trim());
+        Assert.Empty(_commands.HandedOver);
+        Assert.Empty(_commands.Sent);
+    }
+
+    [Fact]
+    public void While_the_agent_answers_it_says_so_and_asks_for_nothing()
+    {
+        _feed.Conversations[Desk] = new([]) { Answering = true, HandoverRefused = null };
+        _session.Select(Desk);
+        var cut = Render<CommandBar>();
+
+        Assert.False(HasButton(cut));
+        Type(cut, "/");
+        Assert.False(Offers(cut));
+        Type(cut, "/handover");
+        Enter(cut);
+
+        Assert.Equal("Desk is still answering.", cut.Find(".bar-said").TextContent.Trim());
+        Assert.Empty(_commands.HandedOver);
+        Assert.Empty(_commands.Sent);
+    }
+
+    [Fact]
+    public void It_is_not_asked_when_the_listener_has_changed_since_the_bar_last_named_them()
+    {
+        CanAct(Desk);
+        CanAct("r/t1/a");
+        _session.Select(Desk);
+        var cut = Render<CommandBar>();
+        Type(cut, "/handover");
+        var field = typeof(WorldSession).GetField("Changed", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+        foreach (var handler in ((Action?)field.GetValue(_session))!.GetInvocationList().Where(d => ReferenceEquals(d.Target, cut.Instance)))
+        {
+            _session.Changed -= (Action)handler;
+        }
+
+        _session.Select("r/t1/a");
+        Enter(cut);
+
+        Assert.Empty(_commands.HandedOver);
+        Assert.Contains("failed", cut.Find(".bar-said").ClassList);
+    }
+}
+
 /// <summary>A feed with archived tasks of its own, and a count of who listens.</summary>
 internal sealed class ArchiveFeed : ITaskFeed
 {
@@ -136,6 +260,14 @@ internal sealed class RecordingCommands : ITaskCommands
 
     /// <summary>Set, a message stays on its way until this is answered.</summary>
     public TaskCompletionSource<CommandOutcome>? Saying { get; set; }
+
+    public List<(string Node, string Keep)> HandedOver { get; } = [];
+
+    public Task<CommandOutcome> HandOverAsync(string nodeId, string keep)
+    {
+        HandedOver.Add((nodeId, keep));
+        return Task.FromResult(Reply);
+    }
 
     public Task<CommandOutcome> SendAsync(string nodeId, string text)
     {
@@ -543,12 +675,12 @@ public class CommandBarTests : BunitContext
         var cut = Bar();
 
         Type(cut, "/");
-        Assert.Equal(Salon.UI.Bar.Commands.Select(c => c.Usage), Offered(cut));
+        Assert.Equal(Salon.UI.Bar.Listed().Select(c => c.Usage), Offered(cut));
 
         // Enter on the stroke alone is not an unknown command.
         Enter(cut);
         Assert.Empty(cut.FindAll(".bar-said"));
-        Assert.Equal(Salon.UI.Bar.Commands.Select(c => c.Usage), Offered(cut));
+        Assert.Equal(Salon.UI.Bar.Listed().Select(c => c.Usage), Offered(cut));
         Assert.Equal("/", Value(cut));
 
         Type(cut, "/u");
@@ -578,10 +710,10 @@ public class CommandBarTests : BunitContext
         var cut = Bar();
         Type(cut, "/help");
 
-        Assert.Equal(Salon.UI.Bar.Commands.Count, Offered(cut).Length);
+        Assert.Equal(Salon.UI.Bar.Listed().Count, Offered(cut).Length);
         Enter(cut);
 
-        Assert.Equal(Salon.UI.Bar.Commands.Count, Offered(cut).Length);
+        Assert.Equal(Salon.UI.Bar.Listed().Count, Offered(cut).Length);
         Assert.Empty(_commands.Sent);
     }
 

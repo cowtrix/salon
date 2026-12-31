@@ -106,7 +106,7 @@ public sealed class AskDeskTests
         var (reference, replace) = Shown(world.Repo, world.Key);
         replace();
         // A refusal starts no turn, so the program named is never run.
-        var machine = new MachineCommands(new RepositoryList(world.Home, world.Repo.Source), null, world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(world.Repo.Source),
+        var machine = new MachineCommands(new RepositoryList(world.Home, world.Repo.Source), null, world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(world.Repo.Source), TestEngine.Of<DeskRoomFactory>(world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(world.Repo.Source), "never-started", [], null, world.Home, new PauseFile(world.Home), TimeProvider.System);
 
         var refused = await machine.AskDeskAsync(reference, "Why?");

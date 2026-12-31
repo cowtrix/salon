@@ -127,6 +127,11 @@ has none of the places.
   its own, headed by what it belongs to where that is said. Those of one gate or task that have no
   message between them share a row. A row whose time is not known stands first. Drafts are placed
   the same way, and are drawn in the command bar only.
+- Each hand-over has such a row of its own, also where a message prompted the turn, placed by
+  when it was asked for, or made where nobody asked. It is one line: it waits or is under way, the
+  session ended, or it did not and why. It is no pending item, and nothing counts or marks it as
+  waiting. The line of one that ended the session opens the agent's note in a dialog, where this
+  checkout may be told it.
 - The talk between the person and the chat's own agent stands out: the person's messages are
   filled, the agent's are tinted, and both are always whole. What salon or another agent says is
   quieter: an outline, quieter words and, before the sender, an icon of its own, with the sender's

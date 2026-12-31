@@ -82,6 +82,10 @@ public sealed record TurnStarted : TaskEvent
     /// <summary>The address of the task or plan this turn was about, where salon knew it. It sets no cause. Null for a turn on the person's words, and in older logs.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Subject { get; init; }
+
+    /// <summary>The number in the log of the request for a hand-over that this turn takes. Null where it takes none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public long? Handover { get; init; }
 }
 
 /// <summary>The words of <see cref="TurnStarted.Cause"/>.</summary>
@@ -194,6 +198,45 @@ public sealed record HandedOver : TaskEvent
 {
     public required int Turn { get; init; }
     public required string Note { get; init; }
+}
+
+/// <summary>The person asked the agent to hand over. It is no line of the talk: the turn that takes it is told of it.</summary>
+public sealed record HandoverAsked : TaskEvent
+{
+    /// <summary>The person's words about what to keep. Empty where they gave none.</summary>
+    public string Keep { get; init; } = "";
+}
+
+/// <summary>The open request for a hand-over ends, with no turn's end to end it.</summary>
+public sealed record HandoverUnmade : TaskEvent
+{
+    public required string Why { get; init; }
+}
+
+/// <summary>A request for a hand-over that nothing has yet ended.</summary>
+/// <param name="Seq">The number of the request in the log.</param>
+/// <param name="At">When it was asked.</param>
+/// <param name="Keep">The person's words about what to keep.</param>
+public sealed record HandoverRequest(long Seq, DateTimeOffset At, string Keep)
+{
+    /// <summary>The last turn that took it; null while none has.</summary>
+    public int? Turn { get; init; }
+
+    /// <summary>Whether <see cref="Turn"/> is the follow-up, given because the turn before it wrote no note.</summary>
+    public bool Again { get; init; }
+}
+
+/// <summary>One hand-over, asked for or not, as it ended.</summary>
+/// <param name="Seq">The number in the log of the request, or, where nobody asked, of the note.</param>
+/// <param name="At">When it was asked, or made where nobody asked.</param>
+/// <param name="Asked">Whether the person asked for it.</param>
+/// <param name="Ended">Whether the session ended.</param>
+/// <param name="Note">What the agent wrote; empty where it wrote none, or it is withheld from this checkout.</param>
+/// <param name="Reason">Why the session did not end; empty where it did.</param>
+public sealed record HandoverRecord(long Seq, DateTimeOffset At, bool Asked, bool Ended, string Note, string Reason)
+{
+    /// <summary>The checkout whose quoted passages or evidence may have reached the note.</summary>
+    public string? Checkout { get; init; }
 }
 
 /// <summary>
@@ -543,6 +586,9 @@ public sealed record ConversationState
                     .ToImmutableList()
                 : Lines,
             Handover = Foreign(HandoverCheckout) ? null : Handover,
+            Handovers = Handovers.Any(h => Foreign(h.Checkout))
+                ? Handovers.Select(h => Foreign(h.Checkout) ? h with { Note = "" } : h).ToImmutableList()
+                : Handovers,
             Proposals = Proposals.RemoveAll(p => Foreign(p.Checkout)),
             Forks = Forks.RemoveAll(f => Foreign(f.Checkout)),
             Drafts = Drafts.RemoveAll(d => Foreign(d.Made.Checkout)),
@@ -555,13 +601,20 @@ public sealed record ConversationState
     /// begins, a line said before, what was handed over, or, where it is told what was said and decided, a proposal
     /// or fork. Asked of what <see cref="ToldTo"/> gives, so that the passage is that checkout's.
     /// </summary>
-    public bool TellsQuotation(bool first, bool saidAndDecided = false) => first
+    public bool TellsQuotation(bool first, bool saidAndDecided = false, bool stillWaiting = false) => first
         ? Lines.Any(l => l.Checkout is not null) || (Handover is not null && HandoverCheckout is not null)
             || (saidAndDecided && (Proposals.Any(p => p.Checkout is not null) || Forks.Any(f => f.Checkout is not null)))
+            || (stillWaiting && (Proposals.Any(p => p.Checkout is not null && (p.Open || p.Waiting)) || Forks.Any(f => f.Checkout is not null && f.Open)))
         : Pending.Any(l => l.Checkout is not null);
 
-    /// <summary>A hand-over asked for in the turn under way, which takes effect if that turn ends well.</summary>
-    private (int Turn, string Note)? HandingOver { get; init; }
+    /// <summary>A hand-over the agent made in the turn under way, which takes effect if that turn ends well.</summary>
+    private (int Turn, string Note, long Seq, DateTimeOffset At)? HandingOver { get; init; }
+
+    /// <summary>The person's request for a hand-over that nothing has yet ended; null when none is open.</summary>
+    public HandoverRequest? HandoverRequest { get; init; }
+
+    /// <summary>Every hand-over that has ended, asked for or not, oldest first.</summary>
+    public ImmutableList<HandoverRecord> Handovers { get; init; } = [];
 
     /// <summary>The tokens the session now held was last said to hold. Zero where that is not known.</summary>
     public long SessionTokens { get; init; }
@@ -806,7 +859,7 @@ public sealed record ConversationState
                 FailedTries = x.Succeeded || x.GivenAgain ? FailedTries : FailedTries.Add(new FailedTry(x.Seq, OpenUpTo, x.Problem)),
                 HandingOver = null,
             },
-            HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note) },
+            HandedOver x when x.Turn == OpenTurn => this with { HandingOver = (x.Turn, x.Note, x.Seq, x.At) },
             // The session holds the evidence from here on, whatever becomes of the turn.
             EvidenceShown { Records.Count: > 0 } x => this with
             {
@@ -984,8 +1037,63 @@ public sealed record ConversationState
             };
         }
 
-        return next with { LastSeq = e.Seq };
+        return Handed(next, e) with { LastSeq = e.Seq };
     }
+
+    /// <summary><paramref name="next"/> with the open request for a hand-over and the record of hand-overs as <paramref name="e"/> leaves them.</summary>
+    private ConversationState Handed(ConversationState next, TaskEvent e)
+    {
+        switch (e)
+        {
+            case HandoverAsked x when HandoverRequest is null:
+                return next with { HandoverRequest = new HandoverRequest(x.Seq, x.At, x.Keep) };
+            // By the request's number, so that one recorded as the turn began is not taken by a turn never told of it.
+            case TurnStarted x when HandoverRequest is { } request && x.Handover == request.Seq:
+                return next with { HandoverRequest = request with { Turn = x.Turn, Again = request.Turn is not null } };
+            case TurnFinished x when x.Turn == OpenTurn:
+            {
+                var taken = HandoverRequest is { } open && open.Turn == x.Turn ? open : null;
+                var written = HandingOver is { } over && over.Turn == x.Turn;
+                var well = x is { Succeeded: true, Aborted: false, AtLimit: false };
+                // A first turn that ended well with no note leaves the request open for one follow-up.
+                if (!written && (taken is null || (well && !taken.Again)))
+                {
+                    return next;
+                }
+
+                var reason = x.Aborted ? "The turn was stopped."
+                    : !well ? x.Problem
+                    : written ? ""
+                    : "The agent wrote no note.";
+                var record = new HandoverRecord(
+                    taken?.Seq ?? HandingOver!.Value.Seq,
+                    taken?.At ?? HandingOver!.Value.At,
+                    taken is not null,
+                    well && written,
+                    written ? HandingOver!.Value.Note : "",
+                    reason) { Checkout = SessionCheckout };
+                return next with { Handovers = next.Handovers.Add(record), HandoverRequest = taken is null ? next.HandoverRequest : null };
+            }
+
+            case TurnRefused x when OpenTurn is null && HandoverRequest is not null:
+                return Unmade(next, x.Problem);
+            case HandoverUnmade x when HandoverRequest is not null:
+                return Unmade(next, x.Why);
+            // No new session is asked for a note. Age gives up no session a request is to be taken in.
+            case SessionLost x when x.SessionId == SessionId && HandoverRequest is not null:
+                return Unmade(next, x.MovedTo.Length > 0
+                    ? "The role's provider changed, so the session could not be resumed."
+                    : "The session was lost, so it could not be resumed.");
+            default:
+                return next;
+        }
+    }
+
+    private ConversationState Unmade(ConversationState next, string why) => next with
+    {
+        HandoverRequest = null,
+        Handovers = next.Handovers.Add(new HandoverRecord(HandoverRequest!.Seq, HandoverRequest.At, true, false, "", why)),
+    };
 
     /// <summary>The drafts with <paramref name="made"/> added, and a live draft for the same target and act replaced.</summary>
     private ImmutableList<Draft> Drafted(DraftMade made) => Drafts
@@ -1100,14 +1208,31 @@ public sealed record ConversationState
             sb.Append("[Salon]\n  The turn before this one failed or did not finish. You may already have been told some of what follows; answer it once.\n\n");
         }
 
+        // A session that begins is asked for no note.
+        var handover = first ? null : HandoverRequest;
+
         // What salon has to tell comes first, so that the person's words are read knowing it.
-        var marked = again || shortened || aside is not null || retold || pending.Any(l => l.From == Salon || l.About is not null);
+        var marked = again || shortened || aside is not null || retold || handover is not null || pending.Any(l => l.From == Salon || l.About is not null);
         foreach (var line in pending.OrderBy(l => l.From == Salon ? 0 : 1))
         {
             sb.Append(marked ? $"[{Who(line.From)}]\n{SetIn(line.Text)}\n\n" : $"{line.Text}\n\n");
             if (line.About is { } about && evidence is not null)
             {
                 sb.Append("[Salon]\n").Append(SetIn(evidence(about))).Append("\n\n");
+            }
+        }
+
+        if (handover is { Turn: not null })
+        {
+            sb.Append("[Salon]\n").Append(SetIn(Texts.Template("handover-unwritten").Trim())).Append("\n\n");
+        }
+        else if (handover is not null)
+        {
+            sb.Append("[Salon]\n").Append(SetIn(Texts.Fill("handover-asked", new Dictionary<string, string> { ["handOver"] = Desk.HandOver }).Trim())).Append("\n\n");
+            if (handover.Keep.Trim() is { Length: > 0 } keep)
+            {
+                sb.Append("[Salon]\n  What the user asks you to keep, in their words:\n\n");
+                sb.Append($"[{Who(Human)}]\n{SetIn(keep)}\n\n");
             }
         }
 
@@ -1161,6 +1286,10 @@ public sealed record ConversationState
 
         return whole;
     }
+
+    /// <summary>The proposals, forks and questions of the agent's own that still wait, each as a session that begins is told of it.</summary>
+    public IEnumerable<string> StillWaiting() =>
+        Proposals.Where(p => p.Open || p.Waiting).Select(p => Entry(p)).Concat(Forks.Where(f => f.Open).Select(f => Entry(f)));
 
     /// <summary>
     /// The part of a new session's message that holds what the end of the talk does not: the proposals and forks,

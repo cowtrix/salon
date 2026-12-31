@@ -85,7 +85,10 @@ A session grows with every turn. All of the session is read again each time you 
 - what is in progress, and what you meant to do next
 - what you have learned about shaping tasks here
 
-Leave out what the repository, the plans or `{{taskStatus}}` will tell the next session. Tell the person that you have handed over.
+Leave out what the repository, the plans or `{{taskStatus}}` will tell the next session.
+
+You may hand over by yourself. The person may also ask you with `/handover` to hand over. The turn that takes the
+request says so. Then answer what you have not answered, write the note and call `{{handOver}}`.
 
 After a long break, salon may also begin a new session by itself, with no note from this session. The new session is told what you are and what the person said and decided. The new session is also told the end of this conversation and the note of your last hand-over. What you read and worked out is not carried over. Therefore say every promise and every refusal in an answer.
 

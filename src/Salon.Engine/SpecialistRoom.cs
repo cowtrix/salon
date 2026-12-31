@@ -128,10 +128,45 @@ public sealed class SpecialistRoom
             DeskRoom.Joined(sources.Told(state), _board.Told(state), CurrentPlans.Progress(checkout, () => _repository, own: null));
         Settings = new ConversationSettings(
             folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), SpecialistIcon.Read(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
-            config?.CompressAt, Aside: Told, Opening: Told)
+            config?.CompressAt, Aside: Told, Opening: state => DeskRoom.Joined(Told(state), Waiting(state)))
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "specialist")?.Effort,
+            TellsStillWaiting = true,
         };
+    }
+
+    /// <summary>What a session that begins is told still waits of the Specialist's own, as salon's records have it.</summary>
+    private string? Waiting(ConversationState state) => SpecialistAgent.Waiting(
+        state,
+        new SpecialistEvents(_dataFolder, _landedWork).WaitsOf(_repository, Name),
+        AskedChanges());
+
+    /// <summary>Each change the Specialist asked of a plan's owner that is not yet decided.</summary>
+    private List<(Address Plan, PlanRequest Request)> AskedChanges()
+    {
+        var found = new List<(Address, PlanRequest)>();
+        var runs = Path.Combine(_repository.MainRootFolder, PlanRuns.Folder);
+        foreach (var folder in Directory.Exists(runs) ? Directory.GetDirectories(runs) : [])
+        {
+            if (Addresses.Parse(Path.GetFileName(folder)) is not { Kind: Addresses.Plan } plan)
+            {
+                continue;
+            }
+
+            try
+            {
+                var state = new PlanLog(_repository.MainRootFolder, plan).State();
+                found.AddRange(state.Requests
+                    .Where(request => string.Equals(request.Specialist, Name, StringComparison.OrdinalIgnoreCase) && Core.PlanRequests.Unsettled(state, request))
+                    .Select(request => (plan, request)));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                // A plan whose log cannot be read is left out, and holds back no turn.
+            }
+        }
+
+        return found;
     }
 
     /// <summary>Why a Specialist with no grant in effect can be run or said nothing.</summary>
@@ -153,7 +188,7 @@ public sealed class SpecialistRoom
             ?? (TaskLock.Driver(folder) is null ? null : "A turn is under way, and the next one answers it.");
     }
 
-    private static string? HeldBack(string name, bool paused, ConversationState conversation, bool retry, Func<string?> refusal, DateTimeOffset now)
+    public static string? HeldBack(string name, bool paused, ConversationState conversation, bool retry, Func<string?> refusal, DateTimeOffset now)
     {
         if (paused)
         {
@@ -214,6 +249,13 @@ public sealed class SpecialistRoom
             prepare: _branches.Turn);
 
     /// <summary>
+    /// Records the person's request that the Specialist hand over, with their words about what to keep; its next turn
+    /// takes it. Null where it was recorded, and otherwise why not, with nothing recorded. Gives no turn.
+    /// </summary>
+    public string? AskHandover(ConversationHost host, string keep) => HandoverMoves.Ask(host, Settings, _time, keep, () => Withheld(
+        _dataFolder, _repositoryKey, _repository, Name, () => _pauses.On(PauseSubject.Specialist(Name))?.Why ?? Refusal(), _time.GetUtcNow()));
+
+    /// <summary>
     /// Gives the one turn that answers everything now waiting: the reasons its listeners heard, what the person said
     /// and the matters salon told it of. What arrives during the turn waits for the next. The reasons are dropped only
     /// once a turn that was told of them has succeeded, so one that is cut off or fails keeps them.
@@ -237,6 +279,15 @@ public sealed class SpecialistRoom
         // A parent's pause holds the turn here and not in Refusal, which would record it as refused.
         if (HeldBack(Name, paused, before, retry, () => _pauses.On(PauseSubject.Specialist(Name))?.Why ?? Refusal(), _time.GetUtcNow()) is { } held)
         {
+            // A pause keeps a request for a hand-over waiting, as it keeps what was said. A refusal is the end of its one turn.
+            if (before.HandoverRequest is { } request && !paused && _pauses.On(PauseSubject.Specialist(Name)) is null)
+            {
+                // A turn under way has the request, or is about to take it, and ends it itself.
+                host.RecordIf(
+                    Settings, state => state.HandoverRequest?.Seq == request.Seq && TaskLock.Driver(Settings.Directory) is null,
+                    new HandoverUnmade { Why = held });
+            }
+
             return held;
         }
 
@@ -466,7 +517,8 @@ public sealed class SpecialistRoom
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
                 SpecialistAgent.WaitOnTask when select.Count == 2 => WaitOn(select[0], drop: select[1].Length > 0),
                 SpecialistAgent.SetIcon when select.Count == 1 => KeepIcon(select[0]),
-                Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or SpecialistAgent.WaitOnTask or Escalations.Tool or Owner.RetryTask
+                Desk.HandOver when select is [{ } note] => HandoverMoves.HandOver(host, room.Settings, note, onRequest: true),
+                Desk.HandOver or Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or SpecialistAgent.WaitOnTask or Escalations.Tool or Owner.RetryTask
                     or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan or Core.PlanRequests.Ask or SpecialistAgent.SetIcon
                     or SpecialistAgent.LandedChanges =>
                     Refused("That is not how this tool is called."),

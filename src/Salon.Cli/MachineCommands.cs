@@ -12,7 +12,7 @@ namespace Salon.Cli;
 /// changed, and without an <paramref name="archive"/> no task can be archived. Without a
 /// <paramref name="dataFolder"/>, where Desks, plans' owners and Specialists keep their conversations, none can be talked to.
 /// </summary>
-internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, SpendingLimitFactory spending, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, IPauses? pauses, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
+internal sealed class MachineCommands(IRepositorySource source, RepositoryList? list, ISourceControl sourceControl, OwnerRoomFactory ownerRooms, DeskRoomFactory deskRooms, SpecialistRoomFactory specialistRooms, SpendingLimitFactory spending, string fileName, IReadOnlyList<string> leading, ArchivedTasks? archive, string? dataFolder, IPauses? pauses, TimeProvider time) : ITaskCommands, IPlanCommands, IPlanTaskEnding
 {
     /// <summary>What is paused on this machine; null without a data folder.</summary>
     internal IPauses? Pauses { get; } = pauses;
@@ -370,6 +370,97 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         // What was said is kept whatever becomes of the turn: a Desk that is busy answers it with its next one.
         var turn = await launcher.DeskTurnAsync(Key(nodeId));
         return turn.Done ? new CommandOutcome(true, "") : new CommandOutcome(true, $"Said. The Desk has not taken its turn: {turn.Message}");
+    }
+
+    /// <summary>
+    /// Asks a Desk, a plan's owner or a Specialist to hand over, and has it take the turn that does, as a sent message
+    /// starts one. The room refuses, and records the request. Where no turn can be started, the request is closed.
+    /// </summary>
+    public async Task<CommandOutcome> HandOverAsync(string nodeId, string keep)
+    {
+        var host = new ConversationHost(provider: null, time);
+        ConversationSettings settings;
+        Func<Task<CommandOutcome>> give;
+        long? asked;
+        try
+        {
+            string? refused;
+            if (SpecialistOf(nodeId) is var (specialistRepository, specialist))
+            {
+                if (dataFolder is null || Launcher(specialistRepository, out _) is not { } launcher)
+                {
+                    return new CommandOutcome(false, "That cannot be talked to.");
+                }
+
+                var standing = new SpecialistActivations(dataFolder).Look(PlanLandings.Open(launcher.Root, sourceControl), specialist);
+                if (standing.Effective is null)
+                {
+                    return new CommandOutcome(false, SpecialistRoom.NothingRuns(standing));
+                }
+
+                // A room that only records needs no model: the turn is taken by a process of its own.
+                var room = specialistRooms.For(dataFolder, specialistRepository, launcher.Root, specialist, "");
+                (settings, refused) = (room.Settings, room.AskHandover(host, keep));
+                give = () => GiveSpecialistTurnAsync(launcher, dataFolder, specialistRepository, specialist);
+            }
+            else if (PlanOf(nodeId) is var (repository, plan))
+            {
+                if (dataFolder is null || Launcher(repository, out _) is not { } launcher)
+                {
+                    return new CommandOutcome(false, "That cannot be talked to.");
+                }
+
+                var room = ownerRooms.For(dataFolder, repository, launcher.Root, plan, "");
+                (settings, refused) = (room.Settings, room.AskHandover(host, keep));
+                give = () => launcher.OwnerTurnAsync(plan);
+            }
+            else if (DeskOf(nodeId, out var launcher) is not null && launcher is not null)
+            {
+                var key = Key(nodeId);
+                var room = deskRooms.For(dataFolder!, key, launcher.Root, launcher.Workflows, "");
+                (settings, refused) = (room.Settings, room.AskHandover(host, keep));
+                give = () => launcher.DeskTurnAsync(key);
+            }
+            else
+            {
+                return new CommandOutcome(false, "That cannot be talked to.");
+            }
+
+            if (refused is not null)
+            {
+                return new CommandOutcome(false, refused);
+            }
+
+            asked = ConversationHost.Read(settings.Directory).HandoverRequest?.Seq;
+        }
+        catch (Exception e)
+        {
+            return new CommandOutcome(false, $"The hand-over could not be asked for: {e.Message}");
+        }
+
+        CommandOutcome turn;
+        try
+        {
+            turn = await give();
+        }
+        catch (Exception e)
+        {
+            turn = new CommandOutcome(false, e.Message);
+        }
+
+        var taken = false;
+        if (!turn.Done)
+        {
+            // Only the request recorded here, and only while no turn has it: another may have begun since and taken it.
+            host.RecordIf(settings, state =>
+            {
+                var open = state.HandoverRequest is { } request && request.Seq == asked ? request : null;
+                taken = open?.Turn is not null;
+                return open is { Turn: null };
+            }, new HandoverUnmade { Why = turn.Message });
+        }
+
+        return turn.Done || taken ? new CommandOutcome(true, "Asked to hand over.") : new CommandOutcome(false, turn.Message);
     }
 
     public async Task<CommandOutcome> AskDeskAsync(QuoteReference about, string question)

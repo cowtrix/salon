@@ -14,7 +14,7 @@ public sealed class PauseCommandLaunchTests
     private static ListedRepository Listed(SimulatedLaunch launch) => new("repo", launch.Repo.Root);
 
     private static MachineCommands Commands(SimulatedLaunch launch) =>
-        new(new FixedRepositories(Listed(launch)), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, new PauseFile(launch.Home.Path), TimeProvider.System);
+        new(new FixedRepositories(Listed(launch)), null, launch.Repo.Source, TestEngine.Of<OwnerRoomFactory>(launch.Repo.Source), TestEngine.Of<DeskRoomFactory>(launch.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(launch.Repo.Source), TestEngine.Of<SpendingLimitFactory>(launch.Repo.Source), launch.StandIn.FileName, launch.StandIn.Leading, null, launch.Home.Path, new PauseFile(launch.Home.Path), TimeProvider.System);
 
     [Theory]
     [InlineData(false)]

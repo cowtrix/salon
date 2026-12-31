@@ -78,6 +78,9 @@ internal static class PairedPage
 
         public Task<CommandOutcome> SendAsync(string nodeId, string text) => inner.SendAsync(nodeId, text);
 
+        // A hand-over spends one turn and starts no work, as a sent message does.
+        public Task<CommandOutcome> HandOverAsync(string nodeId, string keep) => inner.HandOverAsync(nodeId, keep);
+
         public Task<CommandOutcome> AskDeskAsync(QuoteReference about, string question) => inner.AskDeskAsync(about, question);
 
         public Task<CommandOutcome> SendDraftAsync(string nodeId, string draftId, string text) => inner.SendDraftAsync(nodeId, draftId, text);

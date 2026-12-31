@@ -61,7 +61,7 @@ public sealed class ReshapedPlanTests : IDisposable
 
     /// <summary>The command line's commands, made of what <c>salon</c> itself is made of.</summary>
     private MachineCommands Commands(IServiceProvider salon) => new(
-        new RepositoryList(_data.Path, _repo.Source), null, salon.GetRequiredService<ISourceControl>(), salon.GetRequiredService<OwnerRoomFactory>(),
+        new RepositoryList(_data.Path, _repo.Source), null, salon.GetRequiredService<ISourceControl>(), salon.GetRequiredService<OwnerRoomFactory>(), salon.GetRequiredService<DeskRoomFactory>(), salon.GetRequiredService<SpecialistRoomFactory>(),
         salon.GetRequiredService<SpendingLimitFactory>(), _standIn.FileName, _standIn.Leading, null, salon.GetRequiredService<Salon.Host.DataFolder>().Path, null, TimeProvider.System);
 
     [Fact]

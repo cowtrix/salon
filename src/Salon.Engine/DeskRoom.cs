@@ -410,6 +410,18 @@ public sealed class DeskRoom
     public IStepTools Tools(ConversationHost host) => new DeskTools(this, host);
 
     /// <summary>
+    /// Records the person's request that the Desk hand over, with their words about what to keep; its next turn
+    /// takes it. Null where it was recorded, and otherwise why not, with nothing recorded. Gives no turn.
+    /// </summary>
+    public string? AskHandover(ConversationHost host, string keep) => HandoverMoves.Ask(host, Settings, _time, keep, () =>
+    {
+        var config = _config ?? ConfigLoader.Load(_archive.Root);
+        return PauseHold.At(_pauses, SourceRepositories.OpenOrThrow(_sourceControl, _archive.Root), PauseSubject.Desk)?.Why
+            ?? HandoverMoves.Unfit(config, "desk")
+            ?? _spending.OfFolder(_archive.Root, _dataFolder).Refusal(config);
+    });
+
+    /// <summary>
     /// What a turn of the Desk is given to prepare with: it copies nothing, and disposing it removes what the turn's
     /// searches of branches copied.
     /// </summary>
@@ -779,7 +791,7 @@ public sealed class DeskRoom
                 // The sources before what it is about are a Specialist's, and the Desk names none.
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake, "", { } about] => Choose(fork, options, elevated, why, stake, about, holds: "", blocks: ""),
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake, "", { } about, { } holds, { } blocks] => Choose(fork, options, elevated, why, stake, about, holds, blocks),
-                Desk.HandOver when select is [{ } note] => HandOver(note),
+                Desk.HandOver when select is [{ } note] => HandoverMoves.HandOver(host, room.Settings, note),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first] => Note(action, first),
                 Desk.Note when select is [("add" or "replace" or "remove") and var action, { } first, { } second] => Note(action, first, second),
                 Desk.RepositoryState when select.Count == 0 => State(),
@@ -1778,28 +1790,6 @@ public sealed class DeskRoom
             {
                 return Refused($"The conversation could not be written to: {e.Message}");
             }
-        }
-
-        private ToolCallResult HandOver(string note)
-        {
-            note = note.Trim();
-            if (note.Length == 0)
-            {
-                return Refused("Say what the next session is to be told.");
-            }
-
-            if (note.Length > Desk.HandoverLimit)
-            {
-                return Refused($"That is {note.Length} characters, and a note may be at most {Desk.HandoverLimit}. Keep what the next session cannot read for itself.");
-            }
-
-            if (ConversationHost.Read(room.Settings.Directory).OpenTurn is not { } turn)
-            {
-                return Refused("No turn is under way.");
-            }
-
-            host.Record(room.Settings, new HandedOver { Turn = turn, Note = note });
-            return new ToolCallResult("Kept. This session ends when this turn does, if the turn ends well. Say now what you have to say to the user.", 0);
         }
 
         private static ToolCallResult Refused(string why) => new($"Refused: {why}", null, Refused: true);

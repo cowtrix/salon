@@ -146,7 +146,7 @@ public sealed class ProposalApprovalRightsTests : IDisposable
             Named = shown,
             AddedRights = added,
         });
-        var commands = new MachineCommands(new FixedRepositories(new ListedRepository(Key, _root)), null, source, TestEngine.Of<OwnerRoomFactory>(source), TestEngine.Of<SpendingLimitFactory>(source), "no-such-salon", [], archive: null, dataFolder: data, new PauseFile(data), TimeProvider.System);
+        var commands = new MachineCommands(new FixedRepositories(new ListedRepository(Key, _root)), null, source, TestEngine.Of<OwnerRoomFactory>(source), TestEngine.Of<DeskRoomFactory>(source), TestEngine.Of<SpecialistRoomFactory>(source), TestEngine.Of<SpendingLimitFactory>(source), "no-such-salon", [], archive: null, dataFolder: data, new PauseFile(data), TimeProvider.System);
 
         var outcome = await commands.AnswerAsync(WorldView.DeskNodeId(Key), "P1", "approve", null);
 

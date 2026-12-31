@@ -130,8 +130,8 @@ What the reach port does:
   or its 30 days unused running out, its open page is cut off and cannot connect again. What an
   open page sends over its connection is no use of the device: loading a page is.
 - A paired device may decide, send back and decline gates, landings, plan changes, plans and
-  proposals; answer questions and choices; message agents, post to a board and use the Desk's
-  drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
+  proposals; answer questions and choices; message agents, ask an agent to hand over, post to
+  a board and use the Desk's drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
   earlier try left unmerged; mark a `human` step done or failed, or drop a failed one; run
   failed checks again; archive tasks; and give, edit and delete feedback and set its state,
   attaching a picture as it gives a piece and removing one.
@@ -422,7 +422,26 @@ what is happening and what to do next.
   gives it up before a turn, and begins a new one, where it holds 40,000 tokens or more and was
   last used longer ago than the provider keeps what it last wrote. Where the provider gave no
   time, the session goes on. A plan's owner's session is renewed the same way. For a
-  Specialist's, see [A Specialist's turns](#a-specialists-turns).
+  Specialist's, see [A Specialist's turns](#a-specialists-turns). A turn that takes a request for
+  a hand-over is the exception: it resumes the session whatever its size and age.
+- An agent hands over with the tool `hand_over` and a note of at most 20,000 characters. Its
+  session ends when the turn ends well, and the next one begins with the note. The Desk may do
+  this by itself, or when you ask. A plan's owner and a Specialist may do it only when you ask,
+  and salon refuses them the tool in every other turn. A request takes what you want kept, and
+  gives the agent a turn with nothing else said. The turn answers what is unanswered and writes
+  the note. A turn that ends well with no note gets one more in the same session. The request
+  ends with that turn, or with a refusal to give it. A pause that stops the turn of a Desk or of
+  a plan's owner closes the request, with the pause as the reason. A Specialist's request waits,
+  and its turn takes it after the pause. Where the session was lost, or belongs to another provider than the role's, no new session is asked for a note.
+  Salon asks for nothing while the agent is answering, where it has no session, or where it
+  already knows that no turn can be given. The conversation's log keeps each hand-over: when,
+  whether the session ended, and the note or the reason it did not.
+- The session after a hand-over is told the note. A plan's owner's new session is also told the
+  change it proposed that you have not decided, and each
+  Specialist's request it has not answered. A Specialist's new session is told its open
+  questions and choices, its proposals that wait, each task it waits on that has not ended, and
+  each change it asked of a plan's owner that is not decided. Salon tells these to every session
+  that begins, from its records.
 - A session that begins is told what the last 12,000 characters of the talk do not hold whole:
   each proposal and fork (its number, whether it still waits, what you decided and why, and
   whether you later declined its task), salon's lines of your decisions, and your words, each
@@ -1189,9 +1208,10 @@ with nothing to merge or confirm (anything but one emoji is refused),
 `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
 `pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap),
 `propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan), `ask_change` for
-[a change to a plan that is running](#a-specialist-asks-for-a-change), where its grant has
-`samples`, `landed_changes` for [samples of landed work](#samples-of-landed-work), and, where its
-grant reads them, the tools for [feedback and friction](#what-a-specialist-reads);
+[a change to a plan that is running](#a-specialist-asks-for-a-change), `hand_over`, which it may
+call only when you [ask it to hand over](#the-server), where its grant has `samples`,
+`landed_changes` for [samples of landed work](#samples-of-landed-work), and, where its grant reads
+them, the tools for [feedback and friction](#what-a-specialist-reads);
 it reads the main checkout with the provider's file tools, and the branch of a plan or task with
 [the branch tools](#reading-another-branch).
 
@@ -1208,9 +1228,12 @@ more work, to propose nothing new while it asks why its last proposal was refuse
 decisions that depend on one another one at a time, to keep next steps, open questions and
 evidence in the plans, or in the record its definition names, with no plan proposed to hold that
 record, to propose a plan for work that spans several tasks and not run a chain of its own, to have that plan settle the shape of the work, to stop dispatching and change the plan
-when its tasks stop moving its objective forward, to report gaps to the Desk, and to stay available after its objective is complete. A lost session is begun again from these and the conversation's log, and needs nothing
-from the old one. An objective that waits for confirmation is not told. These are guidance;
-salon enforces none of them.
+when its tasks stop moving its objective forward, to report gaps to the Desk, and to stay available after its objective is complete. A session that begins is also told what of
+the Specialist's own still waits, from salon's records: its open questions and choices, its
+waiting proposals, each task it waits on and each change it asked of a plan's owner that is not
+yet decided ([the server](#the-server)). So a lost session is begun again from these, the text
+above and the conversation's log, and needs nothing from the old one. An objective that waits
+for confirmation is not told. These are guidance; salon enforces none of them.
 
 A Specialist whose grant in effect has `samples` is also told the standing text "Samples": what a
 [sample of landed work](#samples-of-landed-work) is, what `landed_changes` does, and that a sample

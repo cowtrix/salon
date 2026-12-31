@@ -582,6 +582,10 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
 
         var forked = Forked(id, state);
+        var abandoned = chats.Abandoned.Contains(id) || SpecialistOf(id, chats.Pictures)?.Picture.Abandoned == true;
+        // A Desk's state is already what may be shown; an owner's and a Specialist's are whole, and a note may not be.
+        var of = owned?.Repository ?? SpecialistOf(id, chats.Pictures)?.Repository;
+        var handed = of is null ? state : Visible(of, state);
         var questions = state.Lines.Where(l => l.About is not null).ToDictionary(l => l.Seq);
         string? RowOf(long seq) => state.TurnOf(seq) is { } turn && state.RowOf(turn) is { } row ? $"m{row.Seq}" : null;
         string Unrowed(string how) => $"{how} by {ofWhom ?? "the Desk"}";
@@ -592,6 +596,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 { Row = RowOf(p.Asked.Seq), Belongs = RowOf(p.Asked.Seq) is null ? Unrowed("Proposed") : null })))
             .Concat(state.Forks.Select(f => (f.Put.Seq, Item: new ConversationItem(f.Put.Id, Widget: QuestionWidgets.Of(f, agent, _holding.GetValueOrDefault(id)?.GetValueOrDefault(f.Put.Id)))
                 { Row = RowOf(f.Put.Seq), Belongs = RowOf(f.Put.Seq) is null ? Unrowed("Asked") : null })))
+            .Concat(HandoverItems(handed, agent, abandoned))
             .OrderBy(x => x.Seq)
             .Select(x => x.Item)
             .Concat(asked)
@@ -615,13 +620,76 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         return new Conversation(items)
         {
             Answering = state.OpenTurn is not null,
-            Abandoned = state.OpenTurn is not null && (chats.Abandoned.Contains(id) || SpecialistOf(id, chats.Pictures)?.Picture.Abandoned == true),
+            Abandoned = state.OpenTurn is not null && abandoned,
             Problem = state.OpenTurn is null && state.LastProblem is { } problem ? (ofSpecialist ? SpecialistTurnLine.Reason(problem) : problem) : null,
             Unanswered = Stale(state, _time.GetUtcNow()),
             ContextTokens = state.ContextTokens > 0 ? state.ContextTokens : null,
             TurnSince = state.OpenSince,
             Drafts = agent == "Desk" && _tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } owner ? DraftsOf(owner.Key, state, RowOf) : [],
+            HandoverRefused = HandoverRefusal(id, state, owned, chats),
         };
+    }
+
+    /// <summary>
+    /// Each hand-over as an item of the conversation, with the number that places it. The open request has the id its
+    /// record will have, so that its line stays the same line when it ends.
+    /// </summary>
+    private static IEnumerable<(long Seq, ConversationItem Item)> HandoverItems(ConversationState state, string agent, bool abandoned)
+    {
+        static (long, ConversationItem) Line(long seq, HandoverWidget widget) => (seq, new ConversationItem($"handover-{seq}", Widget: widget));
+
+        foreach (var record in state.Handovers)
+        {
+            yield return Line(record.Seq, new HandoverWidget(agent, record.At, record.Ended ? HandoverState.Done : HandoverState.Failed)
+            {
+                Note = record.Note,
+                Reason = record.Reason,
+            });
+        }
+
+        if (state.HandoverRequest is { } request)
+        {
+            var underWay = !abandoned && state.OpenTurn is { } turn && request.Turn == turn;
+            yield return Line(request.Seq, new HandoverWidget(agent, request.At, underWay ? HandoverState.UnderWay : HandoverState.Waiting));
+        }
+    }
+
+    /// <summary>
+    /// Why `/handover` cannot act on an agent, judged from what the feed has already read; null where it can. The move
+    /// judges again when asked, and also knows the models, the provider and what is spent.
+    /// </summary>
+    private string? HandoverRefusal(string id, ConversationState state, RepositoryPlan? owned, Chats chats)
+    {
+        var now = _time.GetUtcNow();
+        string? Paused(string repository, PauseSubject subject) => PauseHold.Of(PauseHolds.Of(subject,
+            node => _tasks.Repositories.FirstOrDefault(r => r.Key == repository)?.Paused?.Contains(node) == true))?.Why;
+
+        // A turn whose process has gone is no turn under way, and the next one closes it.
+        if (state.OpenTurn is not null && !(chats.Abandoned.Contains(id) || SpecialistOf(id, chats.Pictures)?.Picture.Abandoned == true))
+        {
+            return HandoverMoves.Answering;
+        }
+
+        var refused = (string?)null;
+        if (owned is { } of)
+        {
+            refused = of.Plan.Declined || of.Plan.Landed
+                ? $"Plan {of.Plan.Address} has ended, and has no owner."
+                : Paused(of.Repository, PauseSubject.Owner(of.Plan.Address.ToString()));
+        }
+        else if (SpecialistOf(id, chats.Pictures) is var (repository, picture))
+        {
+            refused = picture.Phase is not (SpecialistPhase.Active or SpecialistPhase.Paused)
+                ? $"Nothing may run on the Specialist {picture.Name} on this machine."
+                : SpecialistRoom.HeldBack(picture.Name, picture.Phase == SpecialistPhase.Paused, state, retry: false,
+                    () => Paused(repository, PauseSubject.Specialist(picture.Name)), now);
+        }
+        else if (_tasks.Repositories.FirstOrDefault(r => WorldView.DeskNodeId(r.Key) == id) is { } desk)
+        {
+            refused = Paused(desk.Key, PauseSubject.Desk);
+        }
+
+        return refused ?? HandoverMoves.Unready(state, state.SessionId, now);
     }
 
     /// <summary>

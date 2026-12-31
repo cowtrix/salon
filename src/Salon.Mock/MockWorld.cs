@@ -442,9 +442,44 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 conversation = conversation with { Drafts = [.. drafts] };
             }
 
-            return conversation is not null && _talkable.Contains(id) ? WithTurn(id, conversation) : conversation;
+            return conversation is not null && _talkable.Contains(id) ? Handing(id, WithTurn(id, conversation)) : conversation;
         }
     }
+
+    /// <summary>The made-up agents that have handed over and been told nothing since, so that they have no session.</summary>
+    private readonly HashSet<string> _handedOver = new(StringComparer.Ordinal);
+
+    /// <summary>Whether a hand-over can be asked: the mock has a turn, a pause and whether anything was said to judge by.</summary>
+    private Conversation Handing(string id, Conversation conversation) =>
+        World.Find(id) is not { Kind: NodeKind.Desk or NodeKind.Plan or NodeKind.Specialist } node ? conversation
+        : conversation with
+        {
+            HandoverRefused = conversation.Answering || _turns.GetValueOrDefault(id).Since is not null ? "The agent is answering. Ask when it has finished."
+                : (node.Kind == NodeKind.Plan ? node.OwnerPausedBy : node.PausedBy) is not null ? "The agent is paused."
+                : _handedOver.Contains(id) || !conversation.Items.Any(item => item.Message is not null) ? "There is nothing to hand over: the agent has no session."
+                : null,
+        };
+
+    public Task<CommandOutcome> HandOverAsync(string nodeId, string keep) => Later(SendsAnswerAfter, () =>
+    {
+        if (!_talkable.Contains(nodeId) || Conversation(nodeId) is not { } conversation)
+        {
+            return new CommandOutcome(false, "That cannot be talked to.");
+        }
+
+        if (conversation.HandoverRefused is { } refused)
+        {
+            return new CommandOutcome(false, refused);
+        }
+
+        BeginTurn(nodeId);
+        At(_elapsed + BeatLength, () =>
+        {
+            _turns[nodeId] = (0, null);
+            _handedOver.Add(nodeId);
+        });
+        return new CommandOutcome(true, "Asked to hand over.");
+    });
 
     private readonly Dictionary<string, EscalationWidget> _escalations = new(StringComparer.Ordinal);
 
@@ -794,6 +829,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }
 
         Say(nodeId, "you", text.Trim(), mine: true);
+        _handedOver.Remove(nodeId);
         BeginTurn(nodeId);
         At(_elapsed + BeatLength, () => Say(nodeId, node.Label, node.Kind == NodeKind.Desk
             ? "Noted. This Desk is made up, so nothing was started."
@@ -1456,6 +1492,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
         return items;
     }
+
+    /// <summary>The line of a hand-over in the conversation with the id given.</summary>
+    internal void ShowHandover(string conversationId, string from, HandoverState state, string note = "", string reason = "") =>
+        Raise(conversationId, new HandoverWidget(from, Now, state) { Note = note, Reason = reason }, null, null);
 
     private string Raise(string conversationId, Widget widget, string? row, string? belongs)
     {

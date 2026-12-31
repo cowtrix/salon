@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
@@ -605,7 +606,7 @@ public sealed class SpecialistTurnTests : IDisposable
     }
 
     /// <summary>The page's commands, with a salon that cannot be started: an answer that names it shows a turn was asked for.</summary>
-    private MachineCommands Page => new(new FixedRepositories(_listed), null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source),
+    private MachineCommands Page => new(new FixedRepositories(_listed), null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source), TestEngine.Of<DeskRoomFactory>(_repo.Source), TestEngine.Of<SpecialistRoomFactory>(_repo.Source),
         TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, _data.Path, new PauseFile(_data.Path), TimeProvider.System);
 
     private string Node => WorldView.SpecialistNodeId(_listed.Key, Name);
@@ -690,6 +691,54 @@ public sealed class SpecialistTurnTests : IDisposable
         Assert.False(archived.Done);
         Assert.Contains("archived", archived.Message);
         Assert.Empty(Specialist.Lines);
+    }
+
+    [Fact]
+    public async Task A_hand_over_whose_turn_cannot_be_started_is_closed_with_the_reason()
+    {
+        SimulatedDesk.LeftASession(Folder);
+
+        var outcome = await Page.HandOverAsync(Node, "");
+
+        Assert.False(outcome.Done, outcome.Message);
+        Assert.Contains("no-such-salon", outcome.Message);
+        Assert.Null(Specialist.HandoverRequest);
+        Assert.Equal(outcome.Message, Assert.Single(Specialist.Handovers).Reason);
+        var line = Assert.Single(Read().Items.Select(i => i.Widget).OfType<HandoverWidget>());
+        Assert.Equal((HandoverState.Failed, outcome.Message), (line.State, line.Reason));
+    }
+
+    [Fact]
+    public void The_page_offers_the_hand_over_of_a_specialist_that_may_run_and_says_why_of_one_that_is_paused()
+    {
+        SimulatedDesk.LeftASession(Folder);
+        Assert.Null(Offered());
+
+        var file = Path.Combine(_data.Path, SpecialistActivations.FileName);
+        File.WriteAllText(file, File.ReadAllText(file).Replace("\"paused\": false", "\"paused\": true", StringComparison.Ordinal));
+
+        Assert.Contains("is paused", Offered());
+    }
+
+    /// <summary>Why the page's feed says the Specialist cannot hand over, or null where it can.</summary>
+    private string? Offered() => Read().HandoverRefused;
+
+    /// <summary>The Specialist's conversation, as a page that has just read it shows it.</summary>
+    private Conversation Read()
+    {
+        var tasks = _repo.Source.FeedOf(new FixedRepositories(_listed), dataFolder: _data.Path);
+        var page = new DeskFeed(tasks, _data.Path, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source),
+            specialists: TestEngine.Of<SpecialistPictures>(_repo.Source));
+        Conversation? conversation = null;
+        Until.True(
+            () =>
+            {
+                tasks.Refresh();
+                page.Refresh();
+                return (conversation = page.Conversation(Node)) is not null;
+            },
+            "the Specialist to be read");
+        return conversation!;
     }
 
     private sealed class TurnCommands(SpecialistTurnTests test) : IPlanCommands

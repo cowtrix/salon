@@ -722,7 +722,7 @@ public sealed class Program
             return Fail(SetupFailed, "That is not a proposal that waits on you. A Specialist's proposal is answered on the page.");
         }
 
-        var machine = new MachineCommands(Repositories, Repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, null, _data, _pauses(_data), _clock);
+        var machine = new MachineCommands(Repositories, Repositories, _sourceControl, _ownerRooms, _deskRooms, _specialistRooms, _spending, _salon.FileName, _salon.Leading, null, _data, _pauses(_data), _clock);
         var outcome = await machine.AnswerAsync(WorldView.DeskNodeId(listed.Key), id, option, text);
         if (!outcome.Done)
         {
@@ -829,7 +829,7 @@ public sealed class Program
                 .AddSingleton(archive)
                 .AddSingleton<IFolders>(new MachineFolders(repositories, folder => _marked(folder)))
                 .AddSingleton(new PageBuild(BuildLabel(Version, Revision)))
-                .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _pauses(_data), _clock));
+                .AddServedCommands(new MachineCommands(repositories, repositories, _sourceControl, _ownerRooms, _deskRooms, _specialistRooms, _spending, _salon.FileName, _salon.Leading, archive, _data, _pauses(_data), _clock));
             if (Served(Version, _data) is { } served)
             {
                 server.AddSingleton(served);
@@ -1527,6 +1527,7 @@ public sealed class Program
         // Asked after the server is told of the turn, and not as a refusal: nothing records a held turn as refused.
         if (Held(listed.Path, PauseSubject.Owner(plan.ToString())) is { } paused)
         {
+            CloseHandover(host, room.Settings, paused);
             return Fail(SetupFailed, Kept(paused));
         }
 
@@ -1563,6 +1564,10 @@ public sealed class Program
     }
 
     private static string Kept(PauseHold paused) => $"{paused.Why} What waits for it is kept, and answered after Resume.";
+
+    /// <summary>A hand-over asked just before a pause is not kept for Resume: it would act long after it was typed.</summary>
+    private static void CloseHandover(ConversationHost host, ConversationSettings settings, PauseHold paused) =>
+        host.RecordIf(settings, state => state.HandoverRequest is { Turn: null }, new HandoverUnmade { Why = paused.Why });
 
     /// <summary>
     /// Has a listed repository's Desk take turns until nothing said to it is unanswered. With
@@ -1616,6 +1621,7 @@ public sealed class Program
             if (Held(listed.Path, PauseSubject.Desk) is { } paused)
             {
                 room.Waits(host);
+                CloseHandover(host, room.Settings, paused);
                 if (turns == 0)
                 {
                     return Fail(SetupFailed, Kept(paused));

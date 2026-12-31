@@ -41,6 +41,8 @@ internal sealed class FreshCommands(ITaskCommands inner, FolderTaskFeed feed, Wo
     public Task<CommandOutcome> SendAsync(string nodeId, string text) =>
         desk?.Board(nodeId) is not null ? Task.Run(() => desk.Post(nodeId, text)) : Task.Run(() => inner.SendAsync(nodeId, text));
 
+    public Task<CommandOutcome> HandOverAsync(string nodeId, string keep) => Task.Run(() => inner.HandOverAsync(nodeId, keep));
+
     public Task<CommandOutcome> SendDraftAsync(string nodeId, string draftId, string text) =>
         FreshAsync(() => inner.SendDraftAsync(nodeId, draftId, text));
 

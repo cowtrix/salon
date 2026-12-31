@@ -255,11 +255,11 @@ public sealed class DeskRoomFactory(ISourceControl sourceControl, TimeProvider t
         new(dataFolder, repository, repositoryRoot, workflows, model, sourceControl, time, archives, catalogues, spending, pauses, landedWork, waits.For(dataFolder, repository, repositoryRoot), readers.Reader(), records, config);
 }
 
-public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates)
+public sealed class OwnerRoomFactory(ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates, PausesMaker pauses)
 {
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
     public OwnerRoom For(string dataFolder, string repository, string repositoryRoot, Address plan, string model, SalonConfig? config = null) =>
-        new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, time, archives, spending, gates, config);
+        new(dataFolder, repository, repositoryRoot, plan, model, sourceControl, time, archives, spending, gates, pauses(dataFolder), config);
 }
 
 public sealed class SpecialistRoomFactory(

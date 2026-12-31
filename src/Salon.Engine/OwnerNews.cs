@@ -286,6 +286,7 @@ public sealed class OwnerNews(
             {
                 if (Live(plan) is not { } state)
                 {
+                    CloseHandover(plan);
                     continue;
                 }
 
@@ -320,10 +321,10 @@ public sealed class OwnerNews(
                     _host.Record(settings, new OwnerActsReset { Task = Owner.MendSubject });
                 }
 
-                if (conversation.Pending.Any() && !conversation.HeldAtLimit(_time.GetUtcNow()) && TaskLock.Driver(settings.Directory) is null
+                if ((conversation.Pending.Any() || conversation.HandoverRequest is not null) && !conversation.HeldAtLimit(_time.GetUtcNow()) && TaskLock.Driver(settings.Directory) is null
                     && _pauses.On(PauseSubject.Owner(plan.ToString())) is null)
                 {
-                    due.Add(new OwnerDue(plan, conversation.Pending.Last().Seq, conversation.OpenTurn, conversation.Unspent));
+                    due.Add(new OwnerDue(plan, Math.Max(conversation.Pending.LastOrDefault()?.Seq ?? 0, conversation.HandoverRequest?.Seq ?? 0), conversation.OpenTurn, conversation.Unspent));
                 }
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
@@ -332,6 +333,29 @@ public sealed class OwnerNews(
         }
 
         return due;
+    }
+
+    /// <summary>
+    /// Closes the request for a hand-over that still waits where the plan has ended, as its owner is given no further
+    /// turn. A turn under way closes it itself.
+    /// </summary>
+    private void CloseHandover(Address plan)
+    {
+        var settings = Settings(plan);
+        // This is asked of every ended plan each round: the plan is looked at only where a request waits.
+        if (!File.Exists(Path.Combine(settings.Directory, ConversationHost.LogFile))
+            || Heard(settings.Directory).HandoverRequest is not { } request)
+        {
+            return;
+        }
+
+        var state = _states.Of(new PlanLog(repositoryRoot, plan));
+        if (state.Approved && Ended(plan, state) is { } why)
+        {
+            _host.RecordIf(
+                settings, now => now.HandoverRequest?.Seq == request.Seq && TaskLock.Driver(settings.Directory) is null,
+                new HandoverUnmade { Why = why });
+        }
     }
 
     /// <summary>
@@ -396,7 +420,7 @@ public sealed class OwnerNews(
                 }
 
                 due.Add(new SpecialistTurnDue(
-                    standing.Name, conversation.Pending.LastOrDefault()?.Seq ?? 0, reasons.LastOrDefault()?.Number ?? 0,
+                    standing.Name, Math.Max(conversation.Pending.LastOrDefault()?.Seq ?? 0, conversation.HandoverRequest?.Seq ?? 0), reasons.LastOrDefault()?.Number ?? 0,
                     conversation.OpenTurn, conversation.Unspent, SpecialistRoom.HighestBatch(conversation.Told.Keys)));
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException or SpecialistActivationException)
@@ -744,23 +768,27 @@ public sealed class OwnerNews(
     /// <summary>The plan's state while it has an owner; null once it has ended or before it is approved.</summary>
     private PlanState? Live(Address plan)
     {
-        var repository = Reading();
         var state = _states.Of(new PlanLog(repositoryRoot, plan));
-        if (state is not { Approved: true, Branch: { } branch, Document: { } path })
-        {
-            return null;
-        }
+        return state is { Approved: true, Branch: not null, Document: not null } && Ended(plan, state) is null ? state : null;
+    }
 
+    /// <summary>Why the plan, as its branch has it, has no owner, as <see cref="Core.Owner.Ended"/> says it; null while it has one.</summary>
+    private string? Ended(Address plan, PlanState state)
+    {
         PlanDocument? document = null;
-        try
+        if (state is { Branch: { } branch, Document: { } path })
         {
-            document = repository.ReadFileAt(repository.ResolveBranch(branch), path) is { } text ? Plans.Read(plan, text) : null;
-        }
-        catch (SourceControlException)
-        {
+            try
+            {
+                var repository = Reading();
+                document = repository.ReadFileAt(repository.ResolveBranch(branch), path) is { } text ? Plans.Read(plan, text) : null;
+            }
+            catch (SourceControlException)
+            {
+            }
         }
 
-        return Owner.Ended(plan, state, document) is null ? state : null;
+        return Core.Owner.Ended(plan, state, document);
     }
 
     /// <summary>
@@ -849,8 +877,9 @@ public sealed class OwnerNews(
         }
 
         var after = ReadConversation(desk.Directory);
-        return !after.HeldAtLimit(_time.GetUtcNow()) && after.Told.Keys.Any(key => Escalations.Wakes(key) && Escalations.Waits(after, key))
-            ? (after.Pending.Last().Seq, after.OpenTurn, after.Unspent, after.FailedTries.Count)
+        return !after.HeldAtLimit(_time.GetUtcNow())
+            && (after.HandoverRequest is not null || after.Told.Keys.Any(key => Escalations.Wakes(key) && Escalations.Waits(after, key)))
+            ? (Math.Max(after.Pending.LastOrDefault()?.Seq ?? 0, after.HandoverRequest?.Seq ?? 0), after.OpenTurn, after.Unspent, after.FailedTries.Count)
             : null;
     }
 

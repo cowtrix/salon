@@ -18,14 +18,18 @@ public sealed class OwnerRoom
     private readonly GateShowing _gates;
     private readonly int _acts;
     private readonly TimeProvider _time;
+    private readonly IPauses _pauses;
+    private readonly SalonConfig? _config;
 
     /// <param name="dataFolder">Salon's data folder on this machine.</param>
     /// <param name="repository">The repository's key on the machine's list.</param>
     /// <exception cref="SalonSetupException">The plan is not approved: it has no owner.</exception>
     internal OwnerRoom(
         string dataFolder, string repository, string repositoryRoot, Address plan, string model, ISourceControl sourceControl,
-        TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates, SalonConfig? config)
+        TimeProvider time, TaskArchiveFactory archives, SpendingLimitFactory spending, GateShowing gates, IPauses pauses, SalonConfig? config)
     {
+        _pauses = pauses;
+        _config = config;
         _gates = gates;
         _time = time;
         _repository = SourceRepositories.OpenOrThrow(sourceControl, repositoryRoot);
@@ -53,7 +57,8 @@ public sealed class OwnerRoom
             Owner.Standing(plan, repository, checkout, branch, document, Owner.Tools),
             config?.CompressAt,
             Aside: state => DeskRoom.Joined(_board.Told(state), Progress()),
-            Opening: state => DeskRoom.Joined(_board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening(), Progress()))
+            Opening: state => DeskRoom.Joined(
+                _board.Told(state) is { } posts ? $"{Opening()}\n## The project board\n\n{posts}" : Opening(), Owner.Waiting(state, _log.State()), Progress()))
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "owner")?.Effort,
             SaidAndDecided = true,
@@ -102,6 +107,19 @@ public sealed class OwnerRoom
     /// <param name="refusal">Another reason no turn may be given now, such as the repository's limit.</param>
     public Task<bool> RunTurnAsync(ConversationHost host, CancellationToken cancellationToken = default, Func<string?>? refusal = null) =>
         host.RunTurnAsync(Settings, new OwnerTools(this, host), cancellationToken, first: () => { }, refusal: () => Ended() ?? refusal?.Invoke(), wakes: () => true, prepare: CheckOut, subject: () => Plan.ToString());
+
+    /// <summary>
+    /// Records the person's request that the owner hand over, with their words about what to keep; its next turn
+    /// takes it. Null where it was recorded, and otherwise why not, with nothing recorded. Gives no turn.
+    /// </summary>
+    public string? AskHandover(ConversationHost host, string keep) => HandoverMoves.Ask(host, Settings, _time, keep, () =>
+    {
+        var config = _config ?? ConfigLoader.Load(_repository.MainRootFolder);
+        return Ended()
+            ?? PauseHold.At(_pauses, _repository, PauseSubject.Owner(Plan.ToString()))?.Why
+            ?? HandoverMoves.Unfit(config, "owner")
+            ?? _spending.Refusal(config);
+    });
 
     /// <summary>Writes the files of the plan's branch into the folder the agent reads. Only the holder of the conversation's turn may call it.</summary>
     private Checkout CheckOut()
@@ -177,7 +195,8 @@ public sealed class OwnerRoom
                         ? Refused(why)
                         : new ToolCallResult("Recorded. The user sees it with the gate when this turn ends.", 0),
                 AgentReports.Tool => host.Report(room.Settings, select),
-                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Owner.WithdrawChange or Core.PlanRequests.Decline or Owner.ShowAtGate or Escalations.Tool => Refused("That is not how this tool is called."),
+                Desk.HandOver when select is [{ } note] => HandoverMoves.HandOver(host, room.Settings, note, onRequest: true),
+                Owner.Brief or Owner.RetryTask or Owner.UpdateTask or Owner.AddBudget or Owner.Mend or Owner.ProposeChange or Owner.WithdrawChange or Core.PlanRequests.Decline or Owner.ShowAtGate or Escalations.Tool or Desk.HandOver => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),
             });
         }

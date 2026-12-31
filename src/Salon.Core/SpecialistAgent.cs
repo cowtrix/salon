@@ -30,7 +30,7 @@ public static class SpecialistAgent
     /// <summary>Sets the emoji that stands for it on the page.</summary>
     public const string SetIcon = "set_icon";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, SetIcon, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, SetIcon, Desk.HandOver, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>What <see cref="StartTask"/> answers where it starts no task because of posts on the project board.</summary>
     /// <param name="posts">The posts, as a turn is told them.</param>
@@ -45,6 +45,34 @@ public static class SpecialistAgent
         plan.ReplaceLineEndings("\n").Split('\n').Any(line =>
             line.StartsWith(PlanLine, StringComparison.OrdinalIgnoreCase)
             && string.Equals(line[PlanLine.Length..].Trim().TrimEnd('.'), name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// What a session that begins is told still waits of the Specialist's own: its proposals, forks and questions,
+    /// each task it waits on, and each change it asked of a plan's owner that is not yet decided. Null where none waits.
+    /// </summary>
+    /// <param name="waits">Each task it waits on that has not ended, by id and address.</param>
+    public static string? Waiting(ConversationState conversation, IReadOnlyList<(string Id, string Address)> waits, IReadOnlyList<(Address Plan, PlanRequest Request)> requests)
+    {
+        var sb = new System.Text.StringBuilder();
+        var own = string.Join('\n', conversation.StillWaiting());
+        if (own.Length > 0)
+        {
+            sb.Append("\nWhat you put to the user:\n\n").Append(Owner.Fenced(own)).Append('\n');
+        }
+
+        foreach (var (id, address) in waits)
+        {
+            sb.Append($"\nYou wait on task {address} (task id `{id}`), which has not ended.\n");
+        }
+
+        foreach (var (plan, request) in requests)
+        {
+            sb.Append($"\nRequest {request.Number}, a change you asked of the owner of plan {plan}, is not yet decided. You wrote:\n\n");
+            sb.Append(Owner.Fenced(request.Words)).Append('\n');
+        }
+
+        return sb.Length == 0 ? null : "## What still waits\n" + sb;
+    }
 
     /// <summary>The standing text of a session, which is all a session that begins again has besides the conversation's log.</summary>
     /// <param name="folder">The checkout the agent reads.</param>

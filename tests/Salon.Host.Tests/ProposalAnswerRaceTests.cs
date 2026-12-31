@@ -25,7 +25,7 @@ public sealed class ProposalAnswerRaceTests : IDisposable
     private byte[] Written => File.ReadAllBytes(Path.Combine(_world.Folder, ConversationHost.LogFile));
 
     private MachineCommands NeverStarting(IRepositorySource? source = null) =>
-        new(source ?? new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source),
+        new(source ?? new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), "never-started", [], null, _world.Home, new PauseFile(_world.Home), TimeProvider.System);
 
     private Task<CommandOutcome> AnswerAsync(MachineCommands machine, string option) =>

@@ -266,6 +266,16 @@ public class AskAboutLandingTests : PlaneContext
     }
 
     [Fact]
+    public void A_question_that_reads_as_a_hand_over_is_asked_in_those_words()
+    {
+        var (column, bar) = Page();
+
+        Ask(column, bar, "/handover");
+
+        bar.WaitForAssertion(() => Assert.Equal("/handover", Assert.Single(_commands.Asked).Item2));
+    }
+
+    [Fact]
     public void A_sent_question_holds_the_bar_on_the_desk_and_a_line_typed_there_goes_to_the_desk_alone()
     {
         var (column, bar) = Talking();

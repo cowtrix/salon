@@ -91,11 +91,67 @@ public sealed class PlanChangeChatTests : IDisposable
 
     private PlanMoves Moves()
     {
-        var machine = new MachineCommands(_list, null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source), TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, dataFolder: _home, new PauseFile(_home), TimeProvider.System);
+        var machine = new MachineCommands(_list, null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source), TestEngine.Of<DeskRoomFactory>(_repo.Source), TestEngine.Of<SpecialistRoomFactory>(_repo.Source), TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, dataFolder: _home, new PauseFile(_home), TimeProvider.System);
         return new PlanMoves(_list, machine, _repo.Source, TestEngine.Of<PlanBranchesFactory>(_repo.Source), TestEngine.Of<SpendingLimitFactory>(_repo.Source),
             TestEngine.Of<PlanApprovals>(_repo.Source), TestEngine.Of<PlanMarksDone>(_repo.Source), TestEngine.Of<PlanLandings>(_repo.Source),
             TestEngine.Of<PlanChanges>(_repo.Source), TestEngine.Of<PlanBudgets>(_repo.Source), TestEngine.Of<PlanDeclines>(_repo.Source),
             _home, resources: null);
+    }
+
+    [Fact]
+    public void An_owners_hand_overs_are_shown_and_a_note_that_reached_another_checkout_is_not()
+    {
+        Asked();
+        var waiting = Conversation().OpenWidgets.Count();
+        var store = new EventStore(Path.Combine(OwnerRoom.Folder(_home, Key, One), ConversationHost.LogFile));
+        void Write(TaskEvent e) => store.Append(e with { Seq = store.ReadAll().Count + 1, At = DateTimeOffset.UtcNow });
+        Write(new HandoverAsked());
+        var asked = store.ReadAll().Count;
+        Write(new TurnStarted { Turn = 2, SessionId = "11111111-1111-4111-8111-111111111111", Quoting = "another checkout", Handover = asked });
+        Write(new HandedOver { Turn = 2, Note = "Not for this checkout." });
+        Write(new TurnFinished { Turn = 2, Succeeded = true });
+        Write(new HandoverAsked());
+        Write(new HandoverUnmade { Why = "The server stopped." });
+
+        var shown = Conversation();
+
+        Assert.Equal(
+            [(HandoverState.Done, "", ""), (HandoverState.Failed, "", "The server stopped.")],
+            shown.Items.Select(i => i.Widget).OfType<HandoverWidget>().Select(w => (w.State, w.Note, w.Reason)));
+        Assert.Equal(waiting, shown.OpenWidgets.Count());
+    }
+
+    [Fact]
+    public async Task An_owner_offers_the_hand_over_and_one_whose_turn_could_not_start_is_closed_with_the_reason()
+    {
+        Asked();
+        Assert.Null(Conversation().HandoverRefused);
+        var machine = new MachineCommands(_list, null, _repo.Source, TestEngine.Of<OwnerRoomFactory>(_repo.Source), TestEngine.Of<DeskRoomFactory>(_repo.Source), TestEngine.Of<SpecialistRoomFactory>(_repo.Source), TestEngine.Of<SpendingLimitFactory>(_repo.Source), "no-such-salon", [], archive: null, dataFolder: _home, new PauseFile(_home), TimeProvider.System);
+
+        var outcome = await machine.HandOverAsync(Node, "");
+
+        Assert.False(outcome.Done, outcome.Message);
+        var state = ConversationHost.Read(OwnerRoom.Folder(_home, Key, One));
+        Assert.Null(state.HandoverRequest);
+        Assert.Equal(outcome.Message, Assert.Single(state.Handovers).Reason);
+    }
+
+    // The launch has answered well by then, so the move cannot close the request: the turn must.
+    [Fact]
+    public async Task A_pause_set_before_the_owners_turn_closes_the_hand_over_that_waited()
+    {
+        // The command reads the machine's own list of repositories, which names the folder of the conversation.
+        var listed = new RepositoryList(_home, _repo.Source).Add(_repo.Root);
+        var settings = new ConversationSettings(OwnerRoom.Folder(_home, listed.Key, One), _repo.Root, "model-a", "");
+        Directory.CreateDirectory(settings.Directory);
+        new ConversationHost(provider: null, TimeProvider.System).Record(settings, new HandoverAsked { Keep = "" });
+        Assert.True(new PauseFile(_home).Pause(Source(), PauseNode.Repository));
+
+        await InProcessSalon.RunAsync(_repo.Root, _home, _repo.Source, "plan", "owner", One.ToString());
+
+        var state = ConversationHost.Read(settings.Directory);
+        Assert.Null(state.HandoverRequest);
+        Assert.Contains("held by the repository", Assert.Single(state.Handovers).Reason);
     }
 
     [Fact]
