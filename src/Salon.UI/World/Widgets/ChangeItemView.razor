@@ -12,7 +12,7 @@
                  Label="@($"Change {number} of {change.Plan}")" Headline="@($"Change {number}")"
                  BadgeKind="@Badge(change.State)" BadgeText="@Words(change.State)"
                  Said="@(change.Open ? null : string.Join(". ", new[] { replaced, reason }.OfType<string>()))">
-        <p class="fork">Change @number <span class="tag">@change.Plan</span></p>
+        <p class="fork">Change @number <WorkLink Repository="@change.Repository" Address="@change.Plan.ToString()" /></p>
         @if (change.Open)
         {
             <div class="why"><LongText @key="(change.Plan, number)" Title="Reason" Text="@change.Why" /></div>

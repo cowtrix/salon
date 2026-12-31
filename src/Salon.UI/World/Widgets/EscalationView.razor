@@ -13,7 +13,7 @@
     <PendingItem State="escalation.Pending" Kind="Escalation" From="@escalation.From" Class="@($"escalation {escalation.State.ToString().ToLowerInvariant()}")"
                  Label="@($"Escalation from {escalation.From}: {escalation.Title}")" Headline="@escalation.Title"
                  BadgeKind="@(open ? "awaiting" : "waiting")" BadgeText="@(open ? "Waiting on you" : "Ended")">
-        <p class="fork">@escalation.Title <span class="tag">@escalation.Plan</span></p>
+        <p class="fork">@escalation.Title <WorkLink Repository="@escalation.Repository" Address="@escalation.Plan.ToString()" /></p>
         <p class="why">@escalation.Passing</p>
         @if (act is { } kind && escalation.Suggestion is { } suggestion)
         {
@@ -80,7 +80,7 @@ else if (Item.Widget is OfferWidget offer)
         <PendingItem State="offer.Pending" Kind="@asks" From="@offer.From" Class="@(open ? "offer open" : "offer ended")"
                      Label="@($"{asks} offered by {offer.From}: {offer.Title}")" Headline="@offer.Title"
                      BadgeKind="@(open ? "awaiting" : "waiting")" BadgeText="@(open ? "Waiting on you" : "Ended")" Said="@offer.Became">
-            <p class="fork">@offer.Title <span class="tag">@address</span></p>
+            <p class="fork">@offer.Title <WorkLink Repository="@offer.Repository" Address="@address.ToString()" /></p>
             <p class="why">@offer.Line</p>
             @if (open && offer.Offer.Commit is null && step is { Human: true })
             {

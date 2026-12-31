@@ -920,6 +920,10 @@
   and "Rewrites" are links where the page shows what they name, and text otherwise. An open,
   declined, withdrawn or dropped proposal has no task to link to. The scene `proposal-links`
   shows these.
+- **The plan's address on an escalation, an offer and a plan change** opens the plan in the
+  same way, on an open card and on an ended one opened from its line. "Details" on an
+  escalation and an offer still opens the task or step it is about, where the page has one. A
+  plan the page does not have stands as plain text.
 - **A proposal approved to wait** has a "Waiting on" badge followed by what it awaits, as
   `SAL-TK-5, SAL-PR-24`. Each is a link: to its task, or, for a proposal not started, to that
   proposal in its agent's conversation in the bar. One salon has no record of is text. Its
