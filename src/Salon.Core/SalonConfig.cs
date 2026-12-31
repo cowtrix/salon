@@ -139,6 +139,13 @@ public sealed record SalonConfig
     /// <summary>Repository paths whose text is placed in every prompt. A file that does not exist is skipped.</summary>
     public IReadOnlyList<string> ContextFiles { get; init; } = [];
 
+    /// <summary>
+    /// The listed repository behind a submodule, by the submodule's path. Null when not given: the repository has not opted
+    /// into sharing any submodule.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyDictionary<string, SharedSubmoduleConfig>? SharedSubmodules { get; init; }
+
     /// <summary>Session size in tokens at which a provider is asked to compress. Null leaves it to the provider.</summary>
     public long? CompressAt { get; init; }
 
@@ -277,6 +284,13 @@ public sealed record SalonConfig
     /// <summary>The most a Desk may add to a plan's budget, as a part of what was approved.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public double EscalationTopUp => Escalation?.TopUp ?? EscalationConfig.DefaultTopUp;
+}
+
+/// <summary>What one entry of <c>sharedSubmodules</c> gives.</summary>
+public sealed record SharedSubmoduleConfig
+{
+    /// <summary>The key that this machine's list of repositories gives the repository behind the submodule.</summary>
+    public string Repository { get; init; } = "";
 }
 
 /// <summary>The repository's board. Both times are days counted from a post's date.</summary>

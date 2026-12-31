@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Salon.SourceControl;
 
 namespace Salon.Core.Tests.SourceControl;
@@ -380,6 +381,448 @@ public sealed class GitSourceControlTests : SourceControlContractTests
 
         Assert.Equal(["Modules/X"], repository.Conflicts(ours, other));
         Assert.Null(repository.MergeCommits(ours, other, new(CommitKind.Merge, "two lines")));
+    }
+
+    /// <summary>
+    /// A commit of the library of <see cref="WithSubmodules"/> that removes <c>lib.txt</c>, adds <c>new.txt</c> and moves
+    /// <c>Inner</c>, fetched into nothing: the main checkout's submodules lack it.
+    /// </summary>
+    private static string Landed(GitSourceControlFixture fixture, string library)
+    {
+        fixture.CommitFile(Path.Combine(library, "Inner"), "inner.txt", "deeper\n");
+        File.Delete(Path.Combine(library, "lib.txt"));
+        return fixture.CommitFile(library, "new.txt", "new\n");
+    }
+
+    private static SubmoduleLibraries Listed(string library) => new("me", [new("Modules/X", library)]);
+
+    /// <summary>A commit on top of <paramref name="commit"/> that points <c>Modules/X</c> at a commit nothing in the consumer need hold.</summary>
+    private static string Pointing(GitSourceControlFixture fixture, IRepository repository, string commit, string to) =>
+        fixture.CommitPointer(repository.AddWorkingCopy(fixture.NewFolder("wc"), commit).Folder, "Modules/X", to);
+
+    [Fact]
+    public void A_library_listed_while_the_repository_is_open_is_what_its_submodule_is_filled_from()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, library, _) = WithSubmodules(fixture);
+        var to = Landed(fixture, library);
+        SubmoduleLibraries? listed = null;
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => listed);
+        var commit = Pointing(fixture, repository, added, to);
+        var first = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        Assert.Throws<SourceControlException>(() => repository.FillSubmodules(first.Folder, commit));
+
+        listed = Listed(library);
+        // A library is read even where the main checkout has no submodule to read.
+        fixture.Deinitialise(folder, "Modules/X");
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        string[] theirs = [library, Path.Combine(folder, "Modules"), Path.Combine(folder, ".git", "modules")];
+        var files = FilesUnder(theirs);
+
+        Assert.Equal([new("Modules/X", true), new("Modules/X/Inner", true)], repository.FillSubmodules(copy.Folder, commit));
+
+        var filled = Path.Combine(copy.Folder, "Modules", "X");
+        void HoldsTheCommit()
+        {
+            Assert.Equal("new\n", File.ReadAllText(Path.Combine(filled, "new.txt")));
+            Assert.False(File.Exists(Path.Combine(filled, "lib.txt")));
+            Assert.Equal("deeper\n", File.ReadAllText(Path.Combine(filled, "Inner", "inner.txt")));
+        }
+
+        HoldsTheCommit();
+
+        File.WriteAllText(Path.Combine(filled, "new.txt"), "mine\n");
+        repository.PutBack(copy, ["Modules/X"]);
+
+        HoldsTheCommit();
+        Assert.Equal(files, FilesUnder(theirs));
+    }
+
+    [Fact]
+    public void A_recorded_commit_the_library_lacks_is_refused_with_its_folder_and_how_to_fetch_it()
+    {
+        const string Missing = "0123456789012345678901234567890123456789";
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var commit = Pointing(fixture, repository, added, Missing);
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        // A commit of the library that records, one level down, a commit that its own submodule lacks.
+        var nested = Pointing(fixture, repository, added, fixture.CommitPointer(library, "Inner", Missing));
+        var second = repository.AddWorkingCopy(fixture.NewFolder("wc"), nested);
+
+        void Lacks(string holder, Action act)
+        {
+            var thrown = Assert.Throws<SourceControlException>(act);
+            Assert.All([Missing, holder, "git -C", " fetch"], part => Assert.Contains(part, thrown.Message));
+        }
+
+        Lacks(library, () => repository.FillSubmodules(copy.Folder, commit));
+        Lacks(library, () => repository.PutBack(copy, ["Modules/X"]));
+        // The pointer the move starts from, which it counts the commits from.
+        Lacks(library, () => repository.MoveSubmodule(copy, "Modules/X", "main"));
+        Assert.Empty(repository.ChangedPaths(copy));
+        Lacks(Path.Combine(library, "Inner"), () => repository.FillSubmodules(second.Folder, nested));
+    }
+
+    [Theory]
+    [InlineData("checked-out branch", true)]
+    [InlineData("refs/remotes/origin/topic", true)]
+    [InlineData("refs/heads/consumer/me/main", true)]
+    [InlineData("refs/heads/salon/a-task", false)]
+    [InlineData("refs/heads/consumer/me-two/main", false)]
+    [InlineData("detached HEAD", false)]
+    public void A_move_takes_from_a_library_only_what_a_branch_there_holds_for_this_consumer(string heldBy, bool taken)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        repository.FillSubmodules(copy.Folder, commit);
+        string to, name;
+        if (heldBy is "checked-out branch" or "detached HEAD")
+        {
+            if (heldBy == "detached HEAD")
+            {
+                fixture.Detach(library);
+            }
+
+            to = fixture.CommitFile(library, "new.txt", "new\n");
+            // The main checkout's submodule has a branch of this name too, at the old commit.
+            name = heldBy == "detached HEAD" ? to : "main";
+        }
+        else
+        {
+            to = name = fixture.CommitByHand(library, fixture.Head(library), "Side", Author);
+            fixture.UpdateRef(library, heldBy, to);
+        }
+
+        var files = FilesUnder(library);
+
+        if (taken)
+        {
+            Assert.Equal(to, repository.MoveSubmodule(copy, "Modules/X", name).To);
+            Assert.Equal(["Modules/X"], repository.ChangedPaths(copy));
+        }
+        else
+        {
+            // The library has no remote, which without a library would let any commit through.
+            var thrown = Assert.Throws<SourceControlException>(() => repository.MoveSubmodule(copy, "Modules/X", name));
+            Assert.All([to, library, "checked-out branch", "remote-tracking", "consumer/me/"], part => Assert.Contains(part, thrown.Message));
+            Assert.Empty(repository.ChangedPaths(copy));
+        }
+
+        Assert.Equal(files, FilesUnder(library));
+    }
+
+    private static List<string> RefLines(GitSourceControlFixture fixture, string repository) =>
+        [.. fixture.Refs(repository).Split('\n', StringSplitOptions.RemoveEmptyEntries)];
+
+    /// <summary>The refs of a repository as they are to be once these are added to <paramref name="before"/> or take the place of those of their names.</summary>
+    private static IEnumerable<string> With(List<string> before, params (string Name, string Commit)[] set) =>
+        before.Where(line => !set.Any(one => line.StartsWith(one.Name + " ", StringComparison.Ordinal)))
+            .Concat(set.Select(one => $"{one.Name} {one.Commit}"))
+            .Order(StringComparer.Ordinal);
+
+    [Fact]
+    public void Each_branch_of_a_consumer_sets_its_own_library_branch_and_no_other_ref_is_written()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, library, _) = WithSubmodules(fixture);
+        var older = fixture.Head(library);
+        var to = Landed(fixture, library);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        // Neither checked out in the consumer nor in its submodule, which stays at the older commit.
+        fixture.UpdateRef(folder, "refs/heads/feature/x", Pointing(fixture, repository, added, to));
+        var before = RefLines(fixture, library);
+
+        Assert.Empty(repository.SetLibraryBranches("feature/x"));
+        Assert.Empty(repository.SetLibraryBranches("main"));
+
+        Assert.Equal(With(before, ("refs/heads/consumer/me/feature/x", to), ("refs/heads/consumer/me/main", older)), RefLines(fixture, library));
+    }
+
+    [Fact]
+    public void A_pointer_put_back_sets_the_library_branch_back_and_keeps_the_commit_it_stood_at()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, library, _) = WithSubmodules(fixture);
+        var older = fixture.Head(library);
+        var to = Landed(fixture, library);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var forward = Pointing(fixture, repository, added, to);
+        var back = Pointing(fixture, repository, forward, older);
+        var before = RefLines(fixture, library);
+        void Set(string commit)
+        {
+            fixture.UpdateRef(folder, "refs/heads/topic", commit);
+            Assert.Empty(repository.SetLibraryBranches("topic"));
+        }
+
+        Set(forward);
+        Set(back);
+
+        (string, string) kept = ($"refs/salon/me/{to}", to);
+        Assert.Equal(With(before, ("refs/heads/consumer/me/topic", older), kept), RefLines(fixture, library));
+
+        // Ahead of where the branch stands, so that nothing need be kept for it.
+        Set(forward);
+
+        Assert.Equal(With(before, ("refs/heads/consumer/me/topic", to), kept), RefLines(fixture, library));
+    }
+
+    [Theory]
+    [InlineData("the library")]
+    [InlineData("a linked working copy of it")]
+    public void A_library_branch_that_is_checked_out_is_left_with_why_unless_it_is_at_the_pointer(string where)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, library, _) = WithSubmodules(fixture);
+        var to = Landed(fixture, library);
+        fixture.UpdateRef(library, "refs/heads/consumer/me/topic", to);
+        var holder = library;
+        if (where == "the library")
+        {
+            fixture.Checkout(library, "consumer/me/topic");
+        }
+        else
+        {
+            holder = fixture.NewFolder("lib-wc");
+            fixture.AddWorktree(library, holder, "consumer/me/topic");
+        }
+
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        // The pointer of this commit is behind the library's branch.
+        fixture.UpdateRef(folder, "refs/heads/topic", added);
+        var before = RefLines(fixture, library);
+
+        var left = Assert.Single(repository.SetLibraryBranches("topic"));
+
+        Assert.Equal("Modules/X", left.Path);
+        Assert.All(["consumer/me/topic", "checked out", Path.GetFileName(holder)], part => Assert.Contains(part, left.Why));
+        Assert.Equal(before, RefLines(fixture, library));
+
+        fixture.UpdateRef(folder, "refs/heads/topic", Pointing(fixture, repository, added, to));
+
+        Assert.Empty(repository.SetLibraryBranches("topic"));
+        Assert.Equal(before, RefLines(fixture, library));
+    }
+
+    [Theory]
+    [InlineData("feature", "feature/x")]
+    [InlineData("feature/x", "feature")]
+    public void A_library_branch_left_behind_that_blocks_the_name_is_named_and_kept(string leftBehind, string branch)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, library, _) = WithSubmodules(fixture);
+        fixture.UpdateRef(library, $"refs/heads/consumer/me/{leftBehind}", fixture.Head(library));
+        fixture.UpdateRef(folder, $"refs/heads/{branch}", added);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var before = RefLines(fixture, library);
+
+        var left = Assert.Single(repository.SetLibraryBranches(branch));
+
+        Assert.All([$"'consumer/me/{leftBehind}' there blocks", $"'consumer/me/{branch}'"], part => Assert.Contains(part, left.Why));
+        Assert.Equal(before, RefLines(fixture, library));
+    }
+
+    [Theory]
+    [InlineData("the commit cannot be kept")]
+    [InlineData("git cannot say whether the pointer is ahead")]
+    [InlineData("a commit is put on the branch meanwhile")]
+    public void A_library_branch_stays_where_moving_it_could_lose_a_commit(string why)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, library, _) = WithSubmodules(fixture);
+        var older = fixture.Head(library);
+        var to = Landed(fixture, library);
+        const string Branch = "refs/heads/consumer/me/topic";
+        var stands = to;
+        fixture.UpdateRef(library, Branch, to);
+        fixture.UpdateRef(folder, "refs/heads/topic", added);
+        if (why == "the commit cannot be kept")
+        {
+            // A ref of this name leaves no room for the refs under it.
+            fixture.UpdateRef(library, "refs/salon/me", older);
+        }
+
+        var theirs = fixture.CommitByHand(library, to, "Meanwhile", Author);
+        var repository = new GitSourceControl(arguments =>
+        {
+            if (why == "git cannot say whether the pointer is ahead" && arguments.Contains("merge-base"))
+            {
+                return new GitResult(128, "", "");
+            }
+
+            if (why == "a commit is put on the branch meanwhile" && arguments.Contains("update-ref") && arguments.Contains(Branch))
+            {
+                fixture.UpdateRef(library, Branch, stands = theirs);
+            }
+
+            return null;
+        }).Open(folder, Author).WithLibraries(() => Listed(library));
+
+        var left = Assert.Single(repository.SetLibraryBranches("topic"));
+
+        Assert.Contains("git ", left.Why);
+        Assert.Contains($"{Branch} {stands}", RefLines(fixture, library));
+    }
+
+    [Theory]
+    [InlineData("lacks the commit")]
+    [InlineData("is gone")]
+    public void A_library_that_cannot_be_set_is_answered_with_why_and_the_next_is_still_set(string library)
+    {
+        const string Missing = "0123456789012345678901234567890123456789";
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, first, _) = WithSubmodules(fixture);
+        var second = fixture.MakeRepository(new Dictionary<string, string> { ["other.txt"] = "other\n" }, Author);
+        var both = fixture.AddSubmodule(folder, second, "Modules/Y");
+        if (library == "is gone")
+        {
+            first = fixture.NewFolder("gone");
+        }
+
+        var repository = fixture.SourceControl.Open(folder, Author)
+            .WithLibraries(() => new SubmoduleLibraries("me", [new("Modules/X", first), new("Modules/Y", second)]));
+        fixture.UpdateRef(folder, "refs/heads/topic", library == "is gone" ? both : Pointing(fixture, repository, both, Missing));
+
+        var left = Assert.Single(repository.SetLibraryBranches("topic"));
+
+        Assert.Equal("Modules/X", left.Path);
+        string[] said = library == "is gone" ? [first, "no repository"] : [first, Missing, "git -C", " fetch"];
+        Assert.All(said, part => Assert.Contains(part, left.Why));
+        Assert.Contains($"refs/heads/consumer/me/topic {fixture.Head(second)}", RefLines(fixture, second));
+    }
+
+    [Fact]
+    public void A_consumer_branch_that_is_not_there_is_answered_and_a_submodule_it_does_not_record_is_left_alone()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, _, library, _) = WithSubmodules(fixture);
+        var path = "Modules/X";
+        var repository = fixture.SourceControl.Open(folder, Author)
+            .WithLibraries(() => new SubmoduleLibraries("me", [new(path, library)]));
+        var before = RefLines(fixture, library);
+
+        var left = Assert.Single(repository.SetLibraryBranches("gone"));
+        Assert.Contains("no branch 'gone'", left.Why);
+
+        path = "Modules/Z";
+        Assert.Empty(repository.SetLibraryBranches("main"));
+        Assert.Equal(before, RefLines(fixture, library));
+    }
+
+    [Fact]
+    public void With_no_library_given_setting_the_library_branches_starts_no_git()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
+        var started = 0;
+        var repository = new GitSourceControl(_ =>
+        {
+            started++;
+            return null;
+        }).Open(folder, Author);
+        var opening = started;
+
+        Assert.Empty(repository.SetLibraryBranches("main"));
+        Assert.Empty(repository.WithLibraries(() => new SubmoduleLibraries("me", [])).SetLibraryBranches("main"));
+        Assert.Equal(opening, started);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("0")]
+    public void A_submodule_is_given_the_commit_it_lacks_from_the_library_and_nothing_else(string? protocol)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var to = Landed(fixture, library);
+        // So the commit is the tip of no branch, and there is a tag that a fetch could bring along.
+        fixture.UpdateRef(library, "refs/tags/theirs", to);
+        fixture.CommitFile(library, "new.txt", "newer\n");
+        var module = Path.Combine(folder, "Modules", "X");
+        var deep = Path.Combine(module, "Inner");
+        // A person's settings: the old protocol, and a pruning that would take their tag.
+        fixture.UpdateRef(module, "refs/tags/mine", fixture.Head(module));
+        fixture.Configure(module, "fetch.prune", "true");
+        fixture.Configure(module, "fetch.pruneTags", "true");
+        fixture.Configure(folder, "submodule.recurse", "true");
+        if (protocol is not null)
+        {
+            fixture.Configure(module, "protocol.version", protocol);
+        }
+
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var moved = Pointing(fixture, repository, commit, to);
+        var fetched = Path.Combine(folder, ".git", "modules", "Modules", "X", "FETCH_HEAD");
+        var (refs, deepAt, had, files) = (fixture.Refs(module), fixture.Head(deep), File.Exists(fetched), FilesUnder(library));
+
+        Assert.Null(repository.FastForward(moved));
+
+        Assert.Equal(to, fixture.Head(module));
+        Assert.Equal("new\n", File.ReadAllText(Path.Combine(module, "new.txt")));
+        Assert.Equal((refs, had), (fixture.Refs(module), File.Exists(fetched)));
+        // Its new commit is in the library's Inner alone, and nothing is fetched down there.
+        Assert.Equal(deepAt, fixture.Head(deep));
+        Assert.Equal(files, FilesUnder(library));
+    }
+
+    [Theory]
+    [InlineData("untracked file")]
+    [InlineData("commit the library lacks")]
+    public void A_submodule_that_cannot_follow_from_its_library_is_left_without_the_commit(string holds)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var to = holds == "commit the library lacks" ? "0123456789012345678901234567890123456789" : Landed(fixture, library);
+        var module = Path.Combine(folder, "Modules", "X");
+        if (holds == "untracked file")
+        {
+            File.WriteAllText(Path.Combine(module, "mine.txt"), "mine\n");
+        }
+
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var moved = Pointing(fixture, repository, commit, to);
+        var at = fixture.Head(module);
+
+        Assert.Null(repository.FastForward(moved));
+
+        Assert.Equal(moved, repository.Head());
+        Assert.Equal(at, fixture.Head(module));
+        Assert.False(fixture.SourceControl.Open(module, Author).HasCommit(to));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void With_no_library_given_a_fill_a_move_and_a_merge_start_the_git_calls_they_did(bool empty)
+    {
+        List<string> Calls(Func<IRepository, IRepository> opened)
+        {
+            using var fixture = new GitSourceControlFixture();
+            var (folder, commit, library, inner) = WithSubmodules(fixture);
+            var to = Pushed(fixture, folder, library, inner);
+            var calls = new List<string>();
+            // Ids and the folders made up for a run differ between the two runs.
+            var repository = opened(new GitSourceControl(arguments =>
+            {
+                calls.Add(Regex.Replace(string.Join(' ', arguments), "[0-9a-f]{8,}", "*"));
+                return null;
+            }).Open(folder, Author));
+            var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+            repository.FillSubmodules(copy.Folder, commit);
+            repository.MoveSubmodule(copy, "Modules/X", to);
+            var moved = repository.CommitAll(copy, new(CommitKind.Merge, "moved"))!;
+            Assert.Null(repository.Merge(moved, new(CommitKind.Merge, "merged")));
+            Assert.Equal(to, fixture.Head(Path.Combine(folder, "Modules", "X")));
+            return calls;
+        }
+
+        var none = empty ? new SubmoduleLibraries("me", []) : null;
+
+        Assert.Equal(Calls(repository => repository), Calls(repository => repository.WithLibraries(() => none)));
     }
 
     private static List<(string File, string Content)> FilesUnder(params string[] folders) =>

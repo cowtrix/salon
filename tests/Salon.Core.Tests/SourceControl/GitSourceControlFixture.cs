@@ -122,6 +122,18 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
         return CommitStaged(repositoryFolder);
     }
 
+    public void UpdateRef(string repositoryFolder, string name, string commit) => Git(repositoryFolder, null, "update-ref", name, commit);
+
+    /// <summary>Every ref of a repository with the id it is at.</summary>
+    public string Refs(string repositoryFolder) => Git(repositoryFolder, null, "for-each-ref", "--format=%(refname) %(objectname)");
+
+    public void Detach(string repositoryFolder) => Git(repositoryFolder, null, "checkout", "--quiet", "--detach");
+
+    public void Checkout(string repositoryFolder, string branch) => Git(repositoryFolder, null, "checkout", "--quiet", branch);
+
+    /// <summary>A linked working copy of a repository in <paramref name="folder"/>, with <paramref name="branch"/> checked out.</summary>
+    public void AddWorktree(string repositoryFolder, string folder, string branch) => Git(repositoryFolder, null, "worktree", "add", "--quiet", folder, branch);
+
     /// <summary>Takes a submodule's files out of a checkout, which leaves its folder empty.</summary>
     public void Deinitialise(string repositoryFolder, string path) => Git(repositoryFolder, null, "submodule", "deinit", "--quiet", "--force", path);
 

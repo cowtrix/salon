@@ -20,12 +20,17 @@ public sealed class SubmoduleTests : IDisposable
     private static readonly string[] FromFolders = ["-c", "protocol.file.allow=always"];
 
     private readonly TestRepo _repo = new();
+    private readonly TempFolder _data = new();
+    private SalonConfig _config = DefaultConfig;
     private readonly string _library = Path.Combine(Path.GetTempPath(), "salon-tests", "lib-" + Guid.NewGuid().ToString("N")[..10]);
 
     public SubmoduleTests()
     {
         GitTemplate.Initialised.CopyTo(_library);
         File.WriteAllText(Path.Combine(_library, "ok.txt"), "pass\n");
+        // What a library that a setting names must hold.
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(_library, SalonConfig.RelativePath))!);
+        File.WriteAllText(Path.Combine(_library, SalonConfig.RelativePath), "{}\n");
         GitTemplate.Run(_library, "add", "--all");
         GitTemplate.Run(_library, "commit", "--quiet", "--message", "library");
     }
@@ -33,6 +38,7 @@ public sealed class SubmoduleTests : IDisposable
     public void Dispose()
     {
         _repo.Dispose();
+        _data.Dispose();
         try
         {
             GitTemplate.Remove(_library);
@@ -53,10 +59,11 @@ public sealed class SubmoduleTests : IDisposable
     }
 
     /// <summary>A build that reads a file of <c>Modules/X</c>, and the submodule it reads.</summary>
-    private void BuildAgainstTheLibrary()
+    private void BuildAgainstTheLibrary(string file = "ok.txt", string word = "pass")
     {
-        var reads = OperatingSystem.IsWindows() ? "findstr /c:pass Modules\\X\\ok.txt" : "grep -q pass Modules/X/ok.txt";
-        _repo.WriteConfig(DefaultConfig with { Checks = new Dictionary<string, string> { ["build"] = reads, ["test"] = DefaultConfig.Checks["test"] } });
+        var reads = OperatingSystem.IsWindows() ? $"findstr /c:{word} Modules\\X\\{file}" : $"grep -q {word} Modules/X/{file}";
+        _config = DefaultConfig with { Checks = new Dictionary<string, string> { ["build"] = reads, ["test"] = DefaultConfig.Checks["test"] } };
+        _repo.WriteConfig(_config);
         _repo.Commit("build against the library");
         AddSubmodules("Modules/X");
     }
@@ -75,12 +82,12 @@ public sealed class SubmoduleTests : IDisposable
     private static readonly Address One = new("TST", "PL", 1);
 
     /// <summary>An approved plan in a repository whose build reads the library.</summary>
-    private PlanLog ApprovedPlan()
+    private PlanLog ApprovedPlan(params string[] also)
     {
         _repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         _repo.Commit("A plan");
         BuildAgainstTheLibrary();
-        PlanApprovals.Approve(_repo.Root, _repo.Source, One, 100_000, ["src/**"], TimeProvider.System);
+        PlanApprovals.Approve(_repo.Root, _repo.Source, One, 100_000, ["src/**", .. also], TimeProvider.System);
         return new PlanLog(_repo.Root, One);
     }
 
@@ -455,6 +462,218 @@ public sealed class SubmoduleTests : IDisposable
         Assert.Contains(PointerConflict.Told([new("Modules/X", one, other)], result.TaskBranch, main), reason);
         var address = TaskState.Fold(events).Address ?? "t";
         Assert.Contains($"merge {main} into {result.TaskBranch} in one merge commit, record that with 'salon update {address}', then retry the task.", reason);
+    }
+
+    /// <summary>
+    /// Lists both repositories on this machine and opts <c>Modules/X</c> in. The source control gives the listed
+    /// library to what it opens.
+    /// </summary>
+    private (LibrarySourceControl Source, string Consumer) Share()
+    {
+        var list = new RepositoryList(_data.Path, _repo.Source);
+        var consumer = list.Add(_repo.Root).Key;
+        OptIn(list.Add(_library).Key);
+        return (new LibrarySourceControl(_repo.Source, _data.Path), consumer);
+    }
+
+    private void OptIn(string library)
+    {
+        _repo.WriteConfig(_config with
+        {
+            SharedSubmodules = new Dictionary<string, SharedSubmoduleConfig> { ["Modules/X"] = new() { Repository = library } },
+        });
+        _repo.Commit("Share the library");
+    }
+
+    private Driver Sharing(LibrarySourceControl source, IAgentProvider provider)
+    {
+        var driver = TestEngine.Driver(_repo.Root, provider, source);
+        driver.DataFolder = _data.Path;
+        return driver;
+    }
+
+    private string Checkout() => _repo.Git("branch", "--show-current").Trim();
+
+    private string SubmoduleHead() => GitTemplate.Run(Path.Combine(_repo.Root, "Modules", "X"), "rev-parse", "HEAD").Trim();
+
+    /// <summary>The library's branches that are kept for a consumer, each with its commit.</summary>
+    private string[] ConsumerBranches() => GitTemplate.Run(_library, "for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads/consumer")
+        .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    [Fact]
+    public async Task A_pointer_moves_to_a_commit_the_listed_library_alone_holds_and_is_built_and_merged()
+    {
+        BuildAgainstTheLibrary("newer.txt", "newer");
+        var (source, consumer) = Share();
+        var main = Checkout();
+        var older = Pointer("HEAD");
+        // Held by the branch checked out in the library, and fetched nowhere.
+        var newer = Commit("newer", older);
+        var provider = new Hands(
+        [
+            new() { Tool = MoveSubmodule.Tool, Select = ["Modules/X", older] },
+            new() { Tool = MoveSubmodule.Tool, Select = ["Modules/X", newer] },
+        ]);
+        var driver = Sharing(source, provider);
+
+        var result = await driver.StartAsync(Writing("Modules/X"), new TaskOptions { TaskId = "t" });
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Equal([$"consumer/{consumer}/{main} {older}"], ConsumerBranches());
+        Assert.Contains("come from the listed library", provider.Answers[0]);
+        Assert.DoesNotContain("in the main checkout", provider.Answers[0]);
+        Assert.Contains($"forward, from {older} to {newer}.", provider.Answers[1]);
+        var told = Assert.Single(provider.Prompts["implement"].ReplaceLineEndings("\n").Split('\n'),
+            line => line.StartsWith("- Submodules whose commits come from the listed library", StringComparison.Ordinal));
+        Assert.Contains("Modules/X", told);
+        Assert.All(_repo.Events("t").OfType<CheckResult>(), check => Assert.Equal(0, check.ExitCode));
+
+        var merged = await driver.DecideAsync(result.TaskId, approve: true);
+
+        Assert.Equal(TaskOutcome.Approved, merged.Outcome);
+        Assert.Empty(merged.LibraryBranchesLeft);
+        Assert.Equal(newer, Pointer("HEAD"));
+        Assert.Equal(newer, SubmoduleHead());
+        Assert.Equal([$"consumer/{consumer}/{main} {newer}"], ConsumerBranches());
+    }
+
+    [Fact]
+    public async Task A_merge_stays_merged_where_the_library_branch_is_checked_out_in_the_library()
+    {
+        AddSubmodules("Modules/X");
+        var (source, consumer) = Share();
+        var main = Checkout();
+        var older = Pointer("HEAD");
+        var newer = Commit("newer", older);
+        var driver = Sharing(source, new Hands([new() { Tool = MoveSubmodule.Tool, Select = ["Modules/X", newer] }]));
+        await driver.StartAsync(Writing("Modules/X"), new TaskOptions { TaskId = "t" });
+        GitTemplate.Run(_library, "checkout", "--quiet", $"consumer/{consumer}/{main}");
+
+        var result = await driver.DecideAsync("t", approve: true);
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal(newer, Pointer("HEAD"));
+        var events = _repo.Events("t");
+        Assert.Single(events.OfType<Merged>());
+        Assert.Empty(events.OfType<MergeHeld>());
+        var left = Assert.Single(events.OfType<LibraryBranchLeft>());
+        Assert.Equal(("Modules/X", main), (left.Path, left.Branch));
+        Assert.Equal([left.Reason], result.LibraryBranchesLeft);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_landed_plan_moves_the_main_checkouts_submodule_and_answers_why_a_library_branch_was_not_set(bool checkedOut)
+    {
+        var (log, source, consumer, newer) = await ShownPlan();
+        var main = Checkout();
+        // A task of a plan sets none, at its start or at its merge into the plan's branch.
+        Assert.Empty(ConsumerBranches());
+        var older = GitTemplate.Run(_library, "rev-parse", $"{newer}~1").Trim();
+        if (checkedOut)
+        {
+            GitTemplate.Run(_library, "checkout", "--quiet", "-b", $"consumer/{consumer}/{main}", older);
+        }
+
+        var repository = source.Open(_repo.Root, new Signature("a", "a@example.com"));
+        var landed = PlanLandings.Approve(repository, One, TimeProvider.System, source);
+
+        Assert.Null(landed.Held);
+        Assert.Equal(newer, Pointer("HEAD"));
+        Assert.Equal(newer, SubmoduleHead());
+        Assert.Single(log.Read().OfType<LandingMerged>());
+        var left = log.Read().OfType<LandingLibraryLeft>().ToList();
+        Assert.Equal(checkedOut ? 1 : 0, left.Count);
+        Assert.Equal(left.Select(e => e.Reason), landed.LibraryBranchesLeft);
+        // A branch checked out in the library stays where it was made.
+        Assert.Equal([$"consumer/{consumer}/{main} {(checkedOut ? older : newer)}"], ConsumerBranches());
+    }
+
+    [Fact]
+    public async Task A_landing_cut_off_before_its_library_branch_was_set_is_repaired_by_the_next_run()
+    {
+        var (log, source, consumer, newer) = await ShownPlan();
+        var main = Checkout();
+        var shown = log.State().Landing!;
+        var repository = source.Open(_repo.Root, new Signature("a", "a@example.com"));
+        // Approved and merged, and cut off before it was recorded.
+        log.Append(TimeProvider.System, _ => new LandingApproved { Gate = "b", Commit = shown.Commit });
+        using var temp = new TempFolder();
+        var copy = repository.AddWorkingCopy(Path.Combine(temp.Path, "copy"), shown.Commit);
+        const string document = "docs/salon/plans/TST-PL-1-a-plan.md";
+        File.WriteAllText(Path.Combine(copy.Folder, document), Plans.Tick(One, File.ReadAllText(Path.Combine(copy.Folder, document)), ["b"]));
+        var ticked = repository.CommitFile(copy, document, TestMessages.Said("tick"));
+        repository.RemoveWorkingCopy(copy.Folder);
+        Assert.Null(repository.Merge(ticked, TestMessages.Said("land")));
+        var scheduler = TestEngine.PlanScheduler(_repo.Root, source);
+
+        // The first pass brings the plan's branch up to the merge, and the second records the landing.
+        scheduler.Next(DateTimeOffset.UtcNow);
+        scheduler.Next(DateTimeOffset.UtcNow);
+
+        Assert.Single(log.Read().OfType<LandingMerged>());
+        Assert.Equal([$"consumer/{consumer}/{main} {newer}"], ConsumerBranches());
+
+        // Cut off after it was recorded: what the next task of no plan starts from is set.
+        GitTemplate.Run(_library, "branch", "--quiet", "-D", $"consumer/{consumer}/{main}");
+
+        await Sharing(source, new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "next" });
+
+        Assert.Equal([$"consumer/{consumer}/{main} {newer}"], ConsumerBranches());
+        Assert.Empty(_repo.Events("next").OfType<LibraryBranchLeft>());
+    }
+
+    [Fact]
+    public void A_setting_changed_or_broken_after_opening_is_seen_and_fails_no_merge()
+    {
+        AddSubmodules("Modules/X");
+        var list = new RepositoryList(_data.Path, _repo.Source);
+        var consumer = list.Add(_repo.Root).Key;
+        var library = list.Add(_library).Key;
+        var main = Checkout();
+        var older = Pointer("HEAD");
+        var newer = Commit("newer", older);
+        var repository = new LibrarySourceControl(_repo.Source, _data.Path).Open(_repo.Root, new Signature("a", "a@example.com"));
+        Assert.Empty(repository.SetLibraryBranches(main));
+        Assert.Empty(ConsumerBranches());
+
+        OptIn(library);
+
+        Assert.Empty(repository.SetLibraryBranches(main));
+        Assert.Equal([$"consumer/{consumer}/{main} {older}"], ConsumerBranches());
+
+        _repo.Git("checkout", "--quiet", "-b", "moved");
+        _repo.Git("update-index", "--cacheinfo", $"160000,{newer},Modules/X");
+        _repo.Git("commit", "--quiet", "--message", "moved");
+        var moved = _repo.Git("rev-parse", "HEAD").Trim();
+        _repo.Git("checkout", "--quiet", main);
+        File.WriteAllText(Path.Combine(_repo.Root, SalonConfig.RelativePath), "{ broken");
+
+        Assert.Null(repository.Merge(moved, TestMessages.Said("merge")));
+        Assert.Empty(repository.SetLibraryBranches(main));
+        Assert.Equal(newer, Pointer("HEAD"));
+    }
+
+    /// <summary>A plan whose one task moved the pointer to a commit that the library alone holds, its gate shown.</summary>
+    private async Task<(PlanLog Log, LibrarySourceControl Source, string Consumer, string Newer)> ShownPlan()
+    {
+        var log = ApprovedPlan("Modules/**");
+        var (source, consumer) = Share();
+        var older = Pointer("HEAD");
+        var newer = Commit("newer", older);
+        var driver = Sharing(source, new Hands([new() { Tool = MoveSubmodule.Tool, Select = ["Modules/X", newer] }]));
+        await driver.StartAsync(Writing("Modules/X"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+        var scheduler = TestEngine.PlanScheduler(_repo.Root, source);
+        // The first pass takes in what the checked-out branch gained and checks it. The gate is shown by the second.
+        for (var pass = 0; pass < 2 && log.State().Landing is null; pass++)
+        {
+            scheduler.Next(DateTimeOffset.UtcNow);
+            Assert.Null(await scheduler.CheckAsync(One));
+        }
+
+        Assert.NotNull(log.State().Landing);
+        return (log, source, consumer, newer);
     }
 
     /// <summary>An agent with no file tools of its own, which makes these calls and then writes what the check looks for.</summary>

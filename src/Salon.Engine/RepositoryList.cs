@@ -164,6 +164,9 @@ public sealed class RepositoryList(string dataFolder, Salon.SourceControl.ISourc
     internal static bool Same(ListedRepository one, ListedRepository other) =>
         one.Key == other.Key && SamePath(Normalise(one.Path), Normalise(other.Path));
 
+    /// <summary>Whether the listed repository is the one of that folder.</summary>
+    internal static bool IsAt(ListedRepository listed, string folder) => SamePath(Normalise(listed.Path), Normalise(folder));
+
     private static string MainCheckout(string folder, Salon.SourceControl.ISourceControl sourceControl)
     {
         if (!Directory.Exists(folder))

@@ -84,6 +84,7 @@ internal static class PlanSquashes
         while (true)
         {
             LandingMerged? finished = null;
+            string? into = null;
             var recorded = log.Append(time, state =>
             {
                 if (!CutOff(repository, state))
@@ -91,6 +92,7 @@ internal static class PlanSquashes
                     return decide(state);
                 }
 
+                into = state.Into;
                 finished = Finish(repository, log.Plan, state, out var why);
                 if (why is not null)
                 {
@@ -105,6 +107,7 @@ internal static class PlanSquashes
                 return recorded;
             }
 
+            LibraryBranches.OfLanding(repository, log, time, into!);
             posts.Landed(repository, log.Plan, finished);
             looks.Sweep(repository.MainRootFolder);
         }

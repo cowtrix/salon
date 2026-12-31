@@ -1896,6 +1896,10 @@ public sealed class Program
             Out.WriteLine(merge.Done
                 ? $"merged into {merge.Into} at {merge.Commit}"
                 : $"not merged: {merge.Problem} When that is seen to: salon merge {result.TaskId}");
+            foreach (var why in result.LibraryBranchesLeft)
+            {
+                Out.WriteLine(why);
+            }
         }
 
         return result.Outcome switch

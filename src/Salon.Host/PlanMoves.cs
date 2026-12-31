@@ -143,7 +143,7 @@ public sealed class PlanMoves(
         {
             var document = opened.FileExistsAt(commit, PlanSummary.PathOf(plan)) ? PlanSummary.PathOf(plan) : null;
             var summary = document is null ? "" : $" That was its last gate. Its summary: {document}";
-            string[] warnings = [.. landed.NotTicked, .. landed.NotFinished];
+            string[] warnings = [.. landed.NotTicked, .. landed.NotFinished, .. landed.LibraryBranchesLeft];
             var left = string.Concat(warnings.Select(why => $" {why}"));
             var gate = state.Landed[^1].Gate;
             var at = commit[..Math.Min(12, commit.Length)];

@@ -85,6 +85,9 @@ public sealed record TaskResult(string TaskId, TaskOutcome Outcome, string TaskD
     /// <summary>Where an approved task's branch stands; null when no merge was tried.</summary>
     public MergeStanding? Merge { get; init; }
 
+    /// <summary>Why libraries' branches were not set once the task was merged. The merge stands all the same.</summary>
+    public IReadOnlyList<string> LibraryBranchesLeft { get; init; } = [];
+
     /// <summary>A person ended the task without its work being accepted.</summary>
     public bool Declined { get; init; }
 
@@ -398,6 +401,13 @@ public sealed class Driver
         }
 
         var head = plan?.Tip ?? _repo.Head();
+        var list = DataFolder is null ? null : new RepositoryList(DataFolder, _sourceControl);
+        if (SharedSubmodules.Resolve(config.SharedSubmodules, _repo.MainRootFolder, list, () => _repo.ReadFileAt(head, ".gitmodules"))
+            is SharedSubmodules.Unresolved unresolved)
+        {
+            throw new SalonSetupException(SetupError.ConfigInvalid, unresolved.Reason);
+        }
+
         var builds = options.Builds.Count > 0 ? PlanTasks.ForBuilding(_repo, options.Builds, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
         IReadOnlyList<(Address Plan, string Document)>? rewrites = options.Rewrites is not null ? PlanTasks.ForRewriting(_repo, options.Rewrites, workflow.Id, Addresses.PrefixFor(config.Prefix, Path.GetFileName(_repo.RootFolder)), head, _archives.For(_repo.RootFolder)) : null;
         (Address Plan, string Document)? rewrite = rewrites?[0];
@@ -552,6 +562,13 @@ public sealed class Driver
             _repo.DeleteBranch(info.TaskBranch, head);
             _planTasks.Drop(plan?.Log, taskId, "It could not be started.", neverBegan: true);
             throw;
+        }
+
+        // Repairs a landing cut off before its libraries' branches were set. The branch is asked for only with the
+        // setting, so that a repository without it starts the same git calls.
+        if (plan is null && config.SharedSubmodules is { Count: > 0 } && _repo.CheckedOutBranch() is { } from)
+        {
+            LibraryBranches.OfTask(_repo, from, e => task.Append(e));
         }
 
         held.BeginDriving();
@@ -2473,6 +2490,8 @@ public sealed class Driver
         {
             SummaryCommit = _store.ReadAll().OfType<SummaryRecorded>().LastOrDefault()?.Commit,
             Merge = State.Merge,
+            // After the merge's record only: those of the task's start are not the merge's.
+            LibraryBranchesLeft = [.. _store.ReadAll().SkipWhile(e => e is not Merged).OfType<LibraryBranchLeft>().Select(left => left.Reason)],
             Declined = State.GivenUp,
             Paused = State.Outcome == TaskOutcome.Paused ? _store.ReadAll().OfType<TaskPaused>().LastOrDefault() : null,
             StepStop = State.StepStop,
@@ -2555,6 +2574,7 @@ public sealed class Driver
         private void RecordMergedOfNoPlan(Merged merged)
         {
             Append(merged);
+            LibraryBranches.OfTask(Repo, merged.Into, e => Append(e));
             if (State.BaseCommit is { } began)
             {
                 StrandedWaits.Landed(Repo, driver._time, driver.Posts, began, merged.Commit);

@@ -204,7 +204,11 @@ public interface IRepository
     /// Where the merge changed the pointer of a submodule, the submodule's checkout there is moved to the new commit,
     /// detached, if it was at the old one and holds no uncommitted change, an untracked file included; so on into the
     /// submodules within it. Otherwise it is left as it is, as is one that the merge adds or removes or that is not
-    /// initialised, and the merge is done all the same: nothing about a submodule refuses it or throws. Nothing is fetched.
+    /// initialised, and the merge is done all the same: nothing about a submodule refuses it or throws.
+    /// Nothing is fetched, but into a submodule with a library (<see cref="WithLibraries"/>) that passes those tests and
+    /// lacks the new commit: the commit is first fetched into it from the library's folder. That fetch moves no branch, tag
+    /// or remote-tracking ref of the submodule and fetches nothing of the submodules within it, which follow as above with
+    /// what they hold: one that lacks its commit is left. A fetch that fails leaves the submodule as it was.
     /// Every member that commits with a <see cref="CommitMessage"/>, but <see cref="CommitStaged"/>, checks it as
     /// salon's before anything is staged, written or merged, throws <see cref="CommitMessageException"/> where it does
     /// not hold together, and marks the first line as salon's.
@@ -337,11 +341,14 @@ public interface IRepository
     /// own files, and answers each submodule, saying whether it was filled. A submodule is a pointer in the commit's tree
     /// that the folder's <c>.gitmodules</c> names. It is filled at the commit recorded there, from the repository at the
     /// same path in the main checkout, and so are the submodules within it. One that the main checkout never initialised
-    /// is left as it is and answered as not filled, and nothing within it is answered. Nothing is fetched, initialised or
-    /// registered, and the main checkout and its submodules are only read. Where the folder holds no
+    /// is left as it is and answered as not filled, and nothing within it is answered. A submodule with a library
+    /// (<see cref="WithLibraries"/>) is filled from the library's folder instead, also where the main checkout never
+    /// initialised it, and those within it from the submodules of that folder. Nothing is fetched, initialised or
+    /// registered, and the main checkout, its submodules and the libraries are only read. Where the folder holds no
     /// <c>.gitmodules</c>, nothing is answered and the commit is not looked at.
-    /// Throws when the commit is not there, or a recorded commit is not in its submodule's repository; other submodules
-    /// may have been filled by then.
+    /// Throws when the commit is not there, or a recorded commit is not in the repository it would be read from; other
+    /// submodules may have been filled by then. For a library, and within it, the message names that repository's folder
+    /// and says to fetch there.
     /// </summary>
     IReadOnlyList<Submodule> FillSubmodules(string folder, string commit);
 
@@ -350,6 +357,37 @@ public interface IRepository
     /// the <c>.gitmodules</c> of that commit, with the pointer there. Throws when the commit is not there.
     /// </summary>
     IReadOnlyList<SubmodulePointer> SubmodulesAt(string commit, IReadOnlyList<string> paths);
+
+    /// <summary>
+    /// This repository with libraries: one that asks <paramref name="libraries"/> whenever a member needs them, and keeps
+    /// no answer from one call of a member to the next. Neither opening nor this call asks. The function answers null
+    /// where there is none, and does not throw. A library stands for the submodule at its path from the top, not for one
+    /// of the same path further down: <see cref="FillSubmodules"/>, <see cref="MoveSubmodule"/>, <see cref="PutBack"/>,
+    /// <see cref="Merge"/> and <see cref="FastForward"/> say what they read from its folder, which they only read.
+    /// <see cref="SetLibraryBranches"/> alone writes there. Where the function gives no library, every member does as it
+    /// does without this.
+    /// </summary>
+    IRepository WithLibraries(Func<SubmoduleLibraries?> libraries);
+
+    /// <summary>
+    /// Sets, in each library (<see cref="WithLibraries"/>), the branch
+    /// <c>consumer/&lt;the consumer's key&gt;/&lt;<paramref name="branch"/>&gt;</c> to the pointer that the tip of this
+    /// repository's <paramref name="branch"/> records for the library's submodule, whatever is checked out here. A branch
+    /// that is missing is created. A library whose submodule that commit does not record is left as it is.
+    /// <para>
+    /// Where the pointer is not ahead of the commit the library's branch stood at, that commit is first kept there under
+    /// a name of its own for the consumer's key and the commit. No other branch of the library is written, nothing is
+    /// pushed, and no file, index or HEAD there changes.
+    /// </para>
+    /// <para>
+    /// Answers each library whose branch was not set, and why; an empty answer says that nothing is left to do. Among the
+    /// reasons: the branch is checked out in the library or in a linked working copy of it, or another branch there blocks
+    /// its name. A branch already at the pointer is none, checked out or not. One library that cannot be set does not stop
+    /// the next. Does not throw for the state of a repository: a branch that is not here, a library's folder that is gone or
+    /// lacks the pointer's commit, and a failing source control are each answered. With no library, nothing is looked at.
+    /// </para>
+    /// </summary>
+    IReadOnlyList<LibraryBranchNotSet> SetLibraryBranches(string branch);
 
     // Working copies. Everything below only makes sense where a repository can have working copies of a commit
     // in folders of their own, apart from the main checkout, each changed and committed without touching it.
@@ -391,6 +429,13 @@ public interface IRepository
     /// Throws, with nothing changed, where the path is no submodule, the main checkout never initialised it, the name is
     /// no commit there, the submodule's repository has a remote and no remote-tracking branch holds the commit, or a
     /// submodule within it records a commit that its repository lacks.
+    /// <para>
+    /// For a submodule with a library (<see cref="WithLibraries"/>), the library's folder is read in place of the
+    /// repository in the main checkout, which need not be initialised: the name is looked up there, and the files come
+    /// from there. In place of the rule of a remote, it throws unless the commit is held by the branch checked out in that
+    /// folder, a remote-tracking branch there, or a branch <c>consumer/&lt;the consumer's key&gt;/…</c> there, remote or
+    /// no remote. It throws too where the folder lacks the commit the pointer is at.
+    /// </para>
     /// </summary>
     SubmoduleMove MoveSubmodule(WorkingCopy copy, string path, string commit);
 
@@ -400,7 +445,7 @@ public interface IRepository
     /// and, with nothing put back, where a path runs through a folder that is a link.
     /// <para>
     /// A submodule's path puts back the pointer, and in place of all that is in its folder the files of the commit it
-    /// records, as <see cref="FillSubmodules"/> writes them.
+    /// records, as <see cref="FillSubmodules"/> writes them, a library's from its folder.
     /// </para>
     /// <para>
     /// Where the file system takes two cases of a name for one, the two paths of a rename of nothing but case are one

@@ -208,7 +208,10 @@ Notices when something waits:
   the submodule's folder. It refuses a path that is no submodule, a submodule's path outside
   where the step may write or protected, a submodule that the main checkout has not initialised,
   a commit that is not there, and, where the submodule has a remote, a commit that no
-  remote-tracking branch holds. A refused call changes nothing. See "Git submodules" in
+  remote-tracking branch holds. For a submodule opted in with `sharedSubmodules`, it reads the
+  listed library's folder instead: the main checkout need not have initialised the submodule,
+  and the commit must be held by the branch checked out there, a remote-tracking branch there or
+  a branch `consumer/<key>/…` there. A refused call changes nothing. See "Git submodules" in
   [workflows.md](workflows.md).
 - `docs/salon/salon.json` may have a `rights` section naming what else a repository offers. A
   step is granted such a right only in its workflow or proposal, and approving the proposal is

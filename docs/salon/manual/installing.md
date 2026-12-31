@@ -21,7 +21,9 @@ dotnet run --project src/Salon.Cli -- install    the first install on a machine,
 - A commit's submodules are built with it, at the commits it records, from those of the main
   checkout. Nothing is fetched. A submodule not initialised there is named in the output, and the
   build is made without its files. Where a submodule lacks its recorded commit, the install stops
-  and says which `git fetch` to run.
+  and says which `git fetch` to run. A submodule opted in with `sharedSubmodules` is built from
+  the listed library's folder instead, also where the main checkout never initialised it: see
+  "Git submodules" in [workflows.md](workflows.md).
 - **An install does not change a server that runs.** It keeps the build it started with until it
   is started again, and [its page says so](server.md).
 - **Run the slow tests before installing**, while the machine is quiet:

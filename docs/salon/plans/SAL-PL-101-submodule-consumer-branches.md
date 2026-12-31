@@ -169,13 +169,13 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
 
 ## Steps
 
-- [ ] [[a]] {human} **Time a submodule fill on project-nova.** Do the trial of `SAL-PL-92e` and
+- [x] [[a]] {human} **Time a submodule fill on project-nova.** Do the trial of `SAL-PL-92e` and
   mark `SAL-PL-92e` done: note how long a worktree takes to appear, how large the worktree is, and
   that `git status` and `git submodule status` in the main checkout are unchanged. Press Fail step,
   and this plan is reshaped, where a worktree takes over a minute to appear, the filled submodules
   add over 1 GB, or the main checkout changed. A fill is paid at every attempt and check step, so
   such a result means salon must reuse a fill before anything here is built.
-- [ ] [[b]] {after a} **Opt-in setting for shared submodules.** `SalonConfig` and `SalonJson`
+- [x] [[b]] {after a; by SAL-TK-1176} **Opt-in setting for shared submodules.** `SalonConfig` and `SalonJson`
   (`src/Salon.Core/`) gain the setting of choice 87 of SAL-TK-1097,
   `"sharedSubmodules": { "Modules/X": { "repository": "<listed key>" } }`, which names, for a
   submodule's path, the listed repository behind the submodule. A new resolver in `Salon.Engine`
@@ -188,7 +188,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   the simulated repository where it can say it.
   - Files: `src/Salon.Core/SalonConfig.cs`, `src/Salon.Core/SalonJson.cs`, `src/Salon.Engine/**`, `tests/Salon.Core.Tests/**`, `tests/Salon.Engine.Tests/**`, `docs/salon/manual/workflows.md`
   - Same file: the open steps of SAL-PL-85, SAL-PL-86, SAL-PL-96, SAL-PL-98, SAL-PL-99 and SAL-PL-100 change other settings and other behaviour in these files, so a merge settles neighbouring lines.
-- [ ] [[c]] {after b; large} **Source control reads a listed library.** `IRepository` gains a
+- [x] [[c]] {after b; by SAL-TK-1178; large} **Source control reads a listed library.** `IRepository` gains a
   member that takes a function which gives the consumer's listed key and its libraries, each a
   submodule's path and the folder of its repository. The member answers a repository that asks
   the function whenever a member needs the libraries. `SAL-PL-101d` and `SAL-PL-101h` use the
@@ -206,7 +206,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   otherwise than today.
   - Files: `src/Salon.SourceControl.Abstractions/**`, `src/Salon.SourceControl.Git/GitSourceControl.cs`, `src/Salon.SourceControl.Simulated/SimulatedRepository.cs`, `tests/Salon.Core.Tests/SourceControl/**`
   - Same file: `SAL-PL-99a`, `SAL-PL-99b` and `SAL-PL-99c` change what a pause does, and `SAL-PL-100c` belongs to the trial of a guard on where registered things are constructed. This step changes what source control reads, so a merge settles neighbouring edits.
-- [ ] [[d]] {after c} **Library branch mirrors the pointer.** A member of the repository opened
+- [x] [[d]] {after c; by SAL-TK-1181} **Library branch mirrors the pointer.** A member of the repository opened
   with libraries takes a branch of the consumer and sets, in each library, the branch
   `consumer/<consumer's key>/<the consumer's branch>` (choice 88 of SAL-TK-1097) to the pointer
   that the consumer's branch records. The member creates the library branch where it is missing.
@@ -220,7 +220,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   or a commit lost by that; a checked-out branch moved.
   - Files: `src/Salon.SourceControl.Abstractions/**`, `src/Salon.SourceControl.Git/GitSourceControl.cs`, `src/Salon.SourceControl.Simulated/SimulatedRepository.cs`, `tests/Salon.Core.Tests/SourceControl/**`
   - Same file: `SAL-PL-99a`, `SAL-PL-99b` and `SAL-PL-99c` change what a pause does, and `SAL-PL-100c` belongs to the trial of a guard on where registered things are constructed. This step changes which library branches salon writes, so a merge settles neighbouring edits.
-- [ ] [[e]] {after d; large} **Engine works from the listed library.** `Salon.Engine` gains an
+- [x] [[e]] {after d; by SAL-TK-1183; large} **Engine works from the listed library.** `Salon.Engine` gains an
   `ISourceControl` that wraps another and gives every repository it opens the function of
   `SAL-PL-101c`, which reads the setting of the main checkout's `salon.json` through the
   resolver of `SAL-PL-101b`. `src/Salon.Cli/Composition.cs` registers the wrapper in place of
@@ -250,7 +250,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   before the library branch was set that the next run does not repair.
   - Files: `src/Salon.Engine/**`, `src/Salon.Cli/**`, `src/Salon.Host/PlanMoves.cs`, `src/Salon.Core/Events.cs`, `src/Salon.Core/PlanRun.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/Texts/submodules.md`, `tests/Salon.Engine.Tests/**`, `tests/Salon.Core.Tests/**`, `docs/salon/manual/**`
   - Same file: the open steps of SAL-PL-85, SAL-PL-86, SAL-PL-96, SAL-PL-98 and SAL-PL-99 that change these files do so for sessions, waits, icons, forks that hold work and pauses, and `SAL-PL-100c` belongs to the trial of a guard on where registered things are constructed. This step changes what the registered source control reads, and records a library branch that was not set.
-- [ ] [[f]] {after e; gate} **Listed libraries are read.** Judge from the accounts whether an
+- [x] [[f]] {after e; gate} **Listed libraries are read.** Judge from the accounts whether an
   opted-in submodule is filled, moved, followed and mirrored from the listed library, and whether a
   repository that has not opted in is unchanged.
   - Read: account of SAL-PL-101c

@@ -55,6 +55,24 @@ public enum PointerWay
 public sealed record SubmoduleMove(string From, string To, PointerWay Way, IReadOnlyList<string> Subjects);
 
 /// <summary>
+/// A library behind a submodule: the submodule's <see cref="Path"/> from the top, with forward slashes, and the
+/// <see cref="Folder"/> of the library's own repository.
+/// </summary>
+public sealed record SubmoduleLibrary(string Path, string Folder);
+
+/// <summary>
+/// The libraries of a repository, as <see cref="IRepository.WithLibraries"/> is told them. <see cref="Consumer"/> is the key
+/// the repository itself is listed by, which its branches in a library are named with: <c>consumer/&lt;key&gt;/…</c>.
+/// </summary>
+public sealed record SubmoduleLibraries(string Consumer, IReadOnlyList<SubmoduleLibrary> Libraries);
+
+/// <summary>
+/// A library whose branch <see cref="IRepository.SetLibraryBranches"/> did not set: the submodule's <see cref="Path"/> from
+/// the top, and <see cref="Why"/>, in words a person can act on.
+/// </summary>
+public sealed record LibraryBranchNotSet(string Path, string Why);
+
+/// <summary>
 /// A working copy of a commit in a folder of its own, made by <see cref="IRepository.AddWorkingCopy"/>.
 /// <see cref="Folder"/> is where it is. <see cref="Token"/> is what the implementation recorded when it was made, so that
 /// nothing written into the folder afterwards can redirect later operations; callers keep it and pass it back whole.

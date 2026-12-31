@@ -105,6 +105,12 @@ public static class PromptBuilder
                 ["all"] = Listed(submodules.Select(submodule => submodule.Path)),
                 ["empty"] = empty.Count > 0 ? Listed(empty) : "none",
             })).Append('\n');
+
+            var shared = submodules.Select(submodule => submodule.Path).Where(path => config?.SharedSubmodules?.ContainsKey(path) == true).ToList();
+            if (shared.Count > 0)
+            {
+                sb.Append(Texts.Fill("submodules-shared", new Dictionary<string, string> { ["shared"] = Listed(shared) })).Append('\n');
+            }
         }
 
         if (step.Kind == StepKind.Author)

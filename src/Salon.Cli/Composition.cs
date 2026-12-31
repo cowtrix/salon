@@ -65,7 +65,10 @@ internal static class Composition
         .AddSingleton<TaskEvals>()
         .AddSingleton<PlanCheckFactory>()
         .AddSingleton<StatusCommandFactory>()
-        .AddSingleton<ISourceControl, GitSourceControl>()
+        .AddSingleton<GitSourceControl>()
+        // The data folder is taken when this is made, as a caller may have replaced it.
+        .AddSingleton<ISourceControl>(services => new LibrarySourceControl(
+            services.GetRequiredService<GitSourceControl>(), services.GetRequiredService<DataFolder>().Path))
         .AddSingleton(TimeProvider.System)
         .AddSingleton(_ => new DataFolder(SalonHome.Root))
         .AddSingleton(services => new BoardPosts(

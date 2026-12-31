@@ -2013,17 +2013,21 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         var started = _append(new ToolCallStarted { StepId = _step.Id, Attempt = _attempt, Tool = MoveSubmodule.Tool, Select = Shown(given) });
         Wrote(path);
         _files?.Replaced(path);
-        var text = Told(path, move);
+        var text = Told(path, move, _config.SharedSubmodules?.GetValueOrDefault(path)?.Repository);
         _append(Finished(started, 0, text, ToolCallFinished.Completed));
         return new ToolCallResult(text, 0);
     }
 
-    private static string Told(string path, SubmoduleMove move)
+    /// <param name="library">The listed key of the repository the submodule's commits come from; null where they come from the main checkout.</param>
+    private static string Told(string path, SubmoduleMove move, string? library)
     {
         // Git counts this as forward with no commits between. A name such as origin/main that was not fetched of late ends here.
         if (move.From == move.To)
         {
-            return $"The pointer of '{path}' is already at commit {move.To}. Nothing was moved. What brings a newer commit of the library is 'git -C {path} fetch' in the main checkout.";
+            var newer = library is null
+                ? $"What brings a newer commit of the library is 'git -C {path} fetch' in the main checkout."
+                : $"The commits of '{path}' come from the listed library '{library}'. What brings a newer commit of its remote is 'git fetch' in that library's folder.";
+            return $"The pointer of '{path}' is already at commit {move.To}. Nothing was moved. {newer}";
         }
 
         var (way, commits) = move.Way switch

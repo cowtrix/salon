@@ -35,6 +35,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(TurnModelsReported), "turnModelsReported")]
 [JsonDerivedType(typeof(SessionCompressed), "sessionCompressed")]
 [JsonDerivedType(typeof(SessionCompressionFailed), "sessionCompressionFailed")]
+[JsonDerivedType(typeof(LibraryBranchLeft), "libraryBranchLeft")]
 [JsonDerivedType(typeof(ScopeViolation), "scopeViolation")]
 [JsonDerivedType(typeof(FilesPutBack), "filesPutBack")]
 [JsonDerivedType(typeof(CheckResult), "checkResult")]
@@ -1247,6 +1248,24 @@ public sealed record SessionCompressed : TaskEvent
     public long? TokensAfter { get; init; }
 
     /// <summary>Only shown: no fold acts on it. What a requested compression changes is in the prompt the driver builds.</summary>
+    public override bool Passable => true;
+}
+
+/// <summary>
+/// A library's branch for a branch of this repository was not set to the pointer of its submodule. It holds nothing:
+/// what was merged stays merged, and the task goes on.
+/// </summary>
+public sealed record LibraryBranchLeft : TaskEvent
+{
+    /// <summary>The submodule's path.</summary>
+    public required string Path { get; init; }
+
+    /// <summary>This repository's branch, whose pointer the library's branch was to be set to.</summary>
+    public required string Branch { get; init; }
+
+    public required string Reason { get; init; }
+
+    /// <summary>Only told: no fold acts on it.</summary>
     public override bool Passable => true;
 }
 

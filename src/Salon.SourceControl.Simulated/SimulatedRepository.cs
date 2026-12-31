@@ -508,6 +508,11 @@ internal sealed class SimulatedRepository(Store store, string root, Signature au
     public SubmoduleMove MoveSubmodule(WorkingCopy copy, string path, string commit) =>
         throw new SourceControlException($"'{path}' is no submodule of this repository.");
 
+    // With no submodule there is no library to read, so none is ever asked for.
+    public IRepository WithLibraries(Func<SubmoduleLibraries?> libraries) => this;
+
+    public IReadOnlyList<LibraryBranchNotSet> SetLibraryBranches(string branch) => [];
+
     public WorkingCopy AddWorkingCopy(string folder, string commit) => Locked(() =>
     {
         var found = store.Find(commit);

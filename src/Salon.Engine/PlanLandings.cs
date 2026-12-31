@@ -15,6 +15,9 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
     /// <summary>Why the plan is finished by this landing and was not moved to <c>done/</c>; empty otherwise.</summary>
     public IReadOnlyList<string> NotFinished { get; init; } = [];
 
+    /// <summary>Why libraries' branches were not set to what this landing left. The landing stands all the same.</summary>
+    public IReadOnlyList<string> LibraryBranchesLeft { get; init; } = [];
+
     /// <summary>It waits for its turn in the queue of the repository's branch.</summary>
     public bool Queued { get; init; }
 }
@@ -664,8 +667,9 @@ public sealed class PlanLandings(
 
         if (recorded is LandingMerged merged)
         {
+            var left = LibraryBranches.OfLanding(repository, log, time, log.State().Into!);
             posts.Landed(repository, log.Plan, merged);
-            landed = landed with { NotFinished = PlanFinishing.OfItself(repository, log.Plan, landedWork) };
+            landed = landed with { NotFinished = PlanFinishing.OfItself(repository, log.Plan, landedWork), LibraryBranchesLeft = left };
             looks.Sweep(repository.MainRootFolder);
         }
 

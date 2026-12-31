@@ -364,6 +364,25 @@ public static class SalonJson
             throw Bad("contextFiles", $"contextFiles names '{outside}', which is not a path inside the repository.");
         }
 
+        // Left out reads as null too, so a written null is told apart in the document.
+        if (config.SharedSubmodules is null && document is JsonObject given && given.ContainsKey("sharedSubmodules"))
+        {
+            throw Bad("sharedSubmodules", "sharedSubmodules is null.");
+        }
+
+        foreach (var (path, shared) in config.SharedSubmodules ?? new Dictionary<string, SharedSubmoduleConfig>())
+        {
+            if (string.IsNullOrWhiteSpace(path) || LeavesRepository(path))
+            {
+                throw Bad("sharedSubmodules", $"sharedSubmodules names '{path}', which is not a path inside the repository.");
+            }
+
+            if (string.IsNullOrWhiteSpace(shared?.Repository))
+            {
+                throw Bad("sharedSubmodules", $"sharedSubmodules must give '{path}' a repository: the key of a listed repository.");
+            }
+        }
+
         if (config.Scopes is null)
         {
             throw Bad("scopes", "scopes is null.");

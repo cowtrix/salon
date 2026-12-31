@@ -925,6 +925,7 @@ public sealed class PlanCheck
             }
 
             Say(landed.NotFinished);
+            Say(landed.LibraryBranchesLeft);
 
             return Program.Ok;
         }

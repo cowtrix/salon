@@ -402,7 +402,7 @@ internal sealed class StepToolCalls
         CallWithPairs(accessor, CopyFiles.Move, pairs, cancellationToken);
 
     [McpServerTool(Name = MoveSubmodule.Tool)]
-    [Description("Moves a submodule's pointer to a commit of its library, and puts that commit's files in the submodule's folder. Refused are a submodule's path outside where this step may write, a commit that the main checkout does not have or that is not pushed, and a submodule that is not initialised. A refused call changes nothing. The answer gives the old id, the new id and the commits' subjects.")]
+    [Description("Moves a submodule's pointer to a commit of its library, and puts that commit's files in the submodule's folder. Refused is a submodule's path outside where this step may write. For a submodule whose commits come from the main checkout, also refused are a commit that the main checkout does not have or that is not pushed, and a submodule that is not initialised. For one whose commits come from the listed library, as the step's prompt says, the commit is looked for in that library instead: it need not be pushed, and the main checkout need not have initialised the submodule. A refused call changes nothing. The answer gives the old id, the new id and the commits' subjects.")]
     public static Task<string> MovePointer(
         IHttpContextAccessor accessor,
         [Description("The submodule's path, relative to the working directory, such as Modules/X.")] string path,

@@ -306,7 +306,8 @@ filled from the submodule of the main checkout, at the commit the worktree's com
 Salon fetches nothing. A submodule that the main checkout has not initialised stays an empty
 folder. Where the submodule's repository does not hold the recorded commit, no agent and no
 check starts, and the message names the `git fetch` to run in the main checkout. The worktrees
-salon makes only to write a plan's document are not filled.
+salon makes only to write a plan's document are not filled. A submodule that the repository has
+opted in, as below, is filled from the listed library instead.
 
 Where salon merges or fast-forwards in the main checkout and a submodule's pointer changes, it
 checks out the new commit, detached, in the submodule there, and in the same way in the
@@ -339,6 +340,9 @@ second task brings the change here:
 6. Checks and reviews see the new commit's files. Approve the task, and the main checkout
    follows the pointer as above.
 
+For a submodule that is opted in, as below, steps 2 and 3 are not needed: the commit comes from
+the library's folder.
+
 `move_submodule` is given to a step that holds the `write` right, in a repository with a
 submodule. It puts the new commit's files in the submodule's folder, with those of the
 submodules within it, and stages the pointer. The answer and the log give the old id, the new
@@ -354,6 +358,8 @@ repository, not here. The tool refuses these, and changes nothing:
 - where that submodule has a remote, a commit that no remote-tracking branch holds, as another
   clone could not get it;
 - a commit that records, for a submodule within it, a commit that is not there.
+
+For a submodule that is opted in, these differ, as below.
 
 The Desk's answer on the repository's state names each submodule, and says that a change to a
 library is a task in the library's repository, then a task here that moves the pointer.
@@ -373,6 +379,55 @@ branch cannot take in the repository's branch. To merge one:
    a plan, merge the repository's branch into the plan's branch, in one merge commit, and not
    the other way round, which would land the plan's work without its gate. The server finds
    the merge on the plan's branch.
+
+A repository can opt in, per submodule, to sharing it with the listed repository behind it, with
+`sharedSubmodules` in its `salon.json`. Each entry names a submodule's path, as `.gitmodules`
+gives it, and the repository:
+
+```json
+"sharedSubmodules": { "Modules/X": { "repository": "x" } }
+```
+
+`repository` is the key that this machine's list gave the library's repository, which `salon
+repos` shows. A machine that lists it under another key needs the setting changed. No task
+starts, a plan's task included, where one of these holds, and the refusal names the path and the
+key:
+
+- this repository is not on the machine's list, or the list cannot be read;
+- the list has no repository of that key;
+- the key is this repository's own;
+- the listed repository has no `docs/salon/salon.json`;
+- the path is no submodule in the `.gitmodules` of the commit the task starts from.
+
+For an opted-in submodule, salon reads the library's folder where it reads the submodule of the
+main checkout for another:
+
+- A worktree's files come from the library's folder, also where the main checkout never
+  initialised the submodule. Where the library lacks the recorded commit, the message names the
+  `git fetch` to run in the library's folder. Salon still fetches nothing into the library.
+- A merge that moves the pointer checks out the new commit in the main checkout's submodule as
+  above, and first fetches the commit into it from the library's folder where it lacks it.
+- `move_submodule` looks the name up in the library's folder, so the main checkout need not have
+  initialised the submodule. It takes a commit that the branch checked out in that folder holds,
+  or a remote-tracking branch there, or a branch `consumer/<key>/…` there, and refuses any other,
+  with or without a remote. It also refuses where the library lacks the commit the pointer is at.
+  So a commit made in the library and not pushed can be taken. Where the pointer already names
+  the commit, the answer names the library instead of the main checkout: a commit made in the
+  library's folder, or fetched into it, is what brings a newer one.
+- A step's prompt names the submodule as taking its commits from the listed library.
+
+The library also gets a branch `consumer/<key>/<branch>` for this repository: `<key>` is this
+repository's key on the machine's list, and `<branch>` is a branch here. It names the commit
+that the pointer is at on the tip of that branch, so that the library shows what this
+repository uses. Salon sets it after a task of no plan is merged into the branch, after a plan
+lands into it, and as a task of no plan starts from it. Where the pointer is not ahead of the
+commit the library's branch stood at, that commit is kept under `refs/salon/<key>/` first.
+Salon writes nothing else in the library, and pushes nothing.
+
+A library's branch that cannot be set stops nothing: a merge or landing stays merged, and the
+task starts. The reason is recorded in the task's log, or the plan's, and a command that made
+the merge prints it, as does the page's answer to approving a plan's landing. A common reason
+is that the branch is checked out in the library. Salon sets it the next time.
 
 ## Merging in turn
 

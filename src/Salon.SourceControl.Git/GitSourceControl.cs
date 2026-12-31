@@ -47,7 +47,7 @@ public sealed class GitSourceControl : ISourceControl
         var stamp = KeptAnswers.PlaceStamp(folder);
         if (stamp is not null && _kept.Place(folder, stamp) is { } known)
         {
-            return new GitRepository(_git, _kept, author, known.Root, known.Main, known.Shared);
+            return new GitRepository(_git, _kept, author, known.Root, known.Main, known.Shared, () => null);
         }
 
         var found = _git.Run(["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir"], folder);
@@ -71,13 +71,14 @@ public sealed class GitSourceControl : ISourceControl
             _kept.Keep(folder, stamp, new(root, main, own, shared));
         }
 
-        return new GitRepository(_git, _kept, author, root, main, shared);
+        return new GitRepository(_git, _kept, author, root, main, shared, () => null);
     }
 
     private static string Normalise(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
 }
 
-internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature author, string root, string main, string commonDirectory) : IRepository
+internal sealed class GitRepository(
+    GitProcess git, KeptAnswers kept, Signature author, string root, string main, string commonDirectory, Func<SubmoduleLibraries?> libraries) : IRepository
 {
     private const string NoCommit = "0000000000000000000000000000000000000000";
 
@@ -576,7 +577,7 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
 
         try
         {
-            Follow(_main, before, Head());
+            Follow(_main, before, Head(), LibraryFolders());
         }
         catch (SourceControlException)
         {
@@ -587,9 +588,10 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
     /// <summary>
     /// Checks out, in each submodule of the repository checked out at <paramref name="checkout"/>, the pointer of
     /// <paramref name="to"/>, where its checkout is at the pointer of <paramref name="from"/> and holds no uncommitted
-    /// change, and so on into those within it.
+    /// change, and so on into those within it. One with a library by <paramref name="libraryOf"/> that lacks the new commit
+    /// is given it from there first; nothing is fetched further down.
     /// </summary>
-    private void Follow(string checkout, string from, string to)
+    private void Follow(string checkout, string from, string to, Func<string, string?> libraryOf)
     {
         var changed = Changed(checkout, NoFetch, from, to);
         var now = Pointers(checkout, NoFetch, to, changed).ToDictionary(pointer => pointer.Path, pointer => pointer.Commit, StringComparer.Ordinal);
@@ -612,10 +614,15 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
                     continue;
                 }
 
+                if (libraryOf(path) is { } library && git.Run(["rev-parse", "--verify", "--quiet", $"{moved}^{{commit}}"], submodule, NoFetch).ExitCode != 0)
+                {
+                    Fetch(submodule, library, moved);
+                }
+
                 // Git would otherwise write over an ignored file that the new commit tracks, without a word.
                 if (git.Run(["checkout", "--quiet", "--detach", "--no-recurse-submodules", "--no-overwrite-ignore", moved], submodule, NoFetch).ExitCode == 0)
                 {
-                    Follow(submodule, old, moved);
+                    Follow(submodule, old, moved, NoLibrary);
                 }
             }
             catch (SourceControlException)
@@ -624,6 +631,19 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
             }
         }
     }
+
+    /// <summary>
+    /// Brings a commit from a library into a submodule's repository and changes nothing a person would see there: no
+    /// branch, tag or remote-tracking ref, no <c>FETCH_HEAD</c>, and nothing of the submodules within it. Where it fails,
+    /// the submodule still lacks the commit.
+    /// </summary>
+    private void Fetch(string submodule, string library, string commit) =>
+        git.Run(
+            // The commit may be the tip of no branch, and only protocol 2 gives such a one by its id, whatever the person
+            // has set. --no-prune keeps fetch.pruneTags from fetching and pruning tags.
+            ["-c", "protocol.version=2", "fetch", "--quiet", "--no-tags", "--no-prune", "--no-recurse-submodules", "--no-write-fetch-head", library, commit],
+            submodule,
+            NoFetch);
 
     // A submodule's entry names a commit this repository need not hold, so it is nothing that is there. No path at all
     // is the top of the commit. A leading "./" is from the top too, and a trailing slash names a folder only.
@@ -1043,7 +1063,7 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
         // Looked for before the commit is resolved, which may start git.
         if (File.Exists(Path.Combine(target, ".gitmodules")))
         {
-            Fill(_main, Resolve(commit), target, "", answered);
+            Fill(_main, Resolve(commit), target, "", answered, LibraryFolders(), inLibrary: false);
         }
 
         return answered;
@@ -1052,12 +1072,76 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
     /// <summary>Keeps git from fetching what a partial clone lacks, which it would do as it reads.</summary>
     private static readonly IReadOnlyDictionary<string, string> NoFetch = new Dictionary<string, string> { ["GIT_NO_LAZY_FETCH"] = "1" };
 
+    /// <summary>The library of no submodule: a library stands for a submodule of the consumer, not for one further down.</summary>
+    private static readonly Func<string, string?> NoLibrary = _ => null;
+
+    /// <summary>
+    /// The folder of a submodule's library by the submodule's path, null where it has none. The libraries are asked for at
+    /// the first path, and once for all that follow.
+    /// </summary>
+    private Func<string, string?> LibraryFolders()
+    {
+        var given = new Lazy<SubmoduleLibraries?>(libraries);
+        return path => FolderOf(given.Value, path);
+    }
+
+    private static string? FolderOf(SubmoduleLibraries? given, string path) => given?.Libraries.FirstOrDefault(library => library.Path == path)?.Folder;
+
+    /// <summary>
+    /// Throws unless the repository in <paramref name="source"/> holds the commit recorded for the submodule at
+    /// <paramref name="path"/>. <paramref name="inLibrary"/> says that the folder is a library's or lies within one, and is
+    /// no submodule of the main checkout.
+    /// </summary>
+    private void RequireHeld(string source, string recorded, string path, bool inLibrary)
+    {
+        string[] arguments = ["rev-parse", "--verify", "--quiet", $"{recorded}^{{commit}}"];
+        var found = git.Run(arguments, source, NoFetch);
+        if (found.ExitCode != 0)
+        {
+            // 1 is git's own "no"; anything else is a failure to say.
+            throw found.ExitCode != 1
+                ? Failed(arguments, found)
+                : new SourceControlException($"The submodule '{path}' is recorded at commit {recorded}, which " + (inLibrary
+                    ? $"the repository in '{source}' does not hold. Run 'git -C \"{source}\" fetch'."
+                    : $"its repository does not hold. Run 'git -C {path} fetch' in the main checkout."));
+        }
+    }
+
+    /// <summary>What the name of every branch a consumer has in a library begins with.</summary>
+    private static string BranchesOf(string consumer) => $"consumer/{consumer}/";
+
+    /// <summary>
+    /// Refuses a commit that no branch of a library holds from which a consumer may take it: the one checked out there,
+    /// where salon lands the library's tasks, a remote-tracking one, or one of this consumer's.
+    /// </summary>
+    private void RequireOnABranch(string library, string consumer, string path, string commit)
+    {
+        string[] arguments = ["symbolic-ref", "--quiet", "HEAD"];
+        var head = git.Run(arguments, library, NoFetch);
+        // 1 says that the HEAD is detached.
+        if (head.ExitCode is not (0 or 1))
+        {
+            throw Failed(arguments, head);
+        }
+
+        var checkedOut = head.ExitCode == 0 ? head.Stdout.Trim() : null;
+        var ours = BranchesOf(consumer);
+        string[] holders = [.. checkedOut is null ? Array.Empty<string>() : [checkedOut], "refs/remotes/", $"refs/heads/{ours}"];
+        if (Must(library, NoFetch, ["for-each-ref", "--count=1", "--format=%(refname)", "--contains", commit, .. holders]).Trim().Length == 0)
+        {
+            var named = checkedOut is null ? "a checked-out branch (it has none)" : $"its checked-out branch '{checkedOut.Replace("refs/heads/", "")}'";
+            throw new SourceControlException(
+                $"The library '{library}' of the submodule '{path}' holds commit {commit} on none of these: {named}, a remote-tracking branch, a branch '{ours}…'. Merge it there; where it is pushed already, run 'git -C \"{library}\" fetch'.");
+        }
+    }
+
     /// <summary>
     /// Fills the submodules of one repository, checked out at <paramref name="checkout"/>, of whose
     /// <paramref name="commit"/> the files are in <paramref name="target"/>. <paramref name="above"/> is what stands before
-    /// a path of that repository to make it one from the top.
+    /// a path of that repository to make it one from the top. A submodule with a library by <paramref name="libraryOf"/> is
+    /// read from there; <paramref name="inLibrary"/> says that the checkout itself is a library's or lies within one.
     /// </summary>
-    private void Fill(string checkout, string commit, string target, string above, List<Submodule> answered)
+    private void Fill(string checkout, string commit, string target, string above, List<Submodule> answered, Func<string, string?> libraryOf, bool inLibrary)
     {
         var modules = Path.Combine(target, ".gitmodules");
         if (!File.Exists(modules))
@@ -1074,29 +1158,21 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
             }
 
             var fromTop = above + path;
-            var source = Path.Combine(checkout, path);
-            if (!Initialised(source))
+            var library = libraryOf(path);
+            var source = library ?? Path.Combine(checkout, path);
+            if (library is null && !Initialised(source))
             {
                 answered.Add(new Submodule(fromTop, false));
                 continue;
             }
 
             var recorded = held[2];
-            string[] arguments = ["rev-parse", "--verify", "--quiet", $"{recorded}^{{commit}}"];
-            var found = git.Run(arguments, source, NoFetch);
-            if (found.ExitCode != 0)
-            {
-                // 1 is git's own "no"; anything else is a failure to say.
-                throw found.ExitCode != 1
-                    ? Failed(arguments, found)
-                    : new SourceControlException(
-                        $"The submodule '{fromTop}' is recorded at commit {recorded}, which its repository does not hold. Run 'git -C {fromTop} fetch' in the main checkout.");
-            }
-
+            var fromLibrary = inLibrary || library is not null;
+            RequireHeld(source, recorded, fromTop, fromLibrary);
             var within = Path.Combine(target, path);
             WriteFiles(source, recorded, within, NoFetch);
             answered.Add(new Submodule(fromTop, true));
-            Fill(source, recorded, within, fromTop + "/", answered);
+            Fill(source, recorded, within, fromTop + "/", answered, NoLibrary, fromLibrary);
         }
     }
 
@@ -1104,6 +1180,120 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
     private static bool Initialised(string submodule) => Path.Exists(Path.Combine(submodule, ".git"));
 
     public IReadOnlyList<SubmodulePointer> SubmodulesAt(string commit, IReadOnlyList<string> paths) => Pointers(_main, null, Resolve(commit), paths);
+
+    public IRepository WithLibraries(Func<SubmoduleLibraries?> libraries) => new GitRepository(git, kept, author, root, main, commonDirectory, libraries);
+
+    public IReadOnlyList<LibraryBranchNotSet> SetLibraryBranches(string branch)
+    {
+        if (libraries() is not { Libraries.Count: > 0 } given)
+        {
+            return [];
+        }
+
+        IReadOnlyList<SubmodulePointer> pointers;
+        try
+        {
+            pointers = Pointers(_main, NoFetch, ResolveBranch(branch), [.. given.Libraries.Select(library => library.Path)]);
+        }
+        catch (SourceControlException e)
+        {
+            return [.. given.Libraries.Select(library => new LibraryBranchNotSet(library.Path, $"The pointer could not be read from '{branch}'. {e.Message}"))];
+        }
+
+        var name = BranchesOf(given.Consumer) + branch;
+        var notSet = new List<LibraryBranchNotSet>();
+        foreach (var pointer in pointers)
+        {
+            var library = FolderOf(given, pointer.Path)!;
+            try
+            {
+                SetLibraryBranch(library, given.Consumer, name, pointer);
+            }
+            catch (SourceControlException e)
+            {
+                notSet.Add(new(pointer.Path, $"The branch '{name}' of the library '{library}' was not set. {e.Message}"));
+            }
+        }
+
+        return notSet;
+    }
+
+    /// <summary>Sets a branch of the repository in <paramref name="library"/> to a pointer. Throws where the branch is left as it is.</summary>
+    private void SetLibraryBranch(string library, string consumer, string name, SubmodulePointer pointer)
+    {
+        // Without a repository of its own, git would write in the one around the folder.
+        if (!Initialised(library))
+        {
+            throw new SourceControlException("There is no repository in that folder. Put the library back there, or list it where it is now.");
+        }
+
+        var target = $"refs/heads/{name}";
+        // Every consumer's branch there: the one wanted and any that stands in its way.
+        var branches = Must(library, NoFetch, "for-each-ref", "--format=%(refname) %(objectname)", "refs/heads/consumer")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(line => line.Split(' '))
+            .ToDictionary(parts => parts[0], parts => parts[1], StringComparer.Ordinal);
+        var was = branches.GetValueOrDefault(target);
+        if (was == pointer.Commit)
+        {
+            return;
+        }
+
+        RequireHeld(library, pointer.Commit, pointer.Path, inLibrary: true);
+
+        // Git cannot have a branch under the name of another.
+        if (branches.Keys.FirstOrDefault(other => other.StartsWith($"{target}/", StringComparison.Ordinal) || target.StartsWith($"{other}/", StringComparison.Ordinal)) is { } blocking)
+        {
+            var other = blocking["refs/heads/".Length..];
+            throw new SourceControlException($"The branch '{other}' there blocks that name. Rename '{other}', or delete it once you need its commits no longer.");
+        }
+
+        // update-ref moves a branch that is checked out, which would leave that checkout's files behind it.
+        if (WorkingCopyOn(library, target) is { } checkedOut)
+        {
+            throw new SourceControlException(
+                $"It is checked out in '{checkedOut}'. Check out another branch there; where that folder is gone, run 'git -C \"{library}\" worktree prune'.");
+        }
+
+        if (was is not null)
+        {
+            string[] arguments = ["merge-base", "--is-ancestor", was, pointer.Commit];
+            var ahead = git.Run(arguments, library, NoFetch);
+            // 1 says that the pointer is not ahead.
+            if (ahead.ExitCode is not (0 or 1))
+            {
+                throw Failed(arguments, ahead);
+            }
+
+            // Kept before the branch moves, so that a run cut off between the two loses nothing.
+            if (ahead.ExitCode == 1)
+            {
+                Must(library, NoFetch, "update-ref", $"refs/salon/{consumer}/{was}", was);
+            }
+        }
+
+        // A branch that only names another is replaced, never followed.
+        Must(library, NoFetch, "update-ref", "--no-deref", target, pointer.Commit, was ?? NoCommit);
+    }
+
+    /// <summary>The folder of the main or a linked working copy that has <paramref name="branch"/> checked out, a full ref name; null where none has.</summary>
+    private string? WorkingCopyOn(string repository, string branch)
+    {
+        var folder = "";
+        foreach (var line in Must(repository, NoFetch, "worktree", "list", "--porcelain").Split('\n').Select(line => line.TrimEnd('\r')))
+        {
+            if (line.StartsWith("worktree ", StringComparison.Ordinal))
+            {
+                folder = line["worktree ".Length..];
+            }
+            else if (line == $"branch {branch}")
+            {
+                return Path.GetFullPath(folder);
+            }
+        }
+
+        return null;
+    }
 
     private IReadOnlyList<SubmodulePointer> Pointers(string checkout, IReadOnlyDictionary<string, string>? environment, string id, IReadOnlyList<string> paths)
     {
@@ -1129,8 +1319,10 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
             throw new SourceControlException($"'{path}' is no submodule of this repository.");
         }
 
-        var source = Path.Combine(_main, path);
-        if (!Initialised(source))
+        var given = libraries();
+        var library = FolderOf(given, path);
+        var source = library ?? Path.Combine(_main, path);
+        if (library is null && !Initialised(source))
         {
             throw new SourceControlException($"The submodule '{path}' is not initialised. Run 'git submodule update --init -- {path}' in the main checkout.");
         }
@@ -1141,11 +1333,19 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
         // 1 is git's own "no", and so is 128 with nothing said, which it gives for an entry a reflog does not hold.
         if (found is null || found.ExitCode == 1 || (found.ExitCode == 128 && found.Output.Trim().Length == 0))
         {
-            throw new SourceControlException($"The submodule '{path}' has no commit '{commit}'. Run 'git -C {path} fetch' in the main checkout.");
+            throw new SourceControlException(library is null
+                ? $"The submodule '{path}' has no commit '{commit}'. Run 'git -C {path} fetch' in the main checkout."
+                : $"The library '{library}' of the submodule '{path}' has no commit '{commit}'. Run 'git -C \"{library}\" fetch'.");
         }
 
         var to = found.ExitCode == 0 ? found.Stdout.Trim() : throw Failed(arguments, found);
-        if (Must(source, NoFetch, "remote").Trim().Length > 0
+        if (library is not null)
+        {
+            RequireOnABranch(library, given!.Consumer, path, to);
+            // The count and the subjects are read from the old commit too.
+            RequireHeld(library, from, path, inLibrary: true);
+        }
+        else if (Must(source, NoFetch, "remote").Trim().Length > 0
             && Must(source, NoFetch, "for-each-ref", "--count=1", "--format=%(refname)", "--contains", to, "refs/remotes/").Trim().Length == 0)
         {
             throw new SourceControlException(
@@ -1160,30 +1360,36 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
         // Each subject ends in a zero byte, so that an empty one is one too.
         var subjects = Must(source, NoFetch, "log", "--max-count=20", "--no-show-signature", "-z", "--format=%s", $"{from}...{to}", "--").Split('\0')[..^1];
 
-        Refill(copy.Folder, path, to, () => Must(copy.Folder, environment, "update-index", "--add", "--cacheinfo", $"160000,{to},{path}"));
+        Refill(copy.Folder, path, to, library, () => Must(copy.Folder, environment, "update-index", "--add", "--cacheinfo", $"160000,{to},{path}"));
         return new SubmoduleMove(from, to, way, subjects);
     }
 
     /// <summary>
     /// Puts the files of a commit of a submodule, and of those within it, in place of all that is in its folder of a
-    /// working copy; the folder is left empty where the main checkout never initialised the submodule. All is written
-    /// beside the copy first, so that a commit that is not there leaves the folder as it was. <paramref name="then"/> runs
-    /// while what the folder held is still kept, and where it throws, the folder gets that back.
+    /// working copy, read from <paramref name="library"/> where the submodule has one; without one the folder is left empty
+    /// where the main checkout never initialised the submodule. All is written beside the copy first, so that a commit that
+    /// is not there leaves the folder as it was. <paramref name="then"/> runs while what the folder held is still kept, and
+    /// where it throws, the folder gets that back.
     /// </summary>
-    private void Refill(string folder, string path, string recorded, Action? then = null)
+    private void Refill(string folder, string path, string recorded, string? library, Action? then = null)
     {
         var beside = $"{Path.TrimEndingDirectorySeparator(folder)}.{Guid.NewGuid().ToString("N")[..8]}";
         var stranded = false;
         var (fresh, old) = (Path.Combine(beside, "new"), Path.Combine(beside, "old"));
-        var source = Path.Combine(_main, path);
+        var source = library ?? Path.Combine(_main, path);
         var target = Path.Combine(folder, path);
         try
         {
             Directory.CreateDirectory(fresh);
-            if (Initialised(source))
+            if (library is not null)
+            {
+                RequireHeld(library, recorded, path, inLibrary: true);
+            }
+
+            if (library is not null || Initialised(source))
             {
                 WriteFiles(source, recorded, fresh, NoFetch);
-                Fill(source, recorded, fresh, path + "/", []);
+                Fill(source, recorded, fresh, path + "/", [], NoLibrary, inLibrary: library is not null);
             }
 
             // The folder is moved whole, so that a link left in it is never followed, and one that is held open stays whole.
@@ -1379,9 +1585,10 @@ internal sealed class GitRepository(GitProcess git, KeptAnswers kept, Signature 
         if (pointers.Count > 0 && File.Exists(modules))
         {
             var named = ModulePaths("--file", modules);
+            var libraryOf = LibraryFolders();
             foreach (var (entry, path) in pointers.Where(pointer => named.Contains(pointer.Path)))
             {
-                Refill(copy.Folder, path, entry[2]);
+                Refill(copy.Folder, path, entry[2], libraryOf(path));
             }
         }
     }

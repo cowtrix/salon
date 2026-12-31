@@ -47,6 +47,7 @@ namespace Salon.Core;
 [JsonDerivedType(typeof(RequestsAnswered), "requestsAnswered")]
 [JsonDerivedType(typeof(RequestDeclined), "requestDeclined")]
 [JsonDerivedType(typeof(RequestUnanswered), "requestUnanswered")]
+[JsonDerivedType(typeof(LandingLibraryLeft), "landingLibraryLeft")]
 public abstract record PlanEvent
 {
     public long Seq { get; init; }
@@ -907,6 +908,21 @@ public sealed record LandingSquashed : PlanEvent
     /// <summary><see cref="LandingMerged.NotTicked"/>.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<string>? NotTicked { get; init; }
+}
+
+/// <summary>
+/// A library's branch for the branch the plan landed into was not set to the pointer of its submodule. The landing
+/// stays merged.
+/// </summary>
+public sealed record LandingLibraryLeft : PlanEvent
+{
+    /// <summary>The submodule's path.</summary>
+    public required string Path { get; init; }
+
+    /// <summary>The branch the plan landed into.</summary>
+    public required string Branch { get; init; }
+
+    public required string Reason { get; init; }
 }
 
 /// <summary>A landing was merged into the repository's branch, its gate ticked.</summary>
