@@ -153,7 +153,7 @@ public class MachineBlockTests : BunitContext
             ["salon width: 25%; other width: 25%; budget-mark left: 50%", "salon width: 12.5%; other width: 21.9%; budget-mark left: 50%"],
             Bars(block));
         Assert.Equal(
-            ["4096 of 8192 MB of memory held; other use 4096 MB; machine 16384 MB", "2 of 8 processors held; other use 3.5; machine 16"],
+            ["4096 of 8192 MB of memory reserved; other use 4096 MB; machine 16384 MB", "2 of 8 processors reserved; other use 3.5; machine 16"],
             Tips(block));
     }
 
@@ -305,22 +305,22 @@ public class MachineBlockTests : BunitContext
 
         var block = Render<MachineBlock>();
 
-        Assert.Equal(["4096 of 6144 MB of memory held", "4 of 8 processors held"], Tips(block));
+        Assert.Equal(["4096 of 6144 MB of memory reserved", "4 of 8 processors reserved"], Tips(block));
         Assert.All(block.FindAll(".meter"), m => Assert.Equal("img", m.GetAttribute("role")));
-        Assert.Equal([("Used", "4,096 MB"), ("Limit", "6,144 MB"), ("Left", "2,048 MB")], Rows(block.FindAll(".meter")[0]));
-        Assert.Equal([("Used", "4"), ("Limit", "8"), ("Left", "4")], Rows(block.FindAll(".meter")[1]));
+        Assert.Equal([("Reserved", "4,096 MB"), ("Limit", "6,144 MB"), ("Left", "2,048 MB")], Rows(block.FindAll(".meter")[0]));
+        Assert.Equal([("Reserved", "4"), ("Limit", "8"), ("Left", "4")], Rows(block.FindAll(".meter")[1]));
         Assert.DoesNotContain("6144", block.Find("section.machine").TextContent);
     }
 
     [Fact]
-    public void An_unknown_budget_has_a_used_row_and_no_limit_or_left_and_a_known_load_adds_two_rows()
+    public void An_unknown_budget_has_a_reserved_row_and_no_limit_or_left_and_a_known_load_adds_two_rows()
     {
         _machine.Machine = new(0, 8, 2048, 1, [], []) { MemoryLoad = new(16384, 6144, 4096) };
 
         var meters = Render<MachineBlock>().FindAll(".meter");
 
-        Assert.Equal([("Used", "2,048 MB"), ("Other use", "4096 MB"), ("Machine", "16384 MB")], Rows(meters[0]));
-        Assert.Equal([("Used", "1"), ("Limit", "8"), ("Left", "7")], Rows(meters[1]));
+        Assert.Equal([("Reserved", "2,048 MB"), ("Other use", "4096 MB"), ("Machine", "16384 MB")], Rows(meters[0]));
+        Assert.Equal([("Reserved", "1"), ("Limit", "8"), ("Left", "7")], Rows(meters[1]));
     }
 
     [Fact]
@@ -351,7 +351,7 @@ public class MachineBlockTests : BunitContext
         var block = Render<MachineBlock>();
 
         Assert.Equal(["salon width: 0%", "salon width: 0%"], Bars(block));
-        Assert.Equal(["2048 MB of memory held, budget unknown", "1 processor held, budget unknown"], Tips(block));
+        Assert.Equal(["2048 MB of memory reserved, budget unknown", "1 processor reserved, budget unknown"], Tips(block));
     }
 
     [Fact]

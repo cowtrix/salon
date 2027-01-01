@@ -35,7 +35,7 @@ public sealed record MachineEntry(
 /// </summary>
 public sealed record MachineLoad(double Total, double Used, double Other)
 {
-    /// <summary>What salon's commands use. It is measured, and is not what they claim.</summary>
+    /// <summary>What salon's commands use, as measured; a command whose use cannot be read counts as its claim.</summary>
     public double Salon => Used - Other;
 }
 

@@ -1,6 +1,6 @@
 @using System.Globalization
 
-@* One resource of the machine: what salon's commands hold, then what the rest of the machine uses, with a mark where
+@* One resource of the machine: what salon has reserved, then what the rest of the machine uses, with a mark where
    salon's budget ends. Each colour says whose the use is and nothing else. Where the machine's load was not read, the
    whole bar is salon's budget. *@
 <span class="meter machine-bar" role="img" aria-label="@(Label ?? Tip?.Spoken)" @attributes="Tip.On(Tip)">
@@ -16,7 +16,7 @@
 </span>
 
 @code {
-    /// <summary>What salon's commands hold.</summary>
+    /// <summary>What salon has reserved for its commands.</summary>
     [Parameter, EditorRequired]
     public int Held { get; set; }
 

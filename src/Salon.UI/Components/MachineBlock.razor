@@ -216,11 +216,11 @@
         return
         [
             ("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad,
-                (m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB of memory held" : $"{m.UsedMemoryMb} MB of memory held, budget unknown")
+                (m.MemoryMb > 0 ? $"{m.UsedMemoryMb} of {m.MemoryMb} MB of memory reserved" : $"{m.UsedMemoryMb} MB of memory reserved, budget unknown")
                 + OtherUse(m.MemoryLoad, " MB") + (memory ? $". Holding the line: {spoken}" : ""),
                 MeterTip("Memory", m.UsedMemoryMb, m.MemoryMb, m.MemoryLoad, " MB", memory ? spoken : null), memory),
             ("Processors", m.UsedProcessors, m.Processors, m.CpuLoad,
-                (m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)} held" : $"{Processors(m.UsedProcessors)} held, budget unknown")
+                (m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)} reserved" : $"{Processors(m.UsedProcessors)} reserved, budget unknown")
                 + OtherUse(m.CpuLoad, "") + (cpus ? $". Holding the line: {spoken}" : ""),
                 MeterTip("Processors", m.UsedProcessors, m.Processors, m.CpuLoad, "", cpus ? spoken : null), cpus),
         ];
@@ -253,7 +253,7 @@
     private static string OtherUse(MachineLoad? load, string unit) =>
         load is null ? "" : string.Create(CultureInfo.InvariantCulture, $"; other use {load.Other:0.#}{unit}; machine {load.Total:0.#}{unit}");
 
-    /// <summary>What salon holds of a resource, its budget and what is left of it; the budget and what is left only where the budget is known.</summary>
+    /// <summary>What salon has reserved of a resource, its budget and what is left of it; the budget and what is left only where the budget is known.</summary>
     private static Tip MeterTip(string title, int held, int budget, MachineLoad? load, string unit, string? holdsLine = null)
     {
         var rows = new List<TipRow>();
@@ -262,7 +262,7 @@
             rows.Add(new("Holding the line", holdsLine));
         }
 
-        rows.Add(new("Used", $"{Number(held)}{unit}"));
+        rows.Add(new("Reserved", $"{Number(held)}{unit}"));
         if (budget > 0)
         {
             rows.Add(new("Limit", $"{Number(budget)}{unit}"));
