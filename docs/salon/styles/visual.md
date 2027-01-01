@@ -4,6 +4,25 @@ Every rule here is in force for whatever a change adds or touches in
 `src/Salon.UI/wwwroot/salon.css` or the markup. Older styles that break one are no precedent:
 do not copy them.
 
+## Design for an IDE
+
+Take Visual Studio as the reference. Think of finding a task in Solution Explorer,
+comparing failures in the Error List and editing the selection in Properties.
+The person should be able to keep all three in sight while work runs.
+
+- **Make comparison easy.** Line up names, values and commands. Use compact rows,
+  shared edges and a single divider between panes. Give space to the work. Keep
+  labels legible, controls easy to hit and keyboard focus visible.
+- **Keep tools in familiar places.** Put routine commands on the tool's own bar.
+  Give less frequent ones a menu reachable by keyboard. A shortcut is a second
+  way to reach a command. Avoid floating action buttons.
+- **Use decoration sparingly.** Separate groups with alignment, space or a fine
+  line. Avoid grids of cards for records, nested frames, decorative gradients and
+  large headings above small amounts of data.
+- **Use the same controls everywhere.** Follow [widgets.md](widgets.md) for all
+  tables and forms, including a single field on a toolbar. A change to the theme
+  belongs in one place.
+
 ## Choose a variable, never write a value
 
 The `:root` of `salon.css` holds every value a rule may choose from. A rule names a variable
@@ -47,7 +66,9 @@ line. No line is added.
    - Right: `border: 1px solid color-mix(in srgb, var(--status) 45%, transparent)`
    - Wrong: `color: #b02323`
 2. **A state has one colour everywhere**: on a badge, a mark on the plane, a border.
-3. **One stylesheet.** No component has styles of its own and no element a `style`
+3. **One salon stylesheet.** Map the framework's theme to salon's variables once
+   when adopting it. No salon component has a stylesheet of its own. No view
+   restyles a shared control. No element has a `style`
    attribute for anything but a computed value: a meter's width, a place on the plane, a
    repository's own hue.
 4. **Lines are `1px solid var(--line)`.** A heavier line (3px or 4px, in the state's
@@ -128,22 +149,27 @@ button.
    variables of their own when a change first touches them.
 10. **Six steps of space**: `--space-1` to `--space-6`, which are `0.2`, `0.4`, `0.6`, `0.8`,
     `1.2` and `1.6rem`. Every gap, padding and margin is made of them, `0` and `auto`.
-11. **Four corners**: `--corner-mark` (4px) for a mark inside text, such as code or a key,
-    `--corner-control` (6px), `--corner-panel` (10px), and `--corner-pill` (999px) for a pill
-    or a circle.
+11. **Joined edges are square.** Use `0` for docked panes, tables, rows and adjoining
+    controls where they meet. Use `--corner-mark` (4px) for code or a key,
+    `--corner-control` (6px) for a separate control and `--corner-panel` (10px) for
+    a floating panel. Reserve `--corner-pill` (999px) for a circle or a pill whose
+    shape carries meaning.
 12. **Three shadows**, by what floats: `--shadow-hint`, `--shadow-panel` for a dropped panel
     or drawer, `--shadow-dialog`. A ring that marks focus or selection is no shadow: it is
     `0 0 0 2px` and a colour variable.
-13. **A field is a label above its control**, the label in `label` size and `--muted`,
-    `--space-1` between them and `--space-4` between fields. A read-only pair is the same
-    label above its value, or label left and value right in a list of many; one form in
-    one view.
-14. **One primary button in a view**, filled with `--accent`, the main act, first in its
-    row. The act that ends the thing is last and apart. `danger` is outlined, never filled,
+13. **Align fields.** In an inspector put labels on the left and values or editors
+    in one column on the right. Use compact rows. In a narrow pane or a form with
+    long answers put the label above, with `--space-1` before the control and
+    `--space-4` between fields. Use `--size-label` and `--muted` for labels.
+    Keep read-only values in line with editable ones.
+14. **At most one primary button in a view.** A tool window of routine commands
+    needs none. Where there is a main act, put it first in its row, filled with
+    `--accent`. The act that ends the thing is last and apart. `danger` is outlined, never filled,
     and never beside the primary without a gap. Everything else is plain.
 15. **Uppercase is for section heads only** (`h3`), never a button or a field's label.
-16. **A panel holds one subject**: head, then body, with nothing nested inside it but a
-    disclosure that passes rule 17. A panel with several subjects is split into tabs.
+16. **A tool window has one job.** Give it a head, local commands where needed
+    and a body. Related groups can share the body. Use tabs for peer views and
+    adjacent panes for things people compare. A disclosure must pass rule 17.
 
 21. **Space shows grouping.** The space inside a group is smaller than the space between
     groups. Rows of one list have one height and one gap.
@@ -233,5 +259,5 @@ SAL-PL-46 covers the clickable preview and its use at landings.
 
 ## Not yet covered
 
-The plane (marks, edges, distances), the bar's dropped panel, the conversation, tables of
-numbers, widths at which the layout changes (one today, at 640px), and focus rings.
+The plane (marks, edges, distances), the bar's dropped panel, the conversation,
+widths at which the layout changes (one today, at 640px), and focus rings.

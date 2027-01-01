@@ -1,6 +1,6 @@
 # Auditing salon's page
 
-How a view of the page is reviewed against `visual.md`, `language.md` and `layout.md`. Drawn
+How a view is reviewed against `visual.md`, [widgets.md](widgets.md), `language.md` and `layout.md`. Drawn
 from LobeHub's ux-audit skill and from unslop by Damir Sokolovsky (@heydamir); the readings are
 in `research_notes/UX audit/`.
 
@@ -15,7 +15,7 @@ in `research_notes/UX audit/`.
 1. **A verdict comes only from a way that can see it.** How a view looks or what a click
    does is never judged from its code. A verdict not reached is written "not looked at",
    and the step is not passed on it.
-   - Wrong: "One primary button" from a `class="primary"` in the markup.
+   - Wrong: "Only one button stands out" from a `class="primary"` in the markup.
 2. **A picture is opened before it is cited.** One not read is not evidence.
 3. **A comment, a class or a name that says what is meant is a claim.** It is held to the
    picture: a hint meant to explain a label is checked by hovering.
@@ -27,10 +27,29 @@ in `research_notes/UX audit/`.
    escalated, declined; empty and full lists. A state no scene shows is a finding, and its
    remedy is a scene in `Salon.Mock`.
 6. **Light and dark, and the narrow width** (below 640px), for every view looked at.
-7. **Before the code, what a view of its kind is expected to have.** Salon's page is a monitor
-   of long-running jobs, of the kind of a CI run's page: where a thing is and for how long,
-   retry and stop beside a failure, the line that failed. Something the view should have and
-   does not is a finding, though no code points to it.
+7. **Before reading the code, name the work the view should support.** Treat salon
+   as an IDE for directing agents. Can the person find a task, compare failures,
+   inspect a selection and act without losing their place? For a running job,
+   look for its step and elapsed time. For a failure, look for the line that
+   failed and the available commands. A missing capability can be a finding.
+
+## Walk the shared controls
+
+Use the walks that apply to the change. Read the view first to check it uses the
+shared definitions. Record missing framework capabilities separately from faults
+in the view. A future layout feature is not a condition for passing an unrelated change.
+
+- **Table** ([widgets.md](widgets.md) 3–6). Sort two amounts with the same
+  abbreviated display and copy the exact values. Find a word beyond the preview.
+  Open the passage by keyboard and press Escape. Check focus, order, search and
+  scroll. Refresh with a row selected and check which record the next command targets.
+- **Inspector** (7–10). Leave a rounded value untouched and change its neighbour.
+  Check the saved value at full precision. Paste over the length limit or enter
+  an invalid amount. Try to submit, correct the field and check the other answers
+  survived. Refresh during a partial edit.
+- **Tool window** ([layout.md](layout.md#default-layout-and-tool-windows)).
+  Where configurable, narrow the pane on a wide screen, dock it elsewhere and
+  reopen it. Check the selection and draft. Restore the default by keyboard.
 
 ## Signs
 

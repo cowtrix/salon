@@ -1,12 +1,32 @@
 # Where things appear on the page
 
 Read this before you plan, review or build anything drawn on the page. It says where each
-thing goes. `visual.md` says how it looks and `language.md` how it is worded.
+thing goes. `visual.md` says how it looks, [widgets.md](widgets.md) how its controls
+work and `language.md` how it is worded.
 
 The places are the command bar, the right-hand column, the plane, the list (also called the
 outline), the toolbar and, on a phone only, the strip. A task also has a page at full width,
 spending has the Usage page, feedback has its list, and a phone that is not yet paired has the pairing page, which
 has none of the places.
+
+## Default layout and tool windows
+
+The positions below give the default layout. Keep that layout usable without
+configuration. [The manual](../manual/page.md) says what can be moved today.
+
+When adopting Callistemon.Blazor's configurable layout on desktop:
+
+- Let people resize, dock, group in tabs, hide and reopen tool windows. Offer a
+  keyboard route to each operation. Remember the arrangement across visits and
+  provide a way to restore the default.
+- Keep a tool's commands, selection, draft and place in the data with the tool.
+  Moving the right-hand column to the left must leave it following the same
+  selection under either skin. Name commands for the tool, independent of its side.
+- Fit the contents to the space the pane has. A narrow inspector can occur on a
+  wide screen. Keep the phone rules below and preserve the desktop arrangement
+  when switching widths.
+- A refresh must leave the person at work. Keep focus and the visible row in place
+  where they still exist. New results must not steal focus or reopen a hidden tool.
 
 ## The page
 

@@ -108,8 +108,9 @@ A change that removes behaviour removes its tests. Fewer tests is no fault in a 
 ## Drawing on the page
 
 A planner, an author and a reviewer read the guides of `docs/salon/styles/` before work on
-the page: `layout.md` says where each thing appears, `visual.md` how it looks, and part 1 of
-`language.md` how it is worded. A reviewer also reads `audit.md`. Their rules are in force: a
+the page: `layout.md` says where each thing appears, `visual.md` how it looks, `widgets.md`
+how tables, forms and inspectors work, and part 1 of `language.md` how it is worded.
+A reviewer also reads `audit.md`. Their rules are in force: a
 change that breaks one is a finding that names the rule, also where older code breaks it too.
 
 ## Looking at the page
