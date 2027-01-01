@@ -1,7 +1,9 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
+using Salon.Providers.Fake;
 using Salon.SourceControl;
+using static Salon.Engine.Tests.SimulatedTestRepo;
 using Salon.UI;
 
 namespace Salon.Host.Tests;
@@ -115,6 +117,29 @@ public sealed class RunnerCountsTests : IDisposable
         Assert.Equal(["TST-PL-1b"], _commands.Started);
         // Once for the waits, and once more after the act, which may have made a task.
         Assert.Equal(2, TaskListing.Listings(tasks) - listed);
+    }
+
+    [Fact]
+    public async Task A_line_added_to_a_task_s_log_is_read_once_for_waits_limit_resets_and_fork_holds_together()
+    {
+        var clock = TimeProvider.System;
+        // Stopped at the limit with no reset named, so that the rounds ask about it and leave it.
+        await _repo.Driver(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing with { Limit = new FakeLimit() })), clock)
+            .StartAsync(Templates.Load("reviewed"), new TaskOptions { TaskId = "t" });
+        var folder = Path.Combine(_repo.TasksDirectory, "t");
+        var runner = Runner(_repo.Source);
+        await runner.RunOnceAsync();
+        var before = EventStore.LogsOpened(folder);
+        await runner.RunOnceAsync();
+        var quiet = EventStore.LogsOpened(folder) - before;
+
+        new EventStore(Path.Combine(folder, "events.jsonl"))
+            .Append(new ProviderLimitResumed { Seq = _repo.Events("t")[^1].Seq + 1, At = clock.GetUtcNow() });
+        before = EventStore.LogsOpened(folder);
+        await runner.RunOnceAsync();
+
+        // What else a round opens the log for, it opens it for in the quiet round too.
+        Assert.Equal(1, EventStore.LogsOpened(folder) - before - quiet);
     }
 
     /// <summary>Every call to git a round makes once the first rounds have done what there is to do, by name and number.</summary>

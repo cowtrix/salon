@@ -35,7 +35,7 @@ internal static partial class TestEngine
         string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null) =>
         new(dataFolder, repository, repositoryRoot,
             Of<TaskArchiveFactory>(sourceControl), Of<PauseChecksFactory>(sourceControl), Of<SpendingLimitFactory>(sourceControl, time),
-            sourceControl, time ?? TimeProvider.System);
+            sourceControl, time ?? TimeProvider.System, TaskStates(repositoryRoot, sourceControl));
 
     /// <summary>What makes <see cref="SimulatedPauseMoves"/>, for what takes the factory.</summary>
     public static PauseMovesFactory SimulatedPauseMovesFactory(ISourceControl sourceControl, IProcessEnder processes) =>
@@ -58,12 +58,16 @@ internal static partial class TestEngine
     public static OwnerNews OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null, Random? random = null) =>
         Of<OwnerNewsFactory>(sourceControl, time, random).For(dataFolder, repository, repositoryRoot);
 
-    public static RetryWaits RetryWaits(string repositoryRoot, ISourceControl sourceControl) => Of<RetryWaitsFactory>(sourceControl).For(repositoryRoot);
+    public static TaskStates TaskStates(string repositoryRoot, ISourceControl sourceControl) => Of<RetryWaitsFactory>(sourceControl).States(repositoryRoot);
+
+    public static RetryWaits RetryWaits(string repositoryRoot, ISourceControl sourceControl) =>
+        Of<RetryWaitsFactory>(sourceControl).For(TaskStates(repositoryRoot, sourceControl));
 
     public static ProposalWaits ProposalWaits(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl) =>
         Of<ProposalWaitsFactory>(sourceControl).For(dataFolder, repository, repositoryRoot);
 
-    public static LimitResets LimitResets(string repositoryRoot, ISourceControl sourceControl) => Of<LimitResetsFactory>(sourceControl).For(repositoryRoot);
+    public static LimitResets LimitResets(string repositoryRoot, ISourceControl sourceControl) =>
+        Of<LimitResetsFactory>(sourceControl).For(TaskStates(repositoryRoot, sourceControl));
 
     public static SpendingLimit Spending(string folder, string? dataFolder, ISourceControl sourceControl) =>
         Of<SpendingLimitFactory>(sourceControl).OfFolder(folder, dataFolder);

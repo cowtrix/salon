@@ -672,7 +672,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _readers.Reader(), _outside, _activity, Reads, repository.Tasks, _limits, _builds, _time);
             repository.Records = repository.Tasks is null ? null : new RepositoryRecords(repository.Key, repository.Path, _sourceControl, _builds,
                 _dataFolder is null ? null : new RecordsDesk(DeskRoom.Folder(_dataFolder, repository.Key), new ProposalWaits(
-                    _dataFolder, repository.Key, repository.Path, new TaskArchiveFactory(_sourceControl), _sourceControl, _outside,
+                    _dataFolder, repository.Key, repository.Path, new TaskStates(repository.Path, new TaskArchiveFactory(_sourceControl)), _sourceControl, _outside,
                     ForkHoldsFactory.Of(_sourceControl, _time).For(_dataFolder, repository.Key, repository.Path))));
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
@@ -1193,7 +1193,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 _spending ??= limits.ForPlans(root, dataFolder, key);
                 // A failed step is held back while the Desk's proposal to mend it, or its task, is under way.
                 var waits = dataFolder is null || state.Failures.Count == 0 ? null
-                    : _waits ??= new ProposalWaits(dataFolder, key, root, new TaskArchiveFactory(sourceControl), sourceControl, outside,
+                    : _waits ??= new ProposalWaits(dataFolder, key, root, new TaskStates(root, new TaskArchiveFactory(sourceControl)), sourceControl, outside,
                         ForkHoldsFactory.Of(sourceControl, time).For(dataFolder, key, root));
                 IReadOnlyList<string> paths = [.. _spending.PlanLogs(plan, state), _spending.WeightsFile, .. waits?.MendLogs(plan, state.Into) ?? []];
 

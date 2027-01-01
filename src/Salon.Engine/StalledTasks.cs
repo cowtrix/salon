@@ -8,9 +8,9 @@ namespace Salon.Engine;
 /// approved and still waits for it.
 /// </summary>
 /// <param name="gone">Whether the process that drove the task in that folder has certainly ended.</param>
-public sealed class StalledTasks(string repositoryRoot, TaskArchiveFactory archives, Func<string, bool>? gone = null)
+public sealed class StalledTasks(string repositoryRoot, TaskStates tasks, Func<string, bool>? gone = null)
 {
-    private readonly TaskStates _tasks = new(repositoryRoot, archives);
+    private readonly TaskStates _tasks = tasks;
     private readonly Func<string, bool> _gone = gone ?? TaskLock.DriverGone;
 
     public IReadOnlyList<string> Due()

@@ -88,17 +88,16 @@ public sealed record PauseHold(string Why, bool Own, bool Parent)
 /// Whether the nodes of one repository are held now, for one that starts work or gives turns. It never throws:
 /// where the pauses cannot be read every node is held, with the reason.
 /// </summary>
-public sealed class PauseChecks(string repositoryRoot, ISourceControl sourceControl, IPauses pauses, TaskArchiveFactory archives)
+public sealed class PauseChecks(string repositoryRoot, ISourceControl sourceControl, IPauses pauses, TaskStates tasks)
 {
     private IRepository? _repository;
-    private TaskStates? _tasks;
 
     public PauseHold? On(PauseSubject subject) => Read(() => subject);
 
     /// <summary>What holds a task, by the plan and the Specialist its log names.</summary>
     public PauseHold? OnTask(string taskId) => Read(() =>
     {
-        var state = (_tasks ??= new TaskStates(repositoryRoot, archives)).Read(taskId);
+        var state = tasks.Read(taskId);
         return PauseSubject.Task(taskId, state?.Plan, state?.Specialist);
     });
 
@@ -118,7 +117,9 @@ public sealed class PauseChecks(string repositoryRoot, ISourceControl sourceCont
 
 public sealed class PauseChecksFactory(ISourceControl sourceControl, TaskArchiveFactory archives, PausesMaker pauses)
 {
-    public PauseChecks For(string dataFolder, string repositoryRoot) => new(repositoryRoot, sourceControl, pauses(dataFolder), archives);
+    public PauseChecks For(string dataFolder, string repositoryRoot) => For(dataFolder, repositoryRoot, new TaskStates(repositoryRoot, archives));
+
+    public PauseChecks For(string dataFolder, string repositoryRoot, TaskStates tasks) => new(repositoryRoot, sourceControl, pauses(dataFolder), tasks);
 }
 
 /// <summary>The pauses of repositories, Desks, plan owners, plans and tasks, kept in one file in salon's data folder.</summary>

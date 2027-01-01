@@ -646,7 +646,7 @@ public sealed class SpecialistEventsTests : IDisposable
         var folder = SpecialistRoom.Folder(_data.Path, "writer-tests", Name);
         new ConversationHost(provider: null, TimeProvider.System).Record(
             new ConversationSettings(folder, _repo.Root, "model-a", ""), new ForkPut { Id = "TST-PR-1", Fork = "Which?", Options = [], About = [task] });
-        return TestEngine.Of<ProposalWaitsFactory>(_repo.Source).Forks(_data.Path, "writer-tests", _repo.Root, _repo.Source, TimeProvider.System);
+        return TestEngine.Of<ProposalWaitsFactory>(_repo.Source).Forks(_data.Path, "writer-tests", _repo.Root, _repo.Source, TimeProvider.System, TestEngine.TaskStates(_repo.Root, _repo.Source));
     }
 
     [Theory]

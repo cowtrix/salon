@@ -547,7 +547,7 @@ public sealed class PlanCheck
         var repositoryKey = dataFolder is null ? null : new RepositoryList(dataFolder, sourceControl).Read()
             .FirstOrDefault(listed => string.Equals(Path.GetFullPath(listed.Path), Path.GetFullPath(repository.MainRootFolder), StringComparison.OrdinalIgnoreCase))?.Key;
         var held = dataFolder is null || repositoryKey is null || state.Failures.Count == 0 ? []
-            : new ProposalWaits(dataFolder, repositoryKey, repository.MainRootFolder, archives, sourceControl, outside,
+            : new ProposalWaits(dataFolder, repositoryKey, repository.MainRootFolder, new TaskStates(repository.MainRootFolder, archives), sourceControl, outside,
                 forks.For(dataFolder, repositoryKey, repository.MainRootFolder)).Mends(plan, state.Into);
         foreach (var waits in Owner.Escalations(state, document, waiting, spent).Where(escalation => !Mend.Holds(held, escalation.Key)))
         {

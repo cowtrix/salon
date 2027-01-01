@@ -114,6 +114,9 @@ public sealed class PlanRunner(
 
     // Each repository's plan states, which its scheduler and its owners' news share: a plan's address may repeat in another.
     private readonly Dictionary<string, PlanStates> _states = new(StringComparer.OrdinalIgnoreCase);
+
+    // Each repository's task states, which all that asks of its tasks here shares: a task's id may repeat in another.
+    private readonly Dictionary<string, TaskStates> _tasks = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, Core.Address Plan), Task> _checking = [];
     private readonly Dictionary<string, RetryWaits> _waits = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<(string Repository, WaitDue Wait), DateTimeOffset> _unfollowed = [];
@@ -140,7 +143,7 @@ public sealed class PlanRunner(
 
         if (!_pauses.TryGetValue(repository.Path, out var checks))
         {
-            _pauses[repository.Path] = checks = pauses.For(dataFolder, repository.Path);
+            _pauses[repository.Path] = checks = pauses.For(dataFolder, repository.Path, Tasks(repository));
         }
 
         return checks;
@@ -156,6 +159,16 @@ public sealed class PlanRunner(
         return states;
     }
 
+    private TaskStates Tasks(ListedRepository repository)
+    {
+        if (!_tasks.TryGetValue(repository.Path, out var tasks))
+        {
+            _tasks[repository.Path] = tasks = retryWaits.States(repository.Path);
+        }
+
+        return tasks;
+    }
+
     private bool Paused(ListedRepository repository, Core.PauseSubject subject) => Pauses(repository)?.On(subject) is not null;
 
     private bool PausedTask(ListedRepository repository, string taskId) => Pauses(repository)?.OnTask(taskId) is not null;
@@ -169,7 +182,7 @@ public sealed class PlanRunner(
 
         if (!_holds.TryGetValue(repository.Path, out var holds))
         {
-            _holds[repository.Path] = holds = retryWaits.Proposals.Holds.For(dataFolder, repository.Key, repository.Path);
+            _holds[repository.Path] = holds = retryWaits.Proposals.Holds.For(dataFolder, repository.Key, repository.Path, Tasks(repository));
         }
 
         return holds;
@@ -352,7 +365,7 @@ public sealed class PlanRunner(
             if (Limit(repository).Refusal(ConfigLoader.Load(repository.Path)) is null)
             {
                 var forks = Holds(repository)?.TaskLook();
-                due.UnionWith(stalledTasks.For(repository.Path, Gone).Due().Where(task => !PausedTask(repository, task) && forks?.Holds(task) != true));
+                due.UnionWith(stalledTasks.For(repository.Path, Tasks(repository), Gone).Due().Where(task => !PausedTask(repository, task) && forks?.Holds(task) != true));
             }
 
             scheduler.Claim(due.Contains);
@@ -418,7 +431,7 @@ public sealed class PlanRunner(
         {
             if (!_waits.TryGetValue(repository.Path, out var waits))
             {
-                _waits[repository.Path] = waits = retryWaits.For(repository.Path);
+                _waits[repository.Path] = waits = retryWaits.For(Tasks(repository));
             }
 
             due = waits.Due();
@@ -473,7 +486,7 @@ public sealed class PlanRunner(
         {
             if (!_drafts.TryGetValue(repository.Path, out var drafts))
             {
-                _drafts[repository.Path] = drafts = retryWaits.Proposals.Drafts(dataFolder, repository.Key, repository.Path, _reader, spending, time);
+                _drafts[repository.Path] = drafts = retryWaits.Proposals.Drafts(dataFolder, repository.Key, repository.Path, _reader, spending, time, Tasks(repository));
             }
 
             drafts.Close();
@@ -499,7 +512,7 @@ public sealed class PlanRunner(
         {
             if (!_forks.TryGetValue(repository.Path, out var forks))
             {
-                _forks[repository.Path] = forks = retryWaits.Proposals.Forks(dataFolder, repository.Key, repository.Path, _reader, time);
+                _forks[repository.Path] = forks = retryWaits.Proposals.Forks(dataFolder, repository.Key, repository.Path, _reader, time, Tasks(repository));
             }
 
             forks.Tell();
@@ -527,7 +540,7 @@ public sealed class PlanRunner(
         {
             if (!_proposalWaits.TryGetValue(repository.Path, out var waits))
             {
-                _proposalWaits[repository.Path] = waits = retryWaits.Proposals.For(dataFolder, repository.Key, repository.Path, _reader);
+                _proposalWaits[repository.Path] = waits = retryWaits.Proposals.For(dataFolder, repository.Key, repository.Path, _reader, Tasks(repository));
             }
 
             due = waits.Due();
@@ -563,7 +576,7 @@ public sealed class PlanRunner(
                 _unstarted.Remove(key);
             }
             // A fork that came between the look and the start is nothing to be patient about: Due leaves the proposal out while it is held.
-            else if (!retryWaits.Proposals.Holds.For(dataFolder, repository.Key, repository.Path).Look().Holds(proposal.Asked.Id))
+            else if (Holds(repository)?.Look().Holds(proposal.Asked.Id) != true)
             {
                 _unstarted[key] = time.GetUtcNow();
                 logger?.LogWarning("No task was started for proposal {Proposal} of {Repository}: {Why}", proposal.Asked.Id, repository.Key, outcome.Message);
@@ -640,7 +653,7 @@ public sealed class PlanRunner(
         {
             if (!_resets.TryGetValue(repository.Path, out var resets))
             {
-                _resets[repository.Path] = resets = limitResets.For(repository.Path);
+                _resets[repository.Path] = resets = limitResets.For(Tasks(repository));
             }
 
             due = resets.Due(time.GetUtcNow());
@@ -691,7 +704,7 @@ public sealed class PlanRunner(
         {
             if (!_stalled.TryGetValue(repository.Path, out var found))
             {
-                _stalled[repository.Path] = found = [.. stalledTasks.For(repository.Path, Gone).Due()];
+                _stalled[repository.Path] = found = [.. stalledTasks.For(repository.Path, Tasks(repository), Gone).Due()];
             }
 
             if (found.Count == 0)

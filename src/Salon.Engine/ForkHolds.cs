@@ -90,9 +90,10 @@ public sealed class ForkLook(Func<string, IReadOnlyList<ForkHold>?> read, Func<b
 /// The forks of one checkout's Desk and Specialists that hold work. A fork holds while it is open and, once answered,
 /// until a turn that was given the answer has ended well. One that was withdrawn or released holds nothing.
 /// </summary>
+/// <param name="tasks">The states of the repository's tasks, kept so that a later question reads of each log only what was added to it.</param>
 public sealed class ForkHolds(
     string dataFolder, string repository, string repositoryRoot, TaskArchiveFactory archives, PauseChecksFactory pauses,
-    SpendingLimitFactory spending, ISourceControl sourceControl, TimeProvider time)
+    SpendingLimitFactory spending, ISourceControl sourceControl, TimeProvider time, TaskStates tasks)
 {
     /// <summary>What the record of an answer said a second time is kept under, before the fork's id.</summary>
     internal static string SaidAgain(string fork) => $"{Escalations.HeldKeys}{fork}";
@@ -201,34 +202,14 @@ public sealed class ForkHolds(
             () => read.Value is not null);
     }
 
-    // Kept, so that a later question reads of each log only what was added to it. It is not safe for two threads.
-    private TaskStates? _tasks;
-    private readonly Lock _reading = new();
-
-    private TaskStates Tasks => _tasks ??= new TaskStates(repositoryRoot, archives);
-
-    private TaskState? StateOf(string taskId)
-    {
-        lock (_reading)
-        {
-            return Tasks.Read(taskId);
-        }
-    }
-
     /// <summary>
     /// The tasks that forks alone paused and that none holds now, which may go on by themselves. The conversations
     /// are read only where there is such a task, and none is one where they cannot be read.
     /// </summary>
     public IReadOnlyList<string> Released()
     {
-        IReadOnlyList<string> ids;
-        lock (_reading)
-        {
-            ids = Tasks.Archive.TaskIds();
-        }
-
-        var paused = ids
-            .Where(id => StateOf(id) is { Outcome: TaskOutcome.Paused, PausedForForks: true, Finished: false, GivenUp: false } task
+        var paused = tasks.Archive.TaskIds()
+            .Where(id => tasks.Read(id) is { Outcome: TaskOutcome.Paused, PausedForForks: true, Finished: false, GivenUp: false } task
                 && (task.Plan is not { } plan || StalledTasks.PlanWaitsFor(repositoryRoot, plan, id)))
             .ToList();
         if (paused.Count == 0)
@@ -242,7 +223,7 @@ public sealed class ForkHolds(
 
     /// <returns>Null where the task's log cannot be read: its plan and steps are not known, so it is not held by nothing.</returns>
     private List<ForkHold>? OnTask(List<Read> conversations, string taskId, bool stalls) =>
-        StateOf(taskId) is { } state ? OnTask(conversations, taskId, state, stalls) : null;
+        tasks.Read(taskId) is { } state ? OnTask(conversations, taskId, state, stalls) : null;
 
     private List<ForkHold> OnTask(List<Read> conversations, string taskId, TaskState state, bool stalls)
     {

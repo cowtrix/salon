@@ -35,10 +35,10 @@ public sealed record Mend(MendedFailure Of, string Proposal, string? Task, strin
 /// the tasks' logs alone. It writes nothing and starts nothing.
 /// </summary>
 public sealed class ProposalWaits(
-    string dataFolder, string repository, string repositoryRoot, TaskArchiveFactory archives, ISourceControl sourceControl, OutsideMet outside,
+    string dataFolder, string repository, string repositoryRoot, TaskStates tasks, ISourceControl sourceControl, OutsideMet outside,
     ForkHolds forks)
 {
-    private readonly TaskStates _tasks = new(repositoryRoot, archives);
+    private readonly TaskStates _tasks = tasks;
 
     /// <summary>
     /// Waiting proposals whose every awaited address, if any, is done and which no fork holds: the Desk's in the order

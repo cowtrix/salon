@@ -87,9 +87,9 @@ public static class DraftSubjects
 /// and the tasks and plans that open drafts name, and writes the Desk's log alone.
 /// </summary>
 public sealed class DraftClosings(
-    string dataFolder, string repository, string repositoryRoot, TaskArchiveFactory archives, ISourceControl sourceControl, SpendingLimitFactory spending, TimeProvider time)
+    string dataFolder, string repository, string repositoryRoot, TaskStates tasks, ISourceControl sourceControl, SpendingLimitFactory spending, TimeProvider time)
 {
-    private readonly TaskStates _tasks = new(repositoryRoot, archives);
+    private readonly TaskStates _tasks = tasks;
 
     /// <summary>Returns how many drafts were withdrawn.</summary>
     public int Close()

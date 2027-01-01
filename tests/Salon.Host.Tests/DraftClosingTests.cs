@@ -40,7 +40,7 @@ public sealed class DraftClosingTests : IDisposable
     private Draft Round(string id = Id)
     {
         _closings ??= TestEngine.Of<ProposalWaitsFactory>(_world.Repo.Source)
-            .Drafts(_world.Home, _world.Key, _world.Repo.Root, _world.Repo.Source, TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), TimeProvider.System);
+            .Drafts(_world.Home, _world.Key, _world.Repo.Root, _world.Repo.Source, TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), TimeProvider.System, TestEngine.TaskStates(_world.Repo.Root, _world.Repo.Source));
         _closings.Close();
         return ConversationHost.Read(_world.Folder).Drafts.Single(d => d.Made.Id == id);
     }

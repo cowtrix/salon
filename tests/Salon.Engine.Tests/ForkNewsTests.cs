@@ -114,7 +114,7 @@ public sealed class ForkNewsTests : IDisposable
     {
         ApprovePlan();
         var fork = await Put(One.ToString());
-        var forks = TestEngine.Of<ProposalWaitsFactory>(_desk.Repo.Source).Forks(_desk.Data, Key, _desk.Repo.Root, _desk.Repo.Source, TimeProvider.System);
+        var forks = TestEngine.Of<ProposalWaitsFactory>(_desk.Repo.Source).Forks(_desk.Data, Key, _desk.Repo.Root, _desk.Repo.Source, TimeProvider.System, TestEngine.TaskStates(_desk.Repo.Root, _desk.Repo.Source));
 
         Assert.Equal(0, forks.Tell());
         SquashedLanding.Of(_desk.Repo, One, "b");

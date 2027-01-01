@@ -143,7 +143,10 @@ public sealed class RetryWaitsFactory(TaskArchiveFactory archives, ProposalWaits
     /// <summary>The waits of approved Desk proposals, which the server follows beside the waits of tasks.</summary>
     public ProposalWaitsFactory Proposals => proposals;
 
-    public RetryWaits For(string repositoryRoot) => new(repositoryRoot, archives);
+    /// <summary>A repository's task states, which the server makes once and hands to all that ask about its tasks in its rounds.</summary>
+    public TaskStates States(string repositoryRoot) => new(repositoryRoot, archives);
+
+    public RetryWaits For(TaskStates tasks) => new(tasks);
 }
 
 public sealed class ForkHoldsFactory(
@@ -158,7 +161,10 @@ public sealed class ForkHoldsFactory(
     }
 
     public ForkHolds For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, archives, pauses, spending, sourceControl, time);
+        For(dataFolder, repository, repositoryRoot, new TaskStates(repositoryRoot, archives));
+
+    public ForkHolds For(string dataFolder, string repository, string repositoryRoot, TaskStates tasks) =>
+        new(dataFolder, repository, repositoryRoot, archives, pauses, spending, sourceControl, time, tasks);
 
     /// <summary>The forks of a checkout the machine lists; null for one it does not, which has no conversation.</summary>
     public ForkHolds? OfListed(string dataFolder, string repositoryRoot)
@@ -185,12 +191,12 @@ public sealed class ProposalWaitsFactory(
     public ForkHoldsFactory Holds => forks;
 
     /// <summary>The closing of the Desk's overtaken drafts, which the server does in the same rounds.</summary>
-    public DraftClosings Drafts(string dataFolder, string repository, string repositoryRoot, ISourceControl reader, SpendingLimitFactory spending, TimeProvider time) =>
-        new(dataFolder, repository, repositoryRoot, archives, reader, spending, time);
+    public DraftClosings Drafts(string dataFolder, string repository, string repositoryRoot, ISourceControl reader, SpendingLimitFactory spending, TimeProvider time, TaskStates tasks) =>
+        new(dataFolder, repository, repositoryRoot, tasks, reader, spending, time);
 
     /// <summary>The news that work an open fork is about has ended, which the server tells in the same rounds.</summary>
-    public ForkNews Forks(string dataFolder, string repository, string repositoryRoot, ISourceControl reader, TimeProvider time) =>
-        new(dataFolder, repository, repositoryRoot, For(dataFolder, repository, repositoryRoot, reader), new SpecialistEvents(dataFolder, landedWork), sourceControl, time);
+    public ForkNews Forks(string dataFolder, string repository, string repositoryRoot, ISourceControl reader, TimeProvider time, TaskStates tasks) =>
+        new(dataFolder, repository, repositoryRoot, For(dataFolder, repository, repositoryRoot, reader, tasks), new SpecialistEvents(dataFolder, landedWork), sourceControl, time);
 
     /// <summary>For a caller outside the registrations, which makes the pieces the registrations would.</summary>
     public static ProposalWaitsFactory Of(ISourceControl sourceControl, TimeProvider time)
@@ -200,21 +206,22 @@ public sealed class ProposalWaitsFactory(
             ForkHoldsFactory.Of(sourceControl, time));
     }
 
-    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) => For(dataFolder, repository, repositoryRoot, sourceControl);
+    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot) =>
+        For(dataFolder, repository, repositoryRoot, sourceControl, new TaskStates(repositoryRoot, archives));
 
     /// <summary>The waits as the server's rounds follow them, which ask their reading questions of <paramref name="reading"/>.</summary>
-    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot, ISourceControl reading) =>
-        new(dataFolder, repository, repositoryRoot, archives, reading, outside, forks.For(dataFolder, repository, repositoryRoot));
+    public ProposalWaits For(string dataFolder, string repository, string repositoryRoot, ISourceControl reading, TaskStates tasks) =>
+        new(dataFolder, repository, repositoryRoot, tasks, reading, outside, forks.For(dataFolder, repository, repositoryRoot, tasks));
 }
 
-public sealed class LimitResetsFactory(TaskArchiveFactory archives)
+public sealed class LimitResetsFactory
 {
-    public LimitResets For(string repositoryRoot) => new(repositoryRoot, archives);
+    public LimitResets For(TaskStates tasks) => new(tasks);
 }
 
-public sealed class StalledTasksFactory(TaskArchiveFactory archives)
+public sealed class StalledTasksFactory
 {
-    public StalledTasks For(string repositoryRoot, Func<string, bool>? gone = null) => new(repositoryRoot, archives, gone);
+    public StalledTasks For(string repositoryRoot, TaskStates tasks, Func<string, bool>? gone = null) => new(repositoryRoot, tasks, gone);
 }
 
 public sealed class OwnerNewsFactory(
