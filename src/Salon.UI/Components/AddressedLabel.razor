@@ -1,0 +1,18 @@
+@* The text of a link to a node. Where it begins with the node's address, as a plan's label does, the address is drawn
+   as the badge, so that links to work look alike. *@
+@if (Address is { Length: > 0 } address && Text.StartsWith(address, StringComparison.Ordinal))
+{
+    <code class="address">@address</code>@(Text[address.Length..])
+}
+else
+{
+    @Text
+}
+
+@code {
+    [Parameter]
+    public string? Address { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Text { get; set; } = "";
+}

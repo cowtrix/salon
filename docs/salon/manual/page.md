@@ -459,8 +459,12 @@
   panel lists the active claims, each with its task, time, step, size and command, and those
   waiting with their place in line. While anything waits, the meter of the resource that holds
   the line (what the first in line lacks, from `ResourceBudget.Admit`) is marked, with a tip
-  that says which. A check of a plan's branch reads "Branch check" where a task's entry gives
-  its step, and shows the plan's address, not a link. Escape or a press outside closes it.
+  that says which. A task's entry links to the task's page. A task's link and a plan's are both
+  drawn as an address's badge. A check of a plan's branch reads
+  "Branch check" where a task's entry gives its step. The check after a task's merge is that
+  task's entry, and links to the task's page. Any other shows the plan's address, which opens the
+  plan. It is plain text where salon does not know the plan, or more than one repository has a
+  plan of that address. Escape, a press outside or a press of an entry's link closes the panel.
   A server whose build is not the one in use ([server.md](server.md)) is a problem here: the panel
   names both builds and says to start the server again. The command bar says the same in one line
   above a conversation that holds something open or a draft that waits, such as a gate's choice or

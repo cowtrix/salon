@@ -1719,7 +1719,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         List<MachineEntry> line = [.. waiting.OrderBy(e => e.Since)];
         if (branchCheckWaits && claims.Length + line.Count > 0)
         {
-            line.Add(new MachineEntry("DEM-PL-2", "branch check", Scenes.ClaimMemoryMb, Scenes.ClaimCpus, claims.Concat(line).Max(e => e.Since), BranchCheck: true));
+            line.Add(new MachineEntry("DEM-PL-1", "branch check", Scenes.ClaimMemoryMb, Scenes.ClaimCpus, claims.Concat(line).Max(e => e.Since), "demo", BranchCheck: true));
         }
 
         MachineEntry[] waiters = [.. line];

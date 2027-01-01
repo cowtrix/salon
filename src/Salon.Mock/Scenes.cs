@@ -577,6 +577,9 @@ public static class Scenes
         var neither = world.AddTask("demo", MockWorkflows.Reviewed, Want(5), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(50));
 
         SpecialistTaskLink Link(MockTask task, int n) => new(WorldView.TaskNodeId("demo", task.TaskId), Named[Want(n)].Name);
+        // A waited task is named by its address too, as the host names it.
+        SpecialistTaskLink Waited(MockTask task, int n) =>
+            Link(task, n) with { Label = $"{task.Shortcode} {Named[Want(n)].Name}", Address = task.Shortcode, Name = Named[Want(n)].Name };
         var exports = new SpecialistPicture("Exports", SpecialistPhase.Active)
         {
             Icon = "📤",
@@ -616,7 +619,7 @@ public static class Scenes
             Progress = "Done: the totals row. Nothing is left to start.",
             Notes = [new("facts", "Reports are written to docs/reports.", MockWorld.Start - TimeSpan.FromDays(6))],
             Spend = new(12_000, 300_000, 420_000, 2_000_000),
-            WaitsOn = [Link(neither, 5)],
+            WaitsOn = [Waited(neither, 5)],
             Reasons = ["sample (DEM-TK-9)"],
             Sampling = new(new(MockWorld.Start - TimeSpan.FromMinutes(3), "DEM-TK-9", "Write the totals row under each report", Cost: null)),
         };
@@ -1767,6 +1770,9 @@ public static class Scenes
         waiting.Add(script[5]);
         waiting.Add(script[6]);
         var third = world.AddTask("demo", light, Want(2), waiting, 5, Minutes(2));
+        // The plan whose branch check waits.
+        world.AddPlan("demo", "Exports are taken up where they broke", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running));
 
         world.Play(first, TimeSpan.FromSeconds(12));
         world.Play(second, TimeSpan.FromSeconds(20));

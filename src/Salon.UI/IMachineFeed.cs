@@ -7,7 +7,10 @@ namespace Salon.UI;
 /// <see cref="Name"/> are filled in where the host knows the task, and are null where it does not.
 /// <see cref="HoldsMb"/> is what a held claim's command holds of memory now, null where that was not read.
 /// <see cref="Command"/> is the command line run under the claim, null where the queue has none.
-/// <see cref="BranchCheck"/> is whether the command checks a plan's branch; <see cref="TaskId"/> is then the plan's address.
+/// <see cref="BranchCheck"/> is whether the command checks a plan's branch. The check of a task's merge is asked for under
+/// the task, and is filled in as any task's entry is. Any other is asked for under the plan: <see cref="TaskId"/> is then
+/// the plan's address, <see cref="Repository"/> is filled in where exactly one repository has a plan of that address, and
+/// <see cref="Address"/> and <see cref="Name"/> are null.
 /// </summary>
 public sealed record MachineEntry(
     string TaskId,

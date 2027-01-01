@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Salon.Core;
 using Salon.UI.Components;
 
 namespace Salon.UI.Tests;
@@ -101,8 +102,44 @@ public class MachineBlockTests : BunitContext
         var block = Opened();
 
         Assert.Equal(["Branch check", "check"], block.FindAll(".machine-waiters .machine-step").Select(s => s.TextContent));
-        Assert.Empty(block.FindAll(".machine-waiters .machine-entry")[0].QuerySelectorAll("a"));
+        // Its plan is not known, so there is nothing to press.
+        Assert.Empty(block.FindAll(".machine-waiters .machine-entry")[0].QuerySelectorAll("a, button"));
         Assert.Contains(("Step", "Branch check"), Rows(block.FindAll(".machine-waiters .machine-entry")[0]));
+    }
+
+    [Fact]
+    public void The_branch_check_of_a_tasks_merge_links_to_the_task()
+    {
+        _machine.Machine = new(8192, 8, 512, 1, [new("20261129-0001-one", "branch check", 512, 1, Since, "demo", "SAL-TK-1", "First", BranchCheck: true)], []);
+
+        var link = Assert.Single(Opened().FindAll(".machine-entry a"));
+
+        Assert.Equal(("r/demo/tasks/20261129-0001-one", "SAL-TK-1"), (link.GetAttribute("href"), link.TextContent));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_branch_checks_plan_address_opens_the_plan_and_closes_the_panel(bool holds)
+    {
+        var address = new Address("SAL", "PL", 3);
+        var plan = new PlanView { Address = address, Title = "A plan" };
+        var world = new ChattyFeed { World = WorldView.Of([new("demo")], [], [new RepositoryPlan("demo", plan)]) };
+        var session = new WorldSession();
+        session.Show(world.World);
+        Services.AddSingleton<ITaskFeed>(new ArchiveFeed());
+        Services.AddSingleton<IWorldFeed>(world);
+        Services.AddSingleton(session);
+        MachineEntry[] entries = [new("SAL-PL-3", "branch check", 512, 1, Since, "demo", BranchCheck: true)];
+        _machine.Machine = holds ? new(8192, 8, 512, 1, entries, []) : new(8192, 8, 0, 0, [], entries);
+        var block = Opened();
+
+        var link = block.Find(".machine-entry button.work-link");
+        Assert.Equal("SAL-PL-3", link.TextContent);
+        link.Click();
+
+        Assert.Equal((WorldView.PlanNodeId("demo", address), true), (session.Selected, session.ColumnOpen));
+        Assert.Empty(block.FindAll(".machine-panel"));
     }
 
     [Fact]
@@ -284,13 +321,13 @@ public class MachineBlockTests : BunitContext
         var block = Opened();
 
         var holder = Assert.Single(block.FindAll(".machine-claims li"));
-        Assert.Equal("SAL-TK-1", holder.QuerySelector(".machine-task")!.TextContent);
+        Assert.Equal("SAL-TK-1", holder.QuerySelector(".machine-line > :first-child")!.TextContent);
         Assert.Equal("First", holder.QuerySelector(".machine-name")!.TextContent);
         Assert.Equal("check", holder.QuerySelector(".machine-step")!.TextContent);
         Assert.Equal("2048 MB, 2 processors", holder.QuerySelector(".machine-size")!.TextContent);
         Assert.StartsWith("since ", holder.QuerySelector(".machine-since")!.TextContent);
         var waiters = block.FindAll(".machine-waiters li");
-        Assert.Equal(["SAL-TK-9", "t-8", "t-7", "t-6"], waiters.Select(w => w.QuerySelector(".machine-task")!.TextContent));
+        Assert.Equal(["SAL-TK-9", "t-8", "t-7", "t-6"], waiters.Select(w => w.QuerySelector(".machine-line > :first-child")!.TextContent));
         Assert.Equal(["1st", "2nd", "3rd", "4th"], waiters.Select(w => w.QuerySelector(".machine-place")!.TextContent));
         Assert.Equal("4096 MB, 4 processors", waiters[0].QuerySelector(".machine-size")!.TextContent);
     }
@@ -337,7 +374,7 @@ public class MachineBlockTests : BunitContext
     }
 
     [Fact]
-    public void A_known_task_links_to_its_page_and_an_unknown_one_does_not()
+    public void A_known_task_links_to_its_page_closing_the_panel_and_an_unknown_one_does_not()
     {
         _machine.Machine = new(6144, 8, 0, 0, [], [Entry("t-9", "check", 1, 1, address: "SAL-TK-9"), Entry("t-8", "check", 1, 1, repository: null)]);
 
@@ -346,6 +383,10 @@ public class MachineBlockTests : BunitContext
         var link = Assert.Single(block.FindAll(".machine-waiters a"));
         Assert.Equal("r/demo/tasks/t-9", link.GetAttribute("href"));
         Assert.Equal("SAL-TK-9", link.TextContent);
+
+        link.Click();
+
+        Assert.Empty(block.FindAll(".machine-panel"));
     }
 
     [Fact]

@@ -102,7 +102,24 @@
                     @foreach (var task in Picture.WaitsOn)
                     {
                         <li @key="task.TaskId">
-                            <button type="button" class="as-link" @onclick="() => Session.Select(task.TaskId)">@task.Label</button>
+                            @if (task is { Address: { } address, Name: { } name })
+                            {
+                                <AddressBadge Address="@address" Session="Session" Repository="@(Repository ?? "")" />
+                                <button type="button" class="as-link" @onclick="() => Session.Select(task.TaskId)">@name</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="as-link" @onclick="() => Session.Select(task.TaskId)">
+                                    @if (task.Address is { } bare)
+                                    {
+                                        <code class="address">@bare</code>
+                                    }
+                                    else
+                                    {
+                                        @task.Label
+                                    }
+                                </button>
+                            }
                         </li>
                     }
                 </ul>

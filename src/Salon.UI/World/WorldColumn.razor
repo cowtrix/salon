@@ -73,7 +73,7 @@
                         }
                         else
                         {
-                            <button type="button" class="as-link" @attributes="Tip.On(Session.SpokenNameOf(above))" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)">@Format.Cut(Crumb(above), 28)</button>
+                            <button type="button" class="as-link" @attributes="Tip.On(Session.SpokenNameOf(above))" aria-label="@Session.SpokenNameOf(above)" @onclick="() => Session.Select(above.Id)"><AddressedLabel Address="@above.Address" Text="@Format.Cut(Crumb(above), 28)" /></button>
                         }
                     </li>
                 }
@@ -89,8 +89,8 @@
             <StatusBadge Kind="@Format.Css(link.State)" Text="@WorldSession.StateName(link.State)" />
         </header>
         <dl class="facts">
-            <div><dt>From</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.From)">@(Session.World.Find(link.From)?.Label ?? link.From)</button></dd></div>
-            <div><dt>To</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.To)">@(Session.World.Find(link.To)?.Label ?? link.To)</button></dd></div>
+            <div><dt>From</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.From)"><AddressedLabel Address="@Session.World.Find(link.From)?.Address" Text="@(Session.World.Find(link.From)?.Label ?? link.From)" /></button></dd></div>
+            <div><dt>To</dt><dd><button type="button" class="as-link" @onclick="() => Session.Select(link.To)"><AddressedLabel Address="@Session.World.Find(link.To)?.Address" Text="@(Session.World.Find(link.To)?.Label ?? link.To)" /></button></dd></div>
             @if (link.Kind == LinkKind.SendsBack)
             {
                 <div><dt>Count</dt><dd>@link.Count@(link.Limit is { } limit ? $" of {limit}" : "")</dd></div>

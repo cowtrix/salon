@@ -156,6 +156,13 @@
         _listed = Feed?.Machine is { } machine && Busy(machine);
     }
 
+    // The focus is not given back to the toggle: it belongs where the link leads.
+    private void ClosePanel()
+    {
+        _open = false;
+        StateHasChanged();
+    }
+
     private async Task OnKeyDownAsync(KeyboardEventArgs e)
     {
         if (_open && e.Key == "Escape")
@@ -284,9 +291,15 @@
         return $"{n}{suffix}";
     }
 
-    private static RenderFragment TaskLink(MachineEntry entry) => entry.Repository is { } repository
-        ? @<a class="machine-task" href="@Format.Address(repository, entry.TaskId)">@entry.Reference</a>
-        : @<span class="machine-task">@entry.Reference</span>;
+    /// <summary>
+    /// A task's link leads to its page, also for its branch check; a branch check under a plan's address opens the plan.
+    /// A task's link is drawn as <see cref="WorkLink"/> draws the plan's, so that links to work look alike.
+    /// </summary>
+    private RenderFragment TaskLink(MachineEntry entry) => entry.Repository is not { } repository
+        ? @<span class="machine-task">@entry.Reference</span>
+        : entry.BranchCheck && Addresses.Parse(entry.TaskId) is { Kind: Addresses.Plan }
+            ? @<CascadingValue TValue="LinkPressed" Value="ClosePanel" IsFixed="true"><WorkLink Repository="@repository" Address="@entry.TaskId" /></CascadingValue>
+            : @<a class="work-link" href="@Format.Address(repository, entry.TaskId)" @onclick="ClosePanel"><code class="address">@entry.Reference</code></a>;
 
     /// <summary>What an entry shows under its first line.</summary>
     private static RenderFragment Rest(MachineEntry entry) =>

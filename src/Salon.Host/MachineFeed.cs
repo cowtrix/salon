@@ -171,12 +171,16 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
         }
 
         var known = _tasks.Tasks.Concat(_tasks.Archived).ToList();
+        var plans = _tasks.Plans;
         MachineEntry Entry(QueueEntry e, bool held)
         {
             var matches = known.Where(t => t.TaskId == e.Task).Take(2).ToList();
             var task = matches.Count == 1 ? matches[0] : null;
+            // A branch check is asked for under its plan's address, but that of a task's merge under the task's id.
+            var branchCheck = e.Step == CheckRuns.BranchCheckStep;
+            var planned = branchCheck ? plans.Where(p => p.Plan.Address.ToString() == e.Task).Take(2).ToList() : [];
             return new MachineEntry(e.Task, e.Step, e.Claim.GetValueOrDefault(ResourceNames.Memory), e.Claim.GetValueOrDefault(ResourceNames.Cpus), e.At,
-                task?.Repository, task?.Address, task?.Name, held ? _readings?.HoldsMb(e.Id) : null, e.Command, e.Step == CheckRuns.BranchCheckStep);
+                planned.Count == 1 ? planned[0].Repository : task?.Repository, task?.Address, task?.Name, held ? _readings?.HoldsMb(e.Id) : null, e.Command, branchCheck);
         }
 
         var claims = state.Claims.Select(c => Entry(c, held: true)).ToList();

@@ -11,7 +11,7 @@
                 <span class="friction-kind">@(item.Kind == FrictionKind.PassedUnchanged ? "passed on rerun" : Friction.Name(item.Kind))</span>
                 @if (Repository is { } repository)
                 {
-                    <a href="@Link(repository, item)">@shown.Task</a>
+                    <a class="work-link" href="@Link(repository, item)"><code class="address">@shown.Task</code></a>
                 }
                 @if (item.StepId is { } step)
                 {

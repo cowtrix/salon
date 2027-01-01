@@ -258,11 +258,15 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>The picture with each waited task as the page names and selects it: by its node, its address and its name.</summary>
     private SpecialistPicture Linked(string repository, SpecialistPicture picture) => picture.WaitsOn.Count == 0 ? picture : picture with
     {
-        WaitsOn = [.. picture.WaitsOn.Select(wait => new SpecialistTaskLink(
-            WorldView.TaskNodeId(repository, wait.TaskId),
-            _tasks.Tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == wait.TaskId)?.Name is { Length: > 0 } name
-                ? $"{wait.Label} {name}"
-                : wait.Label))],
+        WaitsOn = [.. picture.WaitsOn.Select(wait =>
+        {
+            var name = _tasks.Tasks.FirstOrDefault(t => t.Repository == repository && t.TaskId == wait.TaskId)?.Name is { Length: > 0 } given ? given : null;
+            return new SpecialistTaskLink(WorldView.TaskNodeId(repository, wait.TaskId), name is null ? wait.Label : $"{wait.Label} {name}")
+            {
+                Address = wait.Label,
+                Name = name,
+            };
+        })],
     };
 
     /// <summary>Reads each repository's Specialists again where they are due. Returns whether any differed.</summary>

@@ -254,6 +254,37 @@ public sealed class MachineQueueViewTests : IDisposable
     }
 
     [Fact]
+    public void A_branch_check_names_the_repository_of_its_plan_only_where_one_repository_has_it()
+    {
+        static RepositoryPlan Plan(string repository, int number) =>
+            new(repository, new PlanView { Address = new Address("SAL", Addresses.Plan, number), Title = "A plan" });
+        var me = Environment.ProcessId;
+        Write(
+            [Entry("a", "SAL-PL-1", "branch check", 512, 1, me, 1)],
+            [Entry("b", "SAL-PL-2", "branch check", 512, 1, me, 2), Entry("c", "SAL-PL-3", "branch check", 512, 1, me, 3)]);
+        var feed = new MachineFeed(_folder, new TasksOf([], Plan("demo", 1), Plan("demo", 3), Plan("other", 3)),
+            budget => new ResourceQueue(_folder, budget, TimeProvider.System));
+
+        feed.Refresh();
+
+        Assert.Equal("demo", Assert.Single(feed.Machine.Claims).Repository);
+        // One of no known plan, and one of an address two repositories have.
+        Assert.Equal([null, null], feed.Machine.Waiters.Select(w => w.Repository));
+    }
+
+    [Fact]
+    public void The_branch_check_of_a_tasks_merge_is_filled_in_from_the_task()
+    {
+        Write([Entry("a", "20261129-0001-one", "branch check", 512, 1, Environment.ProcessId, 1)], []);
+        var feed = Feed(new TaskView { TaskId = "20261129-0001-one", Repository = "demo", Address = "SAL-TK-1", Name = "First" });
+
+        feed.Refresh();
+
+        var check = Assert.Single(feed.Machine.Claims);
+        Assert.Equal(("demo", "SAL-TK-1", "First", true), (check.Repository, check.Address, check.Name, check.BranchCheck));
+    }
+
+    [Fact]
     public void A_claims_command_is_carried_to_the_view_and_a_change_of_it_changes_the_view()
     {
         var plain = Entry("a", "t-1", "check", 1024, 1, Environment.ProcessId, 1);
@@ -357,8 +388,10 @@ public sealed class MachineQueueViewTests : IDisposable
         Assert.Equal(before, Directory.GetFileSystemEntries(_folder).Order().ToList());
     }
 
-    private sealed class TasksOf(TaskView[] tasks) : ITaskFeed
+    private sealed class TasksOf(TaskView[] tasks, params RepositoryPlan[] plans) : ITaskFeed
     {
+        public IReadOnlyList<RepositoryPlan> Plans => plans;
+
         public IReadOnlyList<RepositoryView> Repositories => [];
 
         public string? Problem => null;

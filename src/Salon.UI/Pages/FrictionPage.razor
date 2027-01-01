@@ -48,7 +48,7 @@ else
                 @foreach (var unread in found.Unread.Take(Unlisted))
                 {
                     <li class="friction-item">
-                        <a href="@Format.Address(repository!, unread.TaskId)">@unread.TaskId</a>
+                        <a class="work-link" href="@Format.Address(repository!, unread.TaskId)"><code class="address">@unread.TaskId</code></a>
                         <blockquote class="friction-quote">@unread.Why</blockquote>
                     </li>
                 }

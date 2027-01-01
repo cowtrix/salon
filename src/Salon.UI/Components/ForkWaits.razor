@@ -4,7 +4,7 @@
 @for (var at = 0; at < Forks.Count; at++)
 {
     var fork = Forks[at];
-    @(at > 0 ? ", " : "")<button type="button" class="as-link" aria-label="@($"Open fork {fork.Fork}")" @onclick="() => Session.ShowItem(fork.Agent, fork.Fork)">@fork.Fork</button>@(fork.Still.Length > 0 ? $" ({fork.Still})" : "")
+    @(at > 0 ? ", " : "")<button type="button" class="as-link work-link in-text" aria-label="@($"Open fork {fork.Fork}")" @onclick="() => Session.ShowItem(fork.Agent, fork.Fork)"><code class="address">@fork.Fork</code></button>@(fork.Still.Length > 0 ? $" ({fork.Still})" : "")
 }
 
 @code {

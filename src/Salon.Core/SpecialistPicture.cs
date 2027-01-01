@@ -21,7 +21,14 @@ public enum SpecialistPhase
 public sealed record SpecialistNote(string Section, string Text, DateTimeOffset At);
 
 /// <summary>A task a Specialist delegated: its id in the repository, and what it is called.</summary>
-public sealed record SpecialistTaskLink(string TaskId, string Label);
+public sealed record SpecialistTaskLink(string TaskId, string Label)
+{
+    /// <summary>The task's address, where the page draws it apart from <see cref="Name"/>.</summary>
+    public string? Address { get; init; }
+
+    /// <summary>The task's name without its address, where it has one.</summary>
+    public string? Name { get; init; }
+}
 
 /// <summary>A matter a Specialist passed up. It goes to the Desk, which is where the first release has it go.</summary>
 public sealed record SpecialistQuestion(string Key, string Title, string Line, DateTimeOffset At);

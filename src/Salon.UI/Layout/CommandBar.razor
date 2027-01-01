@@ -126,7 +126,7 @@
     {
         var about = question.About;
         <div class="bar-subject" role="group" aria-label="Asking about">
-            <p>To <b>@name</b> in @about.Repository · <button type="button" class="as-link" @attributes='Tip.On("Go to the landing")' @onclick="() => GoToLanding(question)">@about.Plan gate @about.Gate</button> · <code>@about.Commit[..Math.Min(12, about.Commit.Length)]</code></p>
+            <p>To <b>@name</b> in @about.Repository · <button type="button" class="as-link" @attributes='Tip.On("Go to the landing")' @onclick="() => GoToLanding(question)"><code class="address">@about.Plan</code> gate @about.Gate</button> · <code>@about.Commit[..Math.Min(12, about.Commit.Length)]</code></p>
             <p class="bar-source">@question.Source</p>
             @if (Sent.Waits(SentMoves.MessageTo(WorldView.DeskNodeId(about.Repository))))
             {
@@ -182,8 +182,8 @@
                         var crumb = Format.Cut(full, 24);
                         // A narrow window has no tooltip to give the rest of a cut name, so it shows the whole one.
                         RenderFragment label = crumb == full
-                            ? @<text>@full</text>
-                            : @<text><span class="short">@crumb</span><span class="full">@full</span></text>;
+                            ? @<text><AddressedLabel Address="@above.Address" Text="@full" /></text>
+                            : @<text><span class="short"><AddressedLabel Address="@above.Address" Text="@crumb" /></span><span class="full"><AddressedLabel Address="@above.Address" Text="@full" /></span></text>;
                         <li @key="above.Id">
                             @if (Session.Selected is { } chosen && Session.OnlyTask(above.Id)?.Id == chosen)
                             {
