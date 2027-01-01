@@ -561,7 +561,7 @@ public sealed record BoardEntry(
 }
 
 /// <summary>How a post stands with one agent.</summary>
-public sealed record BoardReceipt(string Agent, Salon.Core.BoardDelivery Delivery);
+public sealed record BoardReceipt(Salon.Core.BoardAgent Agent, Salon.Core.BoardDelivery Delivery);
 
 /// <summary>One note the Desk keeps, with the time it was last written.</summary>
 public sealed record DeskNoteEntry(string Id, string Section, string Text, DateTimeOffset At);
@@ -600,7 +600,7 @@ public interface IWorldFeed
 
     BoardDetail? Board(string nodeId);
 
-    /// <summary>The notes a Desk keeps, read only, by the Desk's node id. Null where there are none to show.</summary>
+    /// <summary>The notes a Desk keeps, read only, by the Desk's node id. Null means not read or not available.</summary>
     DeskNotesView? Notes(string nodeId) => null;
 
     /// <summary>
@@ -609,7 +609,7 @@ public interface IWorldFeed
     /// </summary>
     IReadOnlyList<ShownRecommendation> Recommendations(string repository, string target) => [];
 
-    /// <summary>The last commits of a repository's checked-out head, newest first, by its Desk's node id. Null where there are none to show.</summary>
+    /// <summary>The last commits of a repository's checked-out head, newest first, by its Desk's node id. Null means not read or not available.</summary>
     IReadOnlyList<CommitHistoryEntry>? CommitHistory(string nodeId) => null;
 
     /// <summary>The note left for a plan's owner, by the plan's node id. Null where none was left.</summary>

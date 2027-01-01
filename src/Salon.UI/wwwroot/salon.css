@@ -222,11 +222,13 @@ h3 { font-size: var(--size-label); text-transform: uppercase; letter-spacing: va
 .board-head dd { margin: 0; overflow-wrap: anywhere; }
 .board-expired-head { font-size: var(--size-small); font-weight: var(--weight-strong); margin: 0.8rem 0 0.4rem; }
 .board-expired { opacity: 0.65; }
-.board-given { display: flex; flex-direction: column; font-size: 0.75rem; margin-top: 0.4rem; overflow-wrap: anywhere; }
-.board-given-head { align-self: flex-start; font-weight: var(--weight-strong); }
-.board-given ul { list-style: none; margin: 0; padding: 0; }
-.board-given li { column-gap: 0.6rem; display: flex; flex-wrap: wrap; }
-.board-given summary { cursor: pointer; }
+.board-given { align-items: flex-start; column-gap: var(--space-3); display: flex; flex-wrap: wrap; font-size: 0.75rem; margin-top: 0.4rem; overflow-wrap: anywhere; }
+.board-given-head { align-items: center; display: flex; font-weight: var(--weight-strong); min-height: 1.4rem; }
+.board-given > .muted { align-self: center; }
+.board-given ul { display: flex; flex: 1 1 0; flex-wrap: wrap; gap: var(--space-2); list-style: none; margin: 0; min-width: 0; padding: 0; }
+.board-given li { align-items: center; display: flex; gap: var(--space-1); }
+.board-given > .board-given-earlier { flex-basis: 100%; }
+.board-mark { border-radius: var(--corner-pill); display: flex; }
 .board-archived > summary { cursor: pointer; font-size: var(--size-small); }
 .board-archived .said { margin-top: 0.5rem; }
 .bar-panel > .none { margin: 0.4rem 0; }
@@ -1587,6 +1589,11 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .agent-mark { flex: none; height: 1.4rem; user-select: none; width: 1.4rem; }
 .agent-mark .body, .agent-mark .persistent-ring { fill: none; stroke: var(--muted); stroke-width: 1.6; }
 .plane-key .persistent-lamp, .agent-mark .persistent-lamp { stroke: var(--muted); stroke-width: 2.2; }
+/* On the board, given is in colour and the rest are grey; where there is no record the rings are broken too. */
+.board-mark.given .agent-mark :is(.body, .persistent-ring, .persistent-lamp) { stroke: var(--passed); }
+.board-mark.given .persistent-text { fill: var(--passed); }
+.board-mark:not(.given) .agent-mark { filter: grayscale(1); opacity: 0.55; }
+.board-mark.no-record .agent-mark :is(.body, .persistent-ring) { stroke-dasharray: 3 3; }
 .column-head .named { align-items: center; display: flex; gap: 0.5rem; min-width: 0; }
 .column-head .named h2 { min-width: 0; }
 .conversation .speaker { align-items: center; display: flex; gap: 0.5rem; margin: 0 0 0.4rem; }

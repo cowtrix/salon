@@ -93,7 +93,7 @@ public sealed class BoardFeedTests : IDisposable
     }
 
     private static (string, BoardDeliveryState, int)[] Listed(IEnumerable<BoardReceipt> receipts) =>
-        [.. receipts.Select(r => (r.Agent, r.Delivery.State, r.Delivery.TurnsSince))];
+        [.. receipts.Select(r => (r.Agent.ToString(), r.Delivery.State, r.Delivery.TurnsSince))];
 
     [Fact]
     public void A_receipt_and_each_later_turn_reach_the_page_with_no_new_post()
@@ -140,7 +140,7 @@ public sealed class BoardFeedTests : IDisposable
                 ("the owner of TST-PL-1", BoardDeliveryState.NoRecord, 0),
             ],
             Listed(shown.Tagged));
-        Assert.Equal(["the owner of TST-PL-3", "the owner of TST-PL-5", "the owner of TST-PL-2", "the owner of TST-PL-4"], shown.Others.Select(r => r.Agent));
+        Assert.Equal(["the owner of TST-PL-3", "the owner of TST-PL-5", "the owner of TST-PL-2", "the owner of TST-PL-4"], shown.Others.Select(r => r.Agent.ToString()));
     }
 
     [Fact]

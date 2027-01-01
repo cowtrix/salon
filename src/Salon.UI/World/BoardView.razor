@@ -1,6 +1,7 @@
 @namespace Salon.UI.World
 @implements IDisposable
 @inject IWorldFeed World
+@inject WorldSession Session
 
 @* The posts of a board, newest first, as their authors wrote them. Nothing here waits on the person. *@
 @{
@@ -64,7 +65,6 @@
 </section>
 
 @code {
-    private const int OthersNamed = 3;
     private const string WhoIsListed = "Desk, Specialists and plan owners, once a turn shown the post succeeds";
 
     private static readonly string Person = BoardAgent.Person.ToString();
@@ -82,8 +82,35 @@
 
     private static string Name(string agent) => agent == Person ? "you" : agent;
 
-    private static RenderFragment Listed(BoardEntry post, BoardReceipt receipt) =>
-        @<li><span>@receipt.Agent</span> <span class="muted">@Stands(post, receipt.Delivery)</span></li>;
+    private RenderFragment Marked(BoardEntry post, BoardReceipt receipt, string repository)
+    {
+        var agent = receipt.Agent;
+        var words = $"{agent}: {Stands(post, receipt.Delivery)}";
+        var state = receipt.Delivery.State switch
+        {
+            BoardDeliveryState.Given => "given",
+            BoardDeliveryState.NotYet => "not-yet",
+            _ => "no-record",
+        };
+        return @<li>
+            <span class="board-mark @state" role="img" tabindex="0" aria-label="@words" @attributes="Tip.On(words)"><AgentMark Node="NodeOf(agent, repository)" /></span>
+            @if (agent.Kind == BoardAgentKind.Owner)
+            {
+                <AddressBadge Address="@(agent.Name!)" Session="Session" Repository="@repository" />
+            }
+        </li>;
+    }
+
+    // A plan's owner has nothing within its mark. A Desk or a Specialist the world no longer holds still has its own.
+    private WorldNode? NodeOf(BoardAgent agent, string repository) => agent.Kind switch
+    {
+        BoardAgentKind.Desk => Held(WorldView.DeskNodeId(repository), NodeKind.Desk, ""),
+        BoardAgentKind.Specialist => Held(WorldView.SpecialistNodeId(repository, agent.Name!), NodeKind.Specialist, agent.Name!),
+        _ => null,
+    };
+
+    private WorldNode Held(string id, NodeKind kind, string name) =>
+        World.World.Find(id) ?? new WorldNode { Id = id, Kind = kind, Label = name };
 
     // The day stands above in the post's head, so a receipt of that day needs only its time.
     private static string Stands(BoardEntry post, BoardDelivery delivery) => delivery switch
@@ -120,13 +147,14 @@
             <span class="tag">Expired</span>
         }
 
+        @{ var repository = World.World.Find(Id)?.Repository; }
         @if (Mine(post))
         {
             <p>@post.Text</p>
         }
         else
         {
-            <MarkdownText Text="@post.Text" Repository="@World.World.Find(Id)?.Repository" />
+            <MarkdownText Text="@post.Text" Repository="@repository" />
         }
 
         <div class="board-given">
@@ -138,29 +166,16 @@
             else
             {
                 <ul>
-                    @foreach (var receipt in post.Tagged.Concat(post.Others.Take(OthersNamed)))
+                    @foreach (var receipt in post.Tagged.Concat(post.Others))
                     {
-                        @Listed(post, receipt)
+                        @Marked(post, receipt, repository ?? "")
                     }
                 </ul>
             }
 
-            @if (post.Others.Count > OthersNamed)
-            {
-                <details>
-                    <summary>@ReportWords.Plural(post.Others.Count - OthersNamed, "other")</summary>
-                    <ul>
-                        @foreach (var receipt in post.Others.Skip(OthersNamed))
-                        {
-                            @Listed(post, receipt)
-                        }
-                    </ul>
-                </details>
-            }
-
             @if (!post.Receipted && post.Tagged.Concat(post.Others).Any(r => r.Delivery.State == BoardDeliveryState.Given))
             {
-                <span class="muted">Earlier receipts not recorded</span>
+                <span class="board-given-earlier muted">Earlier receipts not recorded</span>
             }
         </div>
 

@@ -443,7 +443,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             _ => BoardStanding.Archived,
         };
         BoardReceipt Receipt(BoardAgent agent) =>
-            new(agent.ToString(), BoardRules.Delivery(
+            new(agent, BoardRules.Delivery(
                 post, agent, receipts.Histories.GetValueOrDefault(agent, BoardHistory.None), reading.Mark(agent), now));
         BoardAgent[] tagged = [.. post.Tags.Where(t => t.Lasts && !t.Equals(post.Author)).Distinct()];
         var others = receipts.ShownTo[post.Id].Where(a => !a.Equals(post.Author) && !tagged.Contains(a));

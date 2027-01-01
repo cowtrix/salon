@@ -416,7 +416,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     /// </summary>
     internal void Post(
         string board, string author, string text, TimeSpan age = default, BoardStanding standing = BoardStanding.Active,
-        string? withdrawnBy = null, string[]? tags = null, string[]? about = null,
+        string? withdrawnBy = null, BoardAgent[]? tags = null, string[]? about = null,
         BoardReceipt[]? tagged = null, BoardReceipt[]? others = null, bool receipted = false)
     {
         if (!_posts.TryGetValue(board, out var posts))
@@ -425,9 +425,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }
 
         var at = Now - age;
-        posts.Add(new BoardEntry(posts.Count + 1, author, text, at, at + TimeSpan.FromDays(14), tags ?? [], about ?? [], standing, withdrawnBy)
+        posts.Add(new BoardEntry(
+            posts.Count + 1, author, text, at, at + TimeSpan.FromDays(14), [.. (tags ?? []).Select(t => t.ToString())], about ?? [], standing, withdrawnBy)
         {
-            Tagged = tagged ?? [.. (tags ?? []).Where(t => t != author && t != BoardAgent.Person.ToString())
+            Tagged = tagged ?? [.. (tags ?? []).Where(t => t.Lasts && t.ToString() != author)
                 .Select(t => new BoardReceipt(t, new BoardDelivery(BoardDeliveryState.NoRecord)))],
             Others = others ?? [],
             Receipted = receipted,

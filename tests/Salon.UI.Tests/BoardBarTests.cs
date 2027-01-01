@@ -56,44 +56,72 @@ public class BoardBarTests : PlaneContext
         Assert.Matches(@"Until \d{4}-\d{2}-\d{2} \d{2}:\d{2}", text);
     }
 
-    private IElement Post(string words)
+    private Func<string, IElement> Receipts()
     {
         Open("board-receipts");
         Session.Select(Board);
         var cut = Render<CommandBar>();
-        return cut.FindAll("section.board .said > li").Single(li => li.TextContent.Contains(words));
+        return words => cut.FindAll("section.board .said > li").Single(li => li.TextContent.Contains(words));
+    }
+
+    private IElement Post(string words) => Receipts()(words);
+
+    private static IElement[] Marks(IElement post) => [.. post.QuerySelectorAll(".board-given [role=img]")];
+
+    private static string Spoken(IElement mark) => mark.GetAttribute("aria-label")!;
+
+    [Fact]
+    public void Each_agent_has_one_mark_whose_name_and_hint_say_how_the_post_stands_with_it()
+    {
+        var marks = Marks(Post("assume one currency"));
+
+        Assert.Collection(
+            marks.Select(Spoken),
+            name => Assert.Matches(@"^the Desk: Given \d{2}:\d{2} · 1 turn since$", name),
+            name => Assert.Equal("the Specialist docs: Not yet given", name),
+            name => Assert.Matches(@"^the owner of DEM-PL-2: Given \d{2}:\d{2} · 2 turns since$", name));
+        Assert.Equal(marks.Select(Spoken), marks.Select(m => m.GetAttribute("data-tip")!));
+        Assert.All(marks, m => Assert.Equal("0", m.GetAttribute("tabindex")));
     }
 
     [Fact]
-    public void A_tagged_agent_is_named_given_or_not_with_the_turns_since()
+    public void Given_not_yet_given_and_no_record_are_drawn_apart()
     {
-        var text = Post("assume one currency").TextContent;
+        var post = Receipts();
+        var given = Marks(post("assume one currency"));
+        var unrecorded = Marks(post("retry key"));
 
-        Assert.Matches(@"Given to\s*the Desk\s*Given \d{2}:\d{2} · 1 turn since", text);
-        Assert.Matches(@"the Specialist docs\s*Not yet given", text);
-        Assert.Matches(@"the owner of DEM-PL-2\s*Given \d{2}:\d{2} · 2 turns since", text);
+        Assert.Equal("the Specialist docs: No record", Spoken(unrecorded[1]));
+        // The stylesheet tells the three apart by the classes of what holds a mark.
+        Assert.Equal(3, new[] { given[0], given[1], unrecorded[1] }.Select(m => m.ClassName).Distinct().Count());
     }
 
     [Fact]
     public void A_receipt_of_a_later_day_than_its_post_shows_its_day()
     {
-        var text = Post("moves the payments index").TextContent;
+        var names = Marks(Post("moves the payments index")).Select(Spoken).ToList();
 
-        Assert.Matches(@"the Desk\s*Given \d{4}-\d{2}-\d{2} \d{2}:\d{2} · 4 turns since", text);
-        Assert.Matches(@"the Specialist docs\s*Given \d{2}:\d{2} · no turn since", text);
+        Assert.Matches(@"^the Desk: Given \d{4}-\d{2}-\d{2} \d{2}:\d{2} · 4 turns since$", names[0]);
+        Assert.Matches(@"^the Specialist docs: Given \d{2}:\d{2} · no turn since$", names[1]);
     }
 
     [Fact]
-    public void The_agents_beyond_the_latest_three_are_a_count_that_opens()
+    public void Every_agent_given_a_post_has_its_mark_and_two_plans_owners_are_told_apart_by_address()
     {
         var post = Post("keeps its first id");
 
-        var more = post.QuerySelector("details")!;
-        Assert.Equal("2 others", more.QuerySelector("summary")!.TextContent);
-        Assert.Contains("the Specialist critic", more.TextContent);
-        Assert.Contains("the owner of DEM-PL-2", more.TextContent);
-        Assert.DoesNotContain("the Desk", more.TextContent);
-        Assert.Contains("the Desk", post.TextContent);
+        Assert.Equal(5, Marks(post).Length);
+        Assert.Equal(["DEM-PL-3", "DEM-PL-2"], post.QuerySelectorAll(".board-given code.address").Select(c => c.TextContent));
+    }
+
+    [Fact]
+    public void A_specialist_shows_its_icon_and_one_the_world_no_longer_holds_its_initial()
+    {
+        var marks = Marks(Post("keeps its first id"));
+
+        string Within(string agent) => marks.Single(m => Spoken(m).StartsWith(agent + ":", StringComparison.Ordinal)).TextContent.Trim();
+        Assert.Equal("\U0001F4DA", Within("the Specialist docs"));
+        Assert.Equal("C", Within("the Specialist critic"));
     }
 
     [Theory]
@@ -114,10 +142,10 @@ public class BoardBarTests : PlaneContext
     [Fact]
     public void An_older_post_that_has_receipts_says_earlier_ones_were_not_recorded()
     {
-        var text = Post("retry key").TextContent;
+        var post = Post("retry key");
 
-        Assert.Contains("the owner of DEM-PL-2", text);
-        Assert.Contains("Earlier receipts not recorded", text);
+        Assert.Contains(Marks(post), m => Spoken(m).StartsWith("the owner of DEM-PL-2: Given", StringComparison.Ordinal));
+        Assert.Contains("Earlier receipts not recorded", post.TextContent);
     }
 
     [Fact]

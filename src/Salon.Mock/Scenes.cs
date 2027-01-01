@@ -1954,7 +1954,7 @@ public static class Scenes
         var notes = world.AddBoard("demo", "notes");
         world.Post(notes, "the Desk", "The nightly index is rebuilt by hand this week.", TimeSpan.FromDays(120), Salon.UI.BoardStanding.Archived);
         world.Post(notes, "the person", "Hold the release until the charge work lands.", TimeSpan.FromDays(3), Salon.UI.BoardStanding.Expired, withdrawnBy: "the person");
-        world.Post(notes, "the step implement of DEM-TK-1", "Payments: a retried charge keeps its first id.", about: ["DEM-DC-7"], tags: ["the Desk"]);
+        world.Post(notes, "the step implement of DEM-TK-1", "Payments: a retried charge keeps its first id.", about: ["DEM-DC-7"], tags: [BoardAgent.Desk]);
         var task = world.AddTask("demo", MockWorkflows.Reviewed, Want(7), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
         var agent = world.StepNode(task, "implement");
         world.MayTalkTo(agent);
@@ -1977,37 +1977,42 @@ public static class Scenes
         world.AddTask("demo", MockWorkflows.Reviewed, Want(7), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
         var day = TimeSpan.FromDays(1);
         var hour = TimeSpan.FromHours(1);
+        var (desk, docs, critic) = (BoardAgent.Desk, BoardAgent.Specialist("docs"), BoardAgent.Specialist("critic"));
+        var (second, third) = (BoardAgent.Owner("DEM-PL-2"), BoardAgent.Owner("DEM-PL-3"));
+
+        // The critic is no longer listed, so its mark has only its name to go by.
+        world.AddSpecialist("demo", new SpecialistPicture("docs", SpecialistPhase.Active) { Icon = "📚", Goal = "The manual says what salon does." });
 
         // A post of a whole hour and a receipt some minutes after it are of one day in every time zone.
-        BoardReceipt Given(string agent, TimeSpan age, int minutes, int since) =>
+        BoardReceipt Given(BoardAgent agent, TimeSpan age, int minutes, int since) =>
             new(agent, new(BoardDeliveryState.Given, world.Clock - age + Minutes(minutes), since));
-        BoardReceipt Not(string agent, BoardDeliveryState state) => new(agent, new(state));
+        BoardReceipt Not(BoardAgent agent, BoardDeliveryState state) => new(agent, new(state));
 
         world.Post(notes, "the person", "The retry key of a charge changes next week.", 3 * day,
-            tags: ["the Desk", "the Specialist docs"],
-            tagged: [Not("the Desk", BoardDeliveryState.NoRecord), Not("the Specialist docs", BoardDeliveryState.NoRecord)],
-            others: [Given("the owner of DEM-PL-2", 3 * day, 7, 12)]);
+            tags: [desk, docs],
+            tagged: [Not(desk, BoardDeliveryState.NoRecord), Not(docs, BoardDeliveryState.NoRecord)],
+            others: [Given(second, 3 * day, 7, 12)]);
         world.Post(notes, "the owner of DEM-PL-2", "Plan DEM-PL-2 moves the payments index.", 2 * day,
-            tags: ["the Desk"], receipted: true,
-            tagged: [new("the Desk", new(BoardDeliveryState.Given, world.Clock - day, 4))],
-            others: [Given("the Specialist docs", 2 * day, 10, 0)]);
+            tags: [desk], receipted: true,
+            tagged: [new(desk, new(BoardDeliveryState.Given, world.Clock - day, 4))],
+            others: [Given(docs, 2 * day, 10, 0)]);
         world.Post(notes, "the step implement of DEM-TK-1", "Payments: a retried charge keeps its first id.", 5 * hour,
             receipted: true,
             others:
             [
-                Given("the owner of DEM-PL-3", 5 * hour, 12, 0),
-                Given("the Specialist docs", 5 * hour, 9, 1),
-                Given("the Desk", 5 * hour, 6, 3),
-                Given("the Specialist critic", 5 * hour, 4, 2),
-                Given("the owner of DEM-PL-2", 5 * hour, 2, 5),
+                Given(third, 5 * hour, 12, 0),
+                Given(docs, 5 * hour, 9, 1),
+                Given(desk, 5 * hour, 6, 3),
+                Given(critic, 5 * hour, 4, 2),
+                Given(second, 5 * hour, 2, 5),
             ]);
         world.Post(notes, "the Specialist critic", "The charge tests assume one currency. Check before you add another.", hour,
-            tags: ["the Desk", "the Specialist docs", "the owner of DEM-PL-2"], receipted: true,
+            tags: [desk, docs, second], receipted: true,
             tagged:
             [
-                Given("the Desk", hour, 5, 1),
-                Not("the Specialist docs", BoardDeliveryState.NotYet),
-                Given("the owner of DEM-PL-2", hour, 11, 2),
+                Given(desk, hour, 5, 1),
+                Not(docs, BoardDeliveryState.NotYet),
+                Given(second, hour, 11, 2),
             ]);
         world.Post(notes, "the person", "Hold the release until the charge work lands.", Minutes(10), receipted: true);
     }

@@ -65,7 +65,6 @@
 .board-facts { font-size: 0.75rem }
 .board-facts { gap: 0.6rem }
 .board-facts { margin-top: 0.2rem }
-.board-given li { column-gap: 0.6rem }
 .board-given { font-size: 0.75rem }
 .board-given { margin-top: 0.4rem }
 .board-head { gap: 0 0.5rem }
