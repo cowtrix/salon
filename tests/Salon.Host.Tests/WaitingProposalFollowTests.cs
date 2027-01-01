@@ -93,10 +93,10 @@ public sealed class WaitingProposalFollowTests : IDisposable
             Holds = [proposal],
         });
 
-    private static void Propose(ConversationSettings agent)
+    private static void Propose(ConversationSettings agent, string workflow = "reviewed")
     {
         Directory.CreateDirectory(agent.Directory);
-        new ConversationHost(provider: null, TimeProvider.System).Record(agent, new TaskProposed { Id = "TST-PR-1", Name = "n", Description = "d", Workflow = "reviewed" });
+        new ConversationHost(provider: null, TimeProvider.System).Record(agent, new TaskProposed { Id = "TST-PR-1", Name = "n", Description = "d", Workflow = workflow });
     }
 
     private void Answer(string fork) => Assert.True(ForkAnswers.Record(
@@ -201,7 +201,7 @@ public sealed class WaitingProposalFollowTests : IDisposable
         _commands = new Following(new MachineCommands(new RepositoryList(_world.Home, _world.Repo.Source), null, _world.Repo.Source, TestEngine.Of<OwnerRoomFactory>(_world.Repo.Source), TestEngine.Of<DeskRoomFactory>(_world.Repo.Source), TestEngine.Of<SpecialistRoomFactory>(_world.Repo.Source),
             TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source), standIn.FileName, standIn.Leading, null, _world.Home, new PauseFile(_world.Home), TimeProvider.System));
         var specialist = Specialist();
-        Propose(specialist);
+        Propose(specialist, SpecialistAgent.PlanWorkflow);
         Hold(specialist, "TST-PR-2", "TST-PR-1");
         var approved = await _commands.Inner.AnswerAsync(WorldView.SpecialistNodeId(_world.Key, "migration"), "TST-PR-1", Widgets.Approve, "Changed.");
         Assert.True(approved.Done, approved.Message);
