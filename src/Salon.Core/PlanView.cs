@@ -212,6 +212,9 @@ public sealed record PlanLandingView(string Gate, string Text, string Commit, bo
     /// <summary>The identity of the plan's log the landing was read from, left to whoever read it as <see cref="Checkout"/> is.</summary>
     public string? Log { get; init; }
 
+    /// <summary>The landing the person has approved and salon has not yet merged, which may be of the same gate at an earlier commit.</summary>
+    public PlanLanding? Approving { get; init; }
+
     /// <summary>Names the quotation at a place in <see cref="Quotes"/>; null where it cannot be named.</summary>
     public QuoteReference? ReferenceTo(string repository, Address plan, int position) =>
         Record is { } record && Checkout is { } checkout && position >= 0 && position < Quotes.Count
@@ -356,6 +359,15 @@ public sealed record PlanView
 
     /// <summary>A plan with an address that has never been approved, read from the checkout.</summary>
     public bool Unapproved { get; init; }
+
+    /// <summary>
+    /// For a plan not approved: what a recommendation of it would hold for, by <see cref="Recommendable.Plan"/>.
+    /// <see cref="Of"/> leaves it to whoever has the checkout's text.
+    /// </summary>
+    public string? ApprovalHolds { get; init; }
+
+    /// <summary>Whom the document's <c>Specialist:</c> line names; null where it has none. Left to whoever has the text.</summary>
+    public string? Specialist { get; init; }
 
     /// <summary>For a plan not approved: what approving it would be refused for as it stands; empty where nothing would.</summary>
     public IReadOnlyList<string> Refusals { get; init; } = [];
@@ -622,6 +634,7 @@ public sealed record PlanView
         return new PlanLandingView(landing.Gate, document.Find(landing.Gate)?.Text ?? "", landing.Commit, waits, !waits || state.Approving == landing)
         {
             Since = state.LandingSince,
+            Approving = state.Approving,
             Carried = state.CarriedAt(BranchFailure.ForLanding, landing.Commit),
             LeftOut = state.LeftOutAt(landing.Commit),
             Refused = state.Approving == landing && state.Refusal is { } refusal && refusal.Gate == landing.Gate ? refusal : null,

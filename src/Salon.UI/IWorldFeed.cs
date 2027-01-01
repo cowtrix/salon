@@ -603,6 +603,12 @@ public interface IWorldFeed
     /// <summary>The notes a Desk keeps, read only, by the Desk's node id. Null where there are none to show.</summary>
     DeskNotesView? Notes(string nodeId) => null;
 
+    /// <summary>
+    /// What the Desk and the Specialists recommend of a thing that still waits on the person, by the thing's address:
+    /// a task's, a gate's, a plan's or a proposal's.
+    /// </summary>
+    IReadOnlyList<ShownRecommendation> Recommendations(string repository, string target) => [];
+
     /// <summary>The last commits of a repository's checked-out head, newest first, by its Desk's node id. Null where there are none to show.</summary>
     IReadOnlyList<CommitHistoryEntry>? CommitHistory(string nodeId) => null;
 

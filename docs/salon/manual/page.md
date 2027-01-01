@@ -284,6 +284,17 @@
   device, "Approved at the machine" stands in place of "Approve" for a change that adds budget.
   A server that takes no commands draws no buttons. Once decided it folds to a line, and every
   past change of a running plan stays.
+- **A recommendation shows where you decide.** The Desk or a Specialist can
+  [recommend that you approve](../concepts/SAL-CN-10-gate.md#recommendations) something that
+  waits. The page shows it under the toolbar that offers "Approve" for a task, a plan's approval
+  or a landing, also on a conversation item that suggests "Approve"; on an open proposal, under
+  "Approve" and "Decline", or under "Details" where you cannot answer; and on an open change.
+  A current one has a tick and says "Recommended by the Desk:", or names the Specialist, or
+  says "the plan's Specialist", and then gives the agent's reason in quotation marks. Where the
+  work has changed since, it is a muted line with no tick: "Recommended by the Desk before the
+  work changed". Several agents each have their own line. It is no button and changes none:
+  "Approve" acts as it does without one. It shows under a disabled "Approve" too, and not where
+  no "Approve" is offered. The scene `recommendations` shows these.
 - **A step whose wait will never be met is an escalation of its plan.** A step that waits on a
   plan that was declined, or on a drafted plan whose document landed with no step of that
   letter, is recorded stranded in its plan's log. It is one of the plan's escalations, to the
@@ -1093,6 +1104,7 @@
   - `queue`
   - `quiet-plans`
   - `quiet-task`
+  - `recommendations` (a gate, a task, a proposal, a plan and a plan's change that agents recommend approving, one of them by two agents, and a task whose work changed since)
   - `reports`
   - `repository-rows` (seven repositories, the lower row of them wider than the upper, and three tasks side by side that wait on the person)
   - `review-loop`

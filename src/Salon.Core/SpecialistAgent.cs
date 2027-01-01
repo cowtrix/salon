@@ -42,9 +42,13 @@ public static class SpecialistAgent
         Holds(brief, name) ? brief : $"{brief.TrimEnd()}\n\nWrite this line in the plan's document, on a line of its own:\n\n{PlanLine} {name}";
 
     public static bool Holds(string plan, string name) =>
-        plan.ReplaceLineEndings("\n").Split('\n').Any(line =>
-            line.StartsWith(PlanLine, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(line[PlanLine.Length..].Trim().TrimEnd('.'), name, StringComparison.OrdinalIgnoreCase));
+        Named(plan).Any(named => string.Equals(named, name, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The names on the document's <c>Specialist:</c> lines.</summary>
+    public static IEnumerable<string> Named(string plan) =>
+        plan.ReplaceLineEndings("\n").Split('\n')
+            .Where(line => line.StartsWith(PlanLine, StringComparison.OrdinalIgnoreCase))
+            .Select(line => line[PlanLine.Length..].Trim().TrimEnd('.'));
 
     /// <summary>
     /// What a session that begins is told still waits of the Specialist's own: its proposals, forks and questions,

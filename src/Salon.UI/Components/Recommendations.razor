@@ -1,0 +1,34 @@
+@* The agents' recommendations of one thing, drawn where the person decides it. visual.md, "Icons". It listens to no
+   feed: every parent that holds it is drawn again when the world changes. *@
+@if (Given is { Count: > 0 })
+{
+    <ul class="recommendations" aria-label="Recommendations">
+        @foreach (var one in Given)
+        {
+            @if (one.Current)
+            {
+                <li class="recommendation">
+                    <span class="tick" role="img" aria-label="@Means" @attributes="Tip.On(Means)"><Icon Name="circle-check" /></span>
+                    <span>Recommended by @Giver(one): <q>@one.Reason</q></span>
+                </li>
+            }
+            else
+            {
+                <li class="recommendation stale muted">Recommended by @Giver(one) before the work changed</li>
+            }
+        }
+    </ul>
+}
+
+@code {
+    private const string Means = "Recommends approving";
+
+    /// <summary>
+    /// What <see cref="IWorldFeed.Recommendations"/> gives for the thing. A list and not the thing's address, so that
+    /// Blazor draws this again whenever its parent is drawn.
+    /// </summary>
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ShownRecommendation>? Given { get; set; }
+
+    private static string Giver(ShownRecommendation one) => one.OfPlan ? "the plan's Specialist" : one.Specialist ?? "the Desk";
+}

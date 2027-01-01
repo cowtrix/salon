@@ -1,4 +1,5 @@
 @namespace Salon.UI.World.Widgets
+@inject OptionalParts Parts
 
 @* A task an agent would have started, for the human to approve, change or turn down. Nothing starts until they approve. *@
 @if (Item.Widget is ProposalWidget proposal)
@@ -174,6 +175,7 @@
                     <SentMark />
                 }
             </form>
+            @Recommended(proposal)
         }
         else if (open)
         {
@@ -186,6 +188,7 @@
 
                 <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" Repository="@proposal.Repository" /></div>
             </details>
+            @Recommended(proposal)
         }
         else
         {
@@ -249,6 +252,14 @@
             _description = text;
         }
     }
+
+    private RenderFragment Recommended(ProposalWidget proposal) => __builder =>
+    {
+        if (proposal is { Repository: { } repository, Address: { } address })
+        {
+            <Recommendations Given="@Parts.World?.Recommendations(repository, address)" />
+        }
+    };
 
     private RenderFragment DescriptionBox(bool sent) => __builder =>
     {

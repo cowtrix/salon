@@ -183,6 +183,7 @@ public static class Scenes
         (new("waiting-proposals", "a Desk with one proposal waiting on other work and one held", false), WaitingProposals),
         (new("proposal-links", "a Desk whose proposals link to their work: a task, a plan, two plans rewritten, awaited work and an archived task", false), ProposalLinks),
         (new("address-links", "a Desk whose messages hold each kind of address as a link, and those that stay text", false), AddressLinks),
+        (new("recommendations", "a gate, a task, a proposal, a plan and a plan's change that agents recommend approving, one by two of them, and a task whose work changed since", false), Recommendations),
         (new("questions", "threads and choices raised by agents", true), Questions),
         (new("desk-drafts", "the Desk's drafts: one open of each act, a replaced one, an ended one, and a fork whose option carries a draft", false), DeskDrafts),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
@@ -2042,6 +2043,50 @@ public static class Scenes
             git log --grep DEM-TK-2
             ```
             """);
+    }
+
+    private static void Recommendations(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
+        var waits = world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(40));
+        var changed = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 100, Minutes(90));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Done),
+            Step("b", "**Gate: resumed exports.** The person tries a resumed export.", PlanStepState.AtGate, gate: true) with { After = ["a"] });
+        world.ShownAs(plan => plan with { Specialist = "Exports" });
+        const string asked = "Show a resumed export on the page";
+        world.Propose(desk, "Desk", asked, "DEM-PR-1", Salon.UI.ProposalState.Open);
+
+        const string document = "# Reports are kept\n\n- [ ] [[a]] A report is kept for a week.\n";
+        var unapproved = Recommendable.Plan(false, false, false, document)!;
+        world.AddPlan("demo", "Reports are kept", finished: false, budget: null,
+            Step("a", "**Reports are kept.** A report is kept for a week.", PlanStepState.Waiting));
+        world.ShownAs(plan => plan with { Runs = false, Unapproved = true, Budget = 20_000, Territory = ["src/**"], ApprovalHolds = unapproved });
+
+        world.AddPlan("demo", "The importer reads dates", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Dates are read.** The importer reads the date of a row.", PlanStepState.Ready));
+        world.ShownAs(plan => plan with
+        {
+            Change = new PlanChangeView(1, "A row with a bad date is to be named.", ["Step b is added: a bad date is named."]),
+        });
+        var owner = WorldView.PlanNodeId("demo", new Address("DEM", Addresses.Plan, 3));
+        world.MayTalkTo(owner);
+        world.Say(owner, "Owner", "A bad date goes unnamed: I asked for a change to the plan.");
+
+        var gate = Recommendable.Landing(new PlanLanding("b", "0a1b2c3d4e5f"), null)!;
+        world.Recommends("demo", null, "DEM-PL-1b", gate, "The record lands as the plan says, and the checks passed.");
+        world.Recommends("demo", "Exports", "DEM-PL-1b", gate, "A resumed export reads the record this gate lands.");
+        world.Recommends("demo", null, waits.Shortcode, ShownRecommendations.Of(waits.View)!, "The change is small and the review found nothing to fix.");
+        var view = changed.View;
+        // Given at an earlier commit, before the task was worked on again.
+        var earlier = Recommendable.Task(view.Outcome, view.CurrentStep, false, 1, "9f8e7d6c5b4a", finalGate: true, summaryRecorded: true)!;
+        world.Recommends("demo", null, changed.Shortcode, earlier, "It does what the task asked.");
+        // No agent recommends its own proposal, so a Specialist speaks for the Desk's.
+        var proposal = new Salon.Core.Proposal(new TaskProposed { Id = "DEM-PR-1", Name = asked, Description = "", Workflow = "" }, null);
+        world.Recommends("demo", "Exports", "DEM-PR-1", Recommendable.Proposal(proposal)!, "The page is where a resumed export is looked for.");
+        world.Recommends("demo", null, "DEM-PL-2", unapproved, "The plan is small and says what it keeps.");
+        world.Recommends("demo", null, "DEM-PL-3", Recommendable.Change(true, false, false, 1)!, "A bad row is easier to mend once it is named.");
     }
 
     private static void Questions(MockWorld world)

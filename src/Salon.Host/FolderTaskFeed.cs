@@ -395,6 +395,19 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
     /// <summary>Taken from the last reading, so that a page asking for text does not wait for the next.</summary>
     private TaskArchive? Archive(string repository) => _snapshot.Archives?.GetValueOrDefault(repository);
 
+    /// <summary>The commit a branch of the checkout stands at; null where it cannot be read, as where the branch is gone.</summary>
+    internal string? BranchTip(string path, string branch)
+    {
+        try
+        {
+            return PlanLandings.Open(path, _sourceControl).ResolveBranch(branch);
+        }
+        catch (Exception e) when (e is SalonSetupException or GitException or Salon.SourceControl.SourceControlException)
+        {
+            return null;
+        }
+    }
+
     /// <summary>A page asking for what it cannot have is given none, not an error that would end the page.</summary>
     private T? Quietly<T>(Func<T?> read)
         where T : class
@@ -982,6 +995,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var ticked = HumanSteps.Ticked(read, state, onInto);
                     var escalations = ReadEscalations(logger, name, plan, state, ticked, before?.Escalations);
                     var view = With(PlanView.Of(read, RunningChecks.Standing(state), PlanView.TitleOf(text), Met, tip, onInto: onInto), escalations);
+                    view = view with { Specialist = SpecialistAgent.Named(text).FirstOrDefault() };
                     if (view.Landing is { } landing)
                     {
                         view = view with { Landing = landing with { Checkout = GateSources.CheckoutOf(path), Log = identity } };
@@ -1122,7 +1136,12 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     var committed = _repository.ReadFileAt(head, r.Path);
                     var uncommitted = committed is null || committed.TrimStart('﻿').ReplaceLineEndings("\n") != r.Text.TrimStart('﻿').ReplaceLineEndings("\n");
                     var view = PlanView.OfUnapproved(r.Document, plans, PlanView.TitleOf(r.Text), guarded, uncommitted, pricing?.Of(r.Document), PlanTasks.Unfinished(underWay, r.Document.Address).Count, drafted);
-                    return new RepositoryPlan(key, view with { Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)] });
+                    return new RepositoryPlan(key, view with
+                    {
+                        Refusals = [.. view.Refusals, .. current.Refusals(r.Document.Address, plans)],
+                        Specialist = SpecialistAgent.Named(r.Text).FirstOrDefault(),
+                        ApprovalHolds = Recommendable.Plan(false, view.Declined, view.Finished, r.Text),
+                    });
                 })];
                 _unapprovedStamp = stamp;
                 UnapprovedUnread = false;
@@ -1291,7 +1310,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             && PlanChoiceView.Same(a.Choices, b.Choices) && PlanChoiceView.Same(a.EndedChoices, b.EndedChoices)
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && (a.Change?.Refusals ?? []).SequenceEqual(b.Change?.Refusals ?? []) && a.TasksUnderWay == b.TasksUnderWay
             && a.Change?.Put == b.Change?.Put && a.Change?.Ask == b.Change?.Ask && a.PastChanges.SequenceEqual(b.PastChanges)
-            && a.AsksAgain == b.AsksAgain
+            && a.AsksAgain == b.AsksAgain && a.Specialist == b.Specialist && a.ApprovalHolds == b.ApprovalHolds
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
             && (a.Doing is null ? b.Doing is null : b.Doing is not null && a.Doing.Same(b.Doing)) && a.HeadDoing == b.HeadDoing
             && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)

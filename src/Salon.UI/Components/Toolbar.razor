@@ -77,6 +77,10 @@ else if (commands is null)
     if (task is not null && !archived && Only is null && stands is not (Stands.Idle or Stands.Finished))
     {
         @Typed(task, stands)
+        if (stands == Stands.Gate)
+        {
+            <Recommendations Given="@Parts.World?.Recommendations(task.Repository, task.Reference)" />
+        }
     }
     else if (FullWidth is not null)
     {
@@ -178,6 +182,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
             <span class="suggest-reason"><b>Suggested</b> @Reason</span>
         }
     </div>
+    @if (task is not null && OffersApprove(acts))
+    {
+        <Recommendations Given="@Parts.World?.Recommendations(task.Repository, task.Reference)" />
+    }
 }
 
 @if (refusal is not null)
@@ -286,6 +294,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
     public SpecialistToolbar.Held? Specialist { get; set; }
 
     private static readonly int[] Raises = [10, 25, 50];
+
+    /// <summary>A button held off still offers it; a withheld one says only why it is not offered.</summary>
+    private static bool OffersApprove(IEnumerable<Act> acts) =>
+        acts.Any(a => a is { Kind: ActKind.Approve or ActKind.ApproveAgain, Withheld: false });
 
     private CommandOutcome? _told;
     private bool _acting;
@@ -459,6 +471,8 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var pressed = state.Pressed;
         var opened = acts.FirstOrDefault(a => a.Kind == _open && a.Part == _part);
         var mine = pressed is "approve" or "land" or "send back" or "revert" or "check" or "budget" or "end" || pressed?.StartsWith("done ", StringComparison.Ordinal) == true || pressed?.StartsWith("fail ", StringComparison.Ordinal) == true || pressed?.StartsWith("drop ", StringComparison.Ordinal) == true;
+        // What Approve decides: the plan's own approval, or else the landing of the gate that waits.
+        var decides = plan.Unapproved ? plan.Address.ToString() : $"{plan.Address}{plan.Landing?.Gate}";
 
         @if (heldOff is not null)
         {
@@ -556,6 +570,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                 }
                 <button type="button" disabled="@busy" @onclick="Close">Cancel</button>
             </div>
+            if (opened.Kind == ActKind.OtherBudget)
+            {
+                <Recommendations Given="@Parts.World?.Recommendations(shown.Repository, decides)" />
+            }
         }
         else if (acts.Count > 0 || (Only is null && mine))
         {
@@ -604,6 +622,10 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
                     <span class="suggest-reason"><b>Suggested</b> @Reason</span>
                 }
             </div>
+            if (OffersApprove(acts))
+            {
+                <Recommendations Given="@Parts.World?.Recommendations(shown.Repository, decides)" />
+            }
         }
     };
 

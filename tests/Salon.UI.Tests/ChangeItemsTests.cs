@@ -57,6 +57,25 @@ public class ChangeItemsTests : PlaneContext
         Assert.Equal(commands ? ["Approve", "Decline"] : [], Buttons(bar));
     }
 
+    // The paired device reads "Approved at the machine" where Approve would be, and is still told what is recommended.
+    [Theory]
+    [InlineData("change-refused", 1, "Recommended by the Desk: The plan is better for it.")]
+    [InlineData("change-refused", 2, "Recommended by the Desk before the work changed")]
+    [InlineData("change-paired", 1, "Recommended by the Desk: The plan is better for it.")]
+    public async Task A_waiting_change_shows_what_is_recommended_of_it(string scene, int change, string line)
+    {
+        if (scene == "change-paired")
+        {
+            Services.AddScoped(provider => ActivatorUtilities.CreateInstance<OptionalParts>(provider, true));
+        }
+
+        var bar = Bar(scene);
+
+        await bar.InvokeAsync(() => World.Recommends("demo", null, "DEM-PL-1", Recommendable.Change(true, false, false, change)!, "The plan is better for it."));
+
+        bar.WaitForAssertion(() => Assert.Equal(line, bar.Find($"{Item} .recommendation").TextContent.Trim()));
+    }
+
     [Fact]
     public void A_paired_device_declines_a_change_that_adds_budget_and_is_told_where_it_is_approved()
     {

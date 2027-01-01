@@ -70,6 +70,12 @@ colour of the text it sits in. An icon stands for an
 act or a kind where people know it (close, send, back, add, expand, archive); it always has
 a hint and a spoken name, and never stands alone for an act that ends something.
 
+A current recommendation starts with `circle-check` in `--passed`, which has the hint and spoken
+name "Recommends approving", then words in the colour of the text, the reason in quotation marks
+as the agent's own. A stale one is `--muted` words with no icon. The shape of the icon and the
+words tell the two apart without colour. Neither has a border or a fill, which would read as a
+button.
+
 ## Proposed
 
 9. **Six sizes of type**, where there are 31 today (`0.65rem` to `1.45rem`, and nine in

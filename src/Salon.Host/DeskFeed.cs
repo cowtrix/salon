@@ -975,6 +975,80 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     /// <summary>The conversation of a repository's Desk as last read, or null when it has none.</summary>
     public ConversationState? State(string repository) => _desks.GetValueOrDefault(repository);
 
+    public IReadOnlyList<ShownRecommendation> Recommendations(string repository, string target) =>
+        ShownRecommendations.Of(
+            target,
+            _tasks.Problem is null ? _tasks.Repositories.FirstOrDefault(r => r.Key == repository)?.Checkout : null,
+            RecommendingLogs(repository),
+            _tasks.Tasks.Where(t => t.Repository == repository),
+            _tasks.Plans.Where(p => p.Repository == repository).Select(p => p.Plan),
+            BranchStands);
+
+    private IEnumerable<(string? Specialist, ConversationState Log)> RecommendingLogs(string repository)
+    {
+        if (_desks.TryGetValue(repository, out var desk))
+        {
+            yield return (null, desk);
+        }
+
+        foreach (var picture in _pictures.GetValueOrDefault(repository)?.Pictures ?? [])
+        {
+            if (_specialistConversations.TryGetValue(WorldView.SpecialistNodeId(repository, picture.Name), out var state))
+            {
+                yield return (picture.Name, state);
+            }
+        }
+    }
+
+    private sealed record BranchSeen(string Head, string Stamp, long At, bool Stands);
+
+    private volatile IReadOnlyDictionary<(string Repository, string Task), BranchSeen> _branches = new Dictionary<(string Repository, string Task), BranchSeen>();
+
+    // A commit made by hand moves neither the task's record nor its gate, so only the branch tells of it.
+    private bool BranchStands(TaskView task) =>
+        task.TaskBranch is null
+        || (_branches.GetValueOrDefault((task.Repository, task.TaskId)) is { Stands: true } seen && seen.Head == task.Head);
+
+    // Reading git for every task at every refresh would be costly: only a task that waits at a gate and has a recommendation is looked at.
+    private bool RefreshRecommendedBranches()
+    {
+        var before = _branches;
+        var branches = new Dictionary<(string Repository, string Task), BranchSeen>();
+        var moved = false;
+        foreach (var repository in _tasks.Repositories.Where(r => !r.Missing))
+        {
+            var recommended = RecommendingLogs(repository.Key).SelectMany(l => l.Log.Recommendations).Select(r => r.Target).ToHashSet(StringComparer.Ordinal);
+            if (recommended.Count == 0)
+            {
+                continue;
+            }
+
+            var stamp = FolderTaskFeed.RefsStamp(repository.Path);
+            foreach (var task in _tasks.Tasks.Where(t => t.Repository == repository.Key && t.Outcome == TaskOutcome.AwaitingGate && recommended.Contains(t.Reference)))
+            {
+                if (task is not { TaskBranch: { } branch, Head: { } head })
+                {
+                    continue;
+                }
+
+                var key = (repository.Key, task.TaskId);
+                var was = before.GetValueOrDefault(key);
+                if (was is not null && was.Head == head && was.Stamp == stamp && _time.GetElapsedTime(was.At) < HeadLook)
+                {
+                    branches[key] = was;
+                    continue;
+                }
+
+                var stands = _tasks.BranchTip(repository.Path, branch) == head;
+                branches[key] = new(head, stamp, _time.GetTimestamp(), stands);
+                moved |= was is null || was.Head != head || was.Stands != stands;
+            }
+        }
+
+        _branches = branches;
+        return moved;
+    }
+
     /// <summary>
     /// Reads every listed repository's conversation again, and every plan's owner's and note, and each repository's
     /// history where its head moved. Returns whether any conversation had more in it, any note differed or any head moved.
@@ -1026,7 +1100,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             _desks = desks;
         }
 
-        bool ownersChanged, headsMoved, specialistsMoved, modelsMoved, boardsMoved, holdingMoved;
+        bool ownersChanged, headsMoved, specialistsMoved, modelsMoved, boardsMoved, holdingMoved, branchesMoved;
         // Closed before the listeners are told.
         using (TaskListing.Open())
         {
@@ -1035,13 +1109,14 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             headsMoved = RefreshHistories();
             specialistsMoved = RefreshSpecialists();
             specialistsMoved |= RefreshSpecialistConversations(unread);
+            branchesMoved = RefreshRecommendedBranches();
             modelsMoved = RefreshModels();
             boardsMoved = RefreshBoards();
         }
 
         var sourcesMoved = RefreshSources(desks.Keys.Select(WorldView.DeskNodeId).Concat(_owners.Keys).Concat(_specialistConversations.Keys)
             .Select(TalkOf).Except(unread, StringComparer.Ordinal));
-        var moved = changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || modelsMoved || boardsMoved || sourcesMoved || holdingMoved;
+        var moved = changed || notesChanged || ownersChanged || headsMoved || specialistsMoved || branchesMoved || modelsMoved || boardsMoved || sourcesMoved || holdingMoved;
         if (moved)
         {
             Raise();

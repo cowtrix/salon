@@ -169,6 +169,13 @@ commit too. A task at its final gate does not count as waiting until its summary
 does not record a commit made by hand: `read_waiting` and `recommend` treat such a task as not
 waiting, and a decision on it is refused.
 
+The page shows a recommendation where it offers Approve: under the acts on a task, a plan's
+approval and a landing, on an open proposal and on an open change. A current one has a tick, its
+giver and its reason. A stale one is a muted line with no tick. One that is over is not shown.
+For a task that waits at a gate and has a recommendation, the server looks at the task's branch
+as well, so that a commit made by hand takes the recommendation off the page. What the page
+draws is in [the page's manual](../manual/page.md).
+
 ## What a landing shows
 
 The landing's section, on the plan and on the gate's step, shows in this order: the gate's

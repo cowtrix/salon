@@ -162,7 +162,10 @@ has none of the places.
 - What salon says of a taken answer stands above the list; where the whole page scrolls, it
   stays at the top of the window.
 - Every pending item has one shape: a header with who put it and its kind, the body, the
-  buttons that answer it and a state line. Open, it has its buttons. A fork and a question of a
+  buttons that answer it and a state line. A recommendation of what it approves stands directly
+  under those buttons: on a proposal under the row of "Approve" and "Decline", or under
+  "Details" where the viewer cannot answer, and on a change under its buttons or commands. Open,
+  it has its buttons. A fork and a question of a
   Desk or a Specialist have "Dismiss" among them, and the field for a reason appears once
   "Dismiss" is pressed. Answered, it is one line with the answer and who gave it. While an
   answered fork or question still holds work, it says under that line that the agent has still
@@ -210,6 +213,8 @@ has none of the places.
 - It shows the detail of what is selected, and a way to the bar.
 - Each found quotation of a landing that waits has "Ask Desk" beside it, which opens the
   question in the bar and keeps the selection.
+- A recommendation of the thing the toolbar approves stands directly under the toolbar, one
+  line for each agent, before anything else.
 - It leads with the person. From the top: title and state, the toolbar, a task's facts in
   one line, what waits on the person, then figures and findings, then what is folded away. A
   Desk's column, below, orders its own.
@@ -349,6 +354,10 @@ A report of a step's attempt is drawn in this order:
   same toolbar, except that a step's offers no pause acts. The exception is an act a Desk
   has drafted: its send button is in the draft's item in the bar, and the toolbar's own
   button for the act stays.
+- A toolbar that offers Approve for a task, a plan's approval or a landing has the
+  recommendations of that thing under its buttons, also where it draws the one act that a
+  conversation item suggests. One that offers only another act has none. They are lines of text,
+  never buttons, and they wrap.
 - A follow-up offers Complete step, Fail step and Drop step as the step it was made from
   does; one made from a part offers that part's alone.
 - A Desk and a repository have one that offers Message, Pause, Resume and Abort.
