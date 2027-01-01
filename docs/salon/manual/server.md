@@ -1717,6 +1717,20 @@ what a model does or what Nova holds.
   What a plan has used is counted only where a step could start, and a task's log is read for it
   again only when its length or last write time has moved; one that cannot be read counts as it
   did when last read.
+- **Slow landings and rounds.** To show where time goes, salon adds a line to `slow-work.jsonl`
+  in its data folder for plan work that took more than 30 seconds. Each line is one JSON object.
+  Its `kind` is `landing`, a landing of a plan, by the server or by a command; `takingIn`, the
+  scheduler's taking of the repository's branch into a plan's branch; `reading`, its reading of
+  one plan; or `round`, one round of the server over every listed repository. A line has `began`,
+  `durationMs`, `repository`, the main checkout's folder, and `plan` where the work is of one
+  plan. Each is timed whole, with what runs inside it and also where it fails, so a slow landing
+  inside a reading inside a round gives three lines. A landing is timed from before it waits for
+  the plan's log until its summary, posts and sweeps are done. Its `ticked` says whether it
+  committed the gate's tick; where it did, `toTickMs` is the time up to then and `afterTickMs`
+  the rest. A round's `part` is what took it longest in one repository, and `repository` is that
+  one. Checks that a round begins run on after it and are not in its time. The file keeps the
+  newest 200 lines and is changed under `slow-work.lock`. Where that stays busy for a second, or
+  the file cannot be written, the line is lost and nothing else is affected.
 - **A waiting change and a merge.** Why a change that waits can no longer be approved is kept for
   the plan's log as it was folded. It is read again once any of these has moved: a plan's document,
   `salon.json`, any plan's log or branch tip, the catalogue or its mark, a file that a `Does:` line

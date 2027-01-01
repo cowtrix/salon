@@ -294,6 +294,49 @@ public class PlanSquashLandingTests
         Assert.DoesNotContain(Address("t"), body);
     }
 
+    /// <summary>
+    /// What a landing asks of the repository, at a gate that is not the plan's last, so that no summary is written.
+    /// </summary>
+    /// <param name="squashes">The squashed landings of other plans on the repository's branch.</param>
+    private static async Task<IReadOnlyList<string>> AskedByALanding(int tasks, int squashes)
+    {
+        using var repo = new SimulatedTestRepo(Squashing);
+        repo.ConfigureUserName("test");
+        for (var other = 0; other < squashes; other++)
+        {
+            var stretch = repo.MakeCommit(repo.Head(), new Dictionary<string, string?> { [$"src/other{other}.txt"] = "other" }, "Another plan's work");
+            repo.CreateBranchAt($"tst/pl-{10 + other}", stretch);
+            SquashedLanding.Of(repo, new Address("TST", "PL", 10 + other), "a", stretch);
+        }
+
+        var letters = Enumerable.Range(0, tasks).Select(task => ((char)('a' + task)).ToString()).ToList();
+        repo.Write(Document, $"# A plan\n\n{string.Concat(letters.Select(letter => $"- [ ] [[{letter}]] Work.\n"))}"
+            + $"- [ ] [[x]] {{after {string.Join(", ", letters)}; gate}} Land.\n- [ ] [[y]] {{after x}} More.\n- [ ] [[z]] {{after y; gate}} Land.\n");
+        repo.CommitPath(Document, "A plan");
+        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**"], TimeProvider.System);
+        foreach (var letter in letters)
+        {
+            await Start(repo, letter, $"TST-PL-1{letter}", letter == "a" ? "src/ok.txt" : $"src/{letter}.txt");
+        }
+
+        await Show(repo, Scheduler(repo));
+        var source = new RecordingSourceControl(repo.Source);
+        var git = source.Open(repo.Root, new("test", "test@localhost"));
+
+        Assert.NotNull(PlanLandings.Approve(git, One, TimeProvider.System, source).Commit);
+
+        // Where the repository is, which asks git nothing.
+        return [.. source.Calls
+            .Where(call => call is not (nameof(Salon.SourceControl.IRepository.MainRootFolder) or nameof(Salon.SourceControl.IRepository.RootFolder)))
+            .GroupBy(call => call)
+            .Select(group => $"{group.Key} {group.Count()}")
+            .Order(StringComparer.Ordinal)];
+    }
+
+    [Fact]
+    public async Task A_landing_asks_as_much_of_git_however_many_tasks_and_squashes_there_are() =>
+        Assert.Equal(await AskedByALanding(tasks: 1, squashes: 1), await AskedByALanding(tasks: 4, squashes: 5));
+
     [Fact]
     public async Task A_step_of_another_plan_after_a_squashed_gate_starts_once_it_has_landed()
     {

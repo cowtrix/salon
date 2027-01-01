@@ -620,6 +620,7 @@ public sealed class PlanScheduler(
     private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, Lazy<bool> spentOut, bool head)
     {
         var plan = log.Plan;
+        using var timing = SlowTiming.Reading(DataFolder, time, _repository!.MainRootFolder, plan);
         // A squashed landing cut off before it was recorded leaves the branch behind the approved commit or at the
         // join, neither of which is a move by hand: it is finished before anything is read of the plan.
         if (PlanSquashes.CutOff(_reading!, state))
@@ -675,7 +676,7 @@ public sealed class PlanScheduler(
         var behind = !Branches().HoldsAllOf(tip, from);
         if (state.Conflict is not null && !behind)
         {
-            Act(() => planBranches.For(_repository!, resources: null, dataFolder: null).TakeIn(log, queues));
+            TakingIn(plan, () => planBranches.For(_repository!, resources: null, dataFolder: null).TakeIn(log, queues));
             return ([], false, null);
         }
 
@@ -696,7 +697,7 @@ public sealed class PlanScheduler(
         // Only whether the plan's branch is checked out can change with no branch or log moving.
         (IReadOnlyList<StepToStart>, bool, string?) TakeIn()
         {
-            var taken = Act(() => Branches().TakeIn(log, true, queues));
+            var taken = TakingIn(plan, () => Branches().TakeIn(log, true, queues));
             // Put off for a task in the branch's queue. It leaves with no log or branch moving, so this is never settled.
             if (taken is { PutOff: true })
             {
@@ -873,13 +874,19 @@ public sealed class PlanScheduler(
         var held = false;
         try
         {
-            held = Act(() => landings.Land(_repository!, log, Spending ??= counting(_repository!.MainRootFolder), queues)) is { Commit: null, Held: not null };
+            held = Act(() => landings.Land(_repository!, log, Spending ??= counting(_repository!.MainRootFolder), queues, DataFolder)) is { Commit: null, Held: not null };
         }
         catch (SourceControlException)
         {
         }
 
         return (states.Of(log).LastSeq != state.LastSeq, held);
+    }
+
+    private T TakingIn<T>(Address plan, Func<T> takeIn)
+    {
+        using var timing = SlowTiming.TakingIn(DataFolder, time, _repository!.MainRootFolder, plan);
+        return Act(takeIn);
     }
 
     /// <summary>

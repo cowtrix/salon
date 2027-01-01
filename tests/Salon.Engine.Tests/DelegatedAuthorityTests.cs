@@ -2,6 +2,7 @@ using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
 using Salon.Providers.Fake;
+using Salon.SourceControl;
 using static Salon.Engine.Tests.SimulatedTestRepo;
 
 namespace Salon.Engine.Tests;
@@ -351,12 +352,14 @@ public sealed class DelegatedAuthorityTests : IDisposable
         Assert.Equal("The plan holds work that its Specialist may no longer land.", withdrawn.Why);
     }
 
-    [Fact]
-    public async Task Work_landed_at_an_earlier_squashed_gate_does_not_refuse_the_next_gate()
+    /// <summary>A gate that waits, after one whose squash landed delegated work that the grant no longer allows.</summary>
+    /// <param name="more">Work of the person's own that the waiting gate carries.</param>
+    private async Task ShownAfterASquashedGate(bool more)
     {
         Define(Broad);
         _repo.ConfigureUserName("test");
-        _repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after a; gate} Land more.\n");
+        _repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n"
+            + (more ? "- [ ] [[d]] Two.\n- [ ] [[c]] {after a, d; gate} Land more.\n" : "- [ ] [[c]] {after a; gate} Land more.\n"));
         _repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(_repo.Root, _repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
         await DelegateInPlan("src/ok.txt", "src/more.txt");
@@ -364,6 +367,10 @@ public sealed class DelegatedAuthorityTests : IDisposable
         var stretch = _repo.MakeCommit("tst/pl-1", new Dictionary<string, string?> { [Document] = ticked }, "gate b");
         SquashedLanding.Of(_repo, One, "b", stretch);
         Define(Narrow);
+        if (more)
+        {
+            await DriverWriting("src/own.txt").StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "u", Steps = ["TST-PL-1d"] });
+        }
 
         var scheduler = TestEngine.PlanScheduler(_repo.Root, _repo.Source, new SimulatedChecks());
         var noon = new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero);
@@ -372,11 +379,54 @@ public sealed class DelegatedAuthorityTests : IDisposable
             scheduler.Next(noon);
             await scheduler.CheckAsync(One);
         }
+    }
+
+    [Fact]
+    public async Task Work_landed_at_an_earlier_squashed_gate_does_not_refuse_the_next_gate()
+    {
+        await ShownAfterASquashedGate(more: false);
 
         var landed = PlanLandings.Approve(_repo.Source.Open(_repo.Root, new("test", "test@localhost")), One, TimeProvider.System, _repo.Source, Spending());
 
         Assert.Null(landed.Held);
         Assert.NotNull(landed.Commit);
+    }
+
+    /// <summary>The first <c>Behind</c> is of the plan's tip; the rest and <c>Present</c> are of what has landed.</summary>
+    [Theory]
+    [InlineData(nameof(IRepository.Behind), 1)]
+    [InlineData(nameof(IRepository.Behind), 2)]
+    [InlineData(nameof(IRepository.Present), 1)]
+    [InlineData(nameof(IRepository.Behind), 3)]
+    [InlineData(nameof(IRepository.Behind), 4)]
+    public async Task A_question_that_fails_leaves_the_approval_and_merges_nothing_until_git_answers(string call, int nth)
+    {
+        await ShownAfterASquashedGate(more: true);
+        var log = new PlanLog(_repo.Root, One);
+        var source = new RecordingSourceControl(_repo.Source);
+        var repository = source.Open(_repo.Root, new("test", "test@localhost"));
+        var asked = 0;
+        source.Before = name =>
+        {
+            if (name == call && ++asked == nth)
+            {
+                throw new SourceControlException("No.");
+            }
+        };
+        var stood = (_repo.Rev("main"), _repo.Rev("tst/pl-1"));
+
+        Assert.Throws<SourceControlException>(() => PlanLandings.Approve(repository, One, TimeProvider.System, source, Spending()));
+
+        Assert.Empty(log.Read().OfType<LandingWithdrawn>());
+        Assert.Empty(log.Read().OfType<LandingSquashed>());
+        Assert.Single(log.Read().OfType<LandingMerged>());
+        Assert.Equal(stood, (_repo.Rev("main"), _repo.Rev("tst/pl-1")));
+        Assert.NotNull(log.State().Approving);
+
+        var landed = PlanLandings.Land(repository, log, TimeProvider.System, source, Spending());
+
+        Assert.NotNull(landed.Commit);
+        Assert.Equal(2, log.Read().OfType<LandingMerged>().Count());
     }
 
     [Fact]

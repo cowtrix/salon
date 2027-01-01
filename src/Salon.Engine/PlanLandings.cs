@@ -72,7 +72,7 @@ public sealed class PlanLandings(
         });
 
         var queues = dataFolder is null ? null : mergeQueues(dataFolder);
-        var landed = Land(repository, log, spending, queues);
+        var landed = Land(repository, log, spending, queues, dataFolder);
         if (queues is not null && landed is { Commit: null, Held: null } && log.State() is { Approving: { } approved, Into: { } into })
         {
             var head = queues.AtHeadAsLogged(repository, into, log, approved.Gate);
@@ -477,8 +477,10 @@ public sealed class PlanLandings(
     /// </summary>
     /// <param name="spending">What counts what the plan has used, for its summary.</param>
     /// <param name="queues">Only the head of the repository's branch's queue is merged; null where there are no queues.</param>
-    public Landed Land(IRepository repository, PlanLog log, SpendingLimit spending, IMergeQueues? queues)
+    /// <param name="dataFolder">Where a slow landing is recorded; null where there is none.</param>
+    public Landed Land(IRepository repository, PlanLog log, SpendingLimit spending, IMergeQueues? queues, string? dataFolder)
     {
+        using var timing = SlowTiming.Landing(dataFolder, time, repository.MainRootFolder, log.Plan);
         var landed = new Landed(null, null, true);
         (string Gate, string Reason, string From, string Tick)? refused = null;
         LandingSquashed? squashed = null;
@@ -550,8 +552,10 @@ public sealed class PlanLandings(
                 return new LandingWithdrawn { Gate = gate, Reason = open, Shown = true, Why = AsksAgainWhy.Unanswered };
             }
 
+            var carried = Carried(repository, state, at, from);
+
             // A Specialist's grant may have narrowed since its task was merged into the plan's branch.
-            if (Unauthorised(repository, state, spending, at, from) is { } barred)
+            if (Unauthorised(repository, state, spending, carried) is { } barred)
             {
                 landed = new Landed(null, barred, false);
                 return new LandingWithdrawn { Gate = gate, Reason = barred, Shown = true, Why = AsksAgainWhy.Unauthorised };
@@ -581,6 +585,7 @@ public sealed class PlanLandings(
             var answers = state.ChoicesOf(approving).Concat(away).Select(state.AnswerTo).OfType<ChoiceAnswered>().ToList();
             var marked = PlanQuestions.Answered(Plans.Tick(log.Plan, text, [gate, .. answers.Select(a => a.Choice.Step)]), log.Plan, answers);
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
+            timing.Ticked();
             (tick, var notTicked) = OtherPlansTicks.Tick(repository, log.Plan, tick, [.. answers.SelectMany(a => a.PickedTicks)]);
             if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
             {
@@ -591,7 +596,7 @@ public sealed class PlanLandings(
 
             if (squash)
             {
-                squashed = Squashed(repository, log.Plan, state, gate, marked, at, from, tick);
+                squashed = Squashed(repository, log.Plan, carried, gate, marked, at, from, tick);
                 return squashed is null ? null : squashed with { NotTicked = notTicked.Count > 0 ? notTicked : null };
             }
 
@@ -696,8 +701,8 @@ public sealed class PlanLandings(
     /// <paramref name="from"/> alone, and the join of the two for the plan's branch. No branch moves. Null where the
     /// repository's branch, ahead by the catalogue, cannot be merged with the stretch.
     /// </summary>
-    private LandingSquashed? Squashed(
-        IRepository repository, Address plan, PlanState state, string gate, string document, string at, string from, string tick)
+    private static LandingSquashed? Squashed(
+        IRepository repository, Address plan, IReadOnlyList<PlanTask> carried, string gate, string document, string at, string from, string tick)
     {
         var message = CommitLines.Message(CommitKind.Land, $"gate {gate}") with { Plan = plan };
         var files = repository.IsAncestor(from, tick) ? tick : repository.MergeCommits(tick, from, message);
@@ -707,16 +712,12 @@ public sealed class PlanLandings(
         }
 
         var title = Plans.Read(plan, document).Find(gate) is { } step ? StepTitles.Of(step.Text) : "";
-        var isIn = landedWork.In(repository);
-        var carried = state.Tasks
-            .Where(task => task.Merged is { } merged && repository.IsAncestor(merged, at) && !isIn(merged, from))
-            .Select(task => task.Address.Length > 0 ? task.Address : task.TaskId)
-            .ToList();
+        var names = carried.Select(task => task.Address.Length > 0 ? task.Address : task.TaskId).ToList();
         // As many as the body of a commit has words for.
         const int Named = CommitMessage.BodyWordLimit - 5;
-        var body = carried.Count == 0 ? null
-            : carried.Count <= Named ? string.Join('\n', carried)
-            : $"{string.Join('\n', carried.Take(Named))}\nand {carried.Count - Named} more";
+        var body = names.Count == 0 ? null
+            : names.Count <= Named ? string.Join('\n', names)
+            : $"{string.Join('\n', names.Take(Named))}\nand {names.Count - Named} more";
         var commit = repository.CommitAs(files, [from], CommitLines.Message(CommitKind.Land, $"{title}\ngate {gate}") with { Plan = plan, Body = body });
         var join = repository.CommitAs(commit, [tick, commit], CommitLines.Message(CommitKind.Land, $"join gate {gate}") with { Plan = plan });
         return new LandingSquashed { Gate = gate, Approved = at, Stretch = tick, Commit = commit, Join = join, From = from };
@@ -739,15 +740,29 @@ public sealed class PlanLandings(
     }
 
     /// <summary>
-    /// Why the work a landing would carry may not land: that of a delegated task, merged into the plan's branch at
-    /// <paramref name="at"/> and not yet in <paramref name="from"/>, is beyond its Specialist's authority now. Null
-    /// when all of it may.
+    /// The tasks whose work a landing carries: merged into the plan's branch at <paramref name="at"/> and not yet in
+    /// <paramref name="from"/>. Asked of git in the same few questions however many tasks and squashes there are.
+    /// Throws <see cref="SourceControlException"/> where it is not known of one: taken for not landed, a narrowed
+    /// grant could withdraw the person's approval, and taken for landed, work a grant no longer allows could land.
     /// </summary>
-    private string? Unauthorised(IRepository repository, PlanState state, SpendingLimit spending, string at, string from)
+    private List<PlanTask> Carried(IRepository repository, PlanState state, string at, string from)
+    {
+        var behind = repository.Behind([at]);
+        var merged = state.Tasks.Where(task => task.Merged is { } commit && behind.Contains(commit)).ToList();
+        var landed = landedWork.Judge(repository, [.. merged.Select(task => task.Merged!)], from);
+        return landed.Values.Any(isIn => isIn is null)
+            ? throw new SourceControlException("What of the plan's work has landed could not be read, so nothing was landed.")
+            : [.. merged.Where(task => landed[task.Merged!] is false)];
+    }
+
+    /// <summary>
+    /// Why the work a landing would carry may not land: that of a delegated task among <paramref name="carried"/> is
+    /// beyond its Specialist's authority now. Null when all of it may.
+    /// </summary>
+    private string? Unauthorised(IRepository repository, PlanState state, SpendingLimit spending, IReadOnlyList<PlanTask> carried)
     {
         var problems = new List<string>();
-        var isIn = landedWork.In(repository);
-        foreach (var task in state.Tasks.Where(task => task.Merged is { } merged && repository.IsAncestor(merged, at) && !isIn(merged, from)))
+        foreach (var task in carried)
         {
             var folder = Path.Combine(Driver.TasksDirectory(repository.MainRootFolder), task.TaskId);
             var done = TaskState.Fold(new EventStore(Path.Combine(folder, "events.jsonl")).ReadFrom(0).Events);

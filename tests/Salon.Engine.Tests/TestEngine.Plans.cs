@@ -109,8 +109,8 @@ internal static class TestPlanCalls
         public static LandingRejection Reject(IRepository repository, Address plan, string? reason, TimeProvider time) =>
             Of<PlanLandings>(time: time).Reject(repository, plan, reason);
 
-        public static Landed Land(IRepository repository, PlanLog log, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null) =>
-            Of<PlanLandings>(sourceControl, time).Land(repository, log, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time), queues: null);
+        public static Landed Land(IRepository repository, PlanLog log, TimeProvider time, ISourceControl sourceControl, SpendingLimit? spending = null, string? dataFolder = null) =>
+            Of<PlanLandings>(sourceControl, time).Land(repository, log, spending ?? TestEngine.Counting(repository.MainRootFolder, sourceControl, time), queues: null, dataFolder);
     }
 
     extension(PlanMarksDone)

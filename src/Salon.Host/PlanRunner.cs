@@ -191,10 +191,13 @@ public sealed class PlanRunner(
     public async Task<int> RunOnceAsync()
     {
         var started = 0;
+        // Made before the look, so that it ends after it: the line is written once the round's work is over.
+        using var round = SlowTiming.Round(dataFolder, time);
         using var look = TaskListing.Open();
         _reader.Forget();
         foreach (var repository in repositories.Read())
         {
+            round.Part("set up", repository.Path);
             if (!_news.TryGetValue(repository.Path, out var news))
             {
                 _news[repository.Path] = news = owners?.Invoke(repository);
@@ -224,13 +227,20 @@ public sealed class PlanRunner(
                 Claim(repository, scheduler);
             }
 
+            round.Part("waits", repository.Path);
             await FollowAsync(repository);
+            round.Part("drafts", repository.Path);
             CloseDrafts(repository);
+            round.Part("forks", repository.Path);
             TellForks(repository);
+            round.Part("limit resumes", repository.Path);
             await ResumeAsync(repository);
+            round.Part("stalled resumes", repository.Path);
             await ResumeStalledAsync(repository);
+            round.Part("released resumes", repository.Path);
             await ResumeReleasedAsync(repository);
 
+            round.Part("gates", repository.Path);
             try
             {
                 news?.ShowGates();
@@ -240,6 +250,7 @@ public sealed class PlanRunner(
                 logger?.LogWarning(e, "A held gate of {Repository} could not be shown.", repository.Key);
             }
 
+            round.Part("plans", repository.Path);
             IReadOnlyList<StepToStart>? next = null;
             try
             {
@@ -252,6 +263,7 @@ public sealed class PlanRunner(
                 logger?.LogWarning(e, "The plans of {Repository} could not be read.", repository.Key);
             }
 
+            round.Part("checks", repository.Path);
             foreach (var plan in next is null ? [] : scheduler.Owed(time.GetUtcNow()))
             {
                 if (!scheduler.ChecksPaused(plan)
@@ -262,11 +274,13 @@ public sealed class PlanRunner(
                 }
             }
 
+            round.Part("held checks", repository.Path);
             foreach (var (_, checks) in next is null ? [] : scheduler.Held)
             {
                 await RunHeldAsync(repository, checks);
             }
 
+            round.Part("ready steps", repository.Path);
             foreach (var step in next ?? [])
             {
                 var briefed = step;
@@ -310,11 +324,15 @@ public sealed class PlanRunner(
             {
                 if (next is not null)
                 {
+                    round.Part("owner asks", repository.Path);
                     await DoAsync(repository, news);
+                    round.Part("owner turns", repository.Path);
                     await WakeAsync(repository, news);
                 }
 
+                round.Part("Desk turns", repository.Path);
                 await PassAsync(repository, news);
+                round.Part("Specialist turns", repository.Path);
                 await SpecialistsAsync(repository, news);
             }
         }
