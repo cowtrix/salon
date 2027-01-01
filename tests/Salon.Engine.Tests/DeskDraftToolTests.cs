@@ -241,7 +241,7 @@ public class DeskDraftToolTests
         var folder = repo.NewFolder();
         await using var tools = new StepTools(
             SimulatedTestRepo.DefaultConfig, step, 1, source.AddWorkingCopy(folder, source.Head()),
-            source, TimeSpan.FromMinutes(1), _ => [], e => e, repo.Source, new ShellCommandRunner(repo.Source), TimeProvider.System, resources: null, commands: false);
+            source, TimeSpan.FromMinutes(1), _ => [], e => e, repo.Source, new ShellCommandRunner(repo.Source), TimeProvider.System, resources: null, () => false, commands: false);
 
         var result = await tools.CallAsync(Desk.DraftAct, ["send_back", "t", "words"], CancellationToken.None);
 

@@ -56,6 +56,24 @@ public static class MergeQueueReading
             Places = [.. queue.Places.Where(place => ProcessIdentity.IsAlive(place.ProcessId, place.ProcessStartedAt))],
         }),
     ];
+
+    /// <summary>
+    /// Whether a holder has the first waited place of any of the repository's queues. False for no holder, where there
+    /// are no queues, and while they cannot be read.
+    /// </summary>
+    /// <param name="holder"><see cref="MergePlace.Holder"/>.</param>
+    public static bool HeadsAQueue(this IMergeQueues? queues, IRepository repository, string? holder)
+    {
+        try
+        {
+            return queues is not null && holder is not null && queues.ReadWaited(repository)
+                .Any(queue => queue.Places is [var first, ..] && string.Equals(first.Holder, holder, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (MergeQueueUnavailableException)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>A plan's place in the queue of the repository's branch. Where there are no queues every plan is at the head.</summary>

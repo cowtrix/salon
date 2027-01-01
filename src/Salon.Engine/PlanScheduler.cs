@@ -659,7 +659,7 @@ public sealed class PlanScheduler(
             && (lost.Dropped || MendTask(lost) is { } task && (task.Outcome == TaskOutcome.Escalated || task.EndedUnmerged)))
         {
             var why = $"The mend of the conflict with {state.Into}, {lost.TaskId}, {(lost.Dropped ? "was given up" : "did not end in a merge")}.";
-            Act(() => log.Append(time, s => s.Approving == carried ? new LandingWithdrawn { Gate = carried.Gate, Reason = why } : null));
+            Act(() => log.Append(time, s => s.Approving == carried ? new LandingWithdrawn { Gate = carried.Gate, Reason = why, Why = why } : null));
             return ([], false, null);
         }
 

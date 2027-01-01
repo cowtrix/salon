@@ -53,6 +53,12 @@ public sealed record TaskState
     /// <summary>The commit of the repository's branch whose merge into the plan's branch the task mends. Null for any other task.</summary>
     public string? Mend { get; init; }
 
+    /// <summary>
+    /// The holder of a merge queue's place that the task works for: the task itself where it is of no plan, and its plan
+    /// where it mends that plan's branch, which is a task of the plan that builds none of its steps. Null for any other.
+    /// </summary>
+    public string? WorksFor => Plan is null ? TaskId : PlanSteps.Count == 0 ? Plan : null;
+
     /// <summary>What the task was expected to cost as it started, in weighted tokens; null where it has no such figure.</summary>
     public long? ExpectedCost { get; init; }
 

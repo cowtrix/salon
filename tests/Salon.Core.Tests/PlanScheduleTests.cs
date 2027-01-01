@@ -542,4 +542,100 @@ public class PlanScheduleTests
         Assert.Equal((null, null, "c2"), (merged.Approving, merged.Landing, merged.Holds));
         Assert.Equal([new PlanLanding("b", "c2")], merged.Landed);
     }
+
+    private static PlanState ApprovedAtNoon() => Approved(
+        Gated, new LandingChecked { Seq = 2, Gate = "b", Commit = "c1" }, new LandingApproved { Seq = 3, At = Noon, Gate = "b", Commit = "c1" });
+
+    [Fact]
+    public void Each_way_of_clearing_an_approval_says_why_the_gate_asks_again()
+    {
+        var approved = ApprovedAtNoon();
+        var mending = approved.Apply(new TaskDispatched { Seq = 4, TaskId = "t", Address = "TST-TK-1", Steps = ["c"] });
+        void Says(string why, PlanEvent cleared, PlanState? from = null) =>
+            Assert.Equal(new WithdrawnApproval("b", Noon, why), (from ?? approved).Apply(cleared).AsksAgain);
+
+        Assert.Null(approved.AsksAgain);
+        Says("The landing's checks failed.", new LandingChecked { Seq = 5, At = Noon.AddHours(1), Gate = "b", Commit = "c1", Failed = "test" });
+        Says("A check failed after a task was merged into the plan's branch.", new BranchChecked { Seq = 5, Commit = "c1", TaskId = "t", Failed = "test" });
+        Says("A check failed after the repository's branch was taken in.", new BranchChecked { Seq = 5, Commit = "c1", Failed = "test" });
+        foreach (var of in new[] { BranchFailure.AfterTask, BranchFailure.AfterTakingIn, BranchFailure.ForLanding })
+        {
+            Says("All the checks were run again, and one failed.", new BranchRechecked { Seq = 5, All = true, Of = of, Commit = "c1", Checks = ["test"], Failed = "test" });
+        }
+
+        Says("A task was merged into the plan's branch.", new TaskMerged { Seq = 5, TaskId = "t", Commit = "c2" }, mending);
+        Says("A step was marked done on the plan's branch.", new StepMarkedDone { Seq = 5, Step = "e", Branch = One.Branch, From = "c1", Commit = "c2" });
+        Says("A step was dropped on the plan's branch.", new StepDropped { Seq = 5, Step = "e", Branch = One.Branch, From = "c1", Commit = "c2" });
+        Says("A change to the plan that touches the gate was proposed.", new ChangeProposed { Seq = 5, Change = 1, Lines = "- [ ] [[b]] {gate} Land it all.", Touches = ["b"] });
+        Says("The repository's branch conflicted with the plan's branch.", new BranchConflicted { Seq = 5, Tip = "c1", From = "m1", Paths = ["src/a.txt"] });
+        Says("The gate was ticked on the plan's branch, and not by its landing.", new LandingWithdrawn { Seq = 5, Gate = "b", Why = AsksAgainWhy.Ticked });
+
+        Assert.Equal(
+            $"Gate b was approved 12:00, and that approval was withdrawn. {AsksAgainWhy.LandingFailed}",
+            approved.Apply(new LandingChecked { Seq = 5, Gate = "b", Commit = "c1", Failed = "test" }).AsksAgain!.Said(at => $"{at:HH:mm}"));
+    }
+
+    [Fact]
+    public void A_plan_on_its_way_back_to_a_gate_says_why_and_a_declined_one_does_not()
+    {
+        var back = ApprovedAtNoon().Apply(new BranchConflicted { Seq = 4, Tip = "c1", From = "m1", Paths = ["src/a.txt"] });
+        var view = PlanView.Of(Read(Gated), back, "", tip: "c1");
+
+        Assert.Null(view.Landing);
+        Assert.Equal(new WithdrawnApproval("b", Noon, AsksAgainWhy.Conflicted), view.AsksAgain);
+        Assert.Null(PlanView.Of(Read(Gated), back.Apply(new PlanDeclined { Seq = 5, Commit = "c1", Tag = "t" }), "").AsksAgain);
+    }
+
+    [Theory]
+    [InlineData("A choice has no answer: TST-PL-1c (Which colour). Answer each with `salon plan answer <choice address> <letter or words>`.", true, "A choice at the gate had no answer.")]
+    [InlineData("Choices have no answer: TST-PL-1c (Which colour), TST-PL-1d (Which files). Answer each with `salon plan answer <choice address> <letter or words>`. A choice of ticks takes the letters of what is done, or `none`.", true, "A choice at the gate had no answer.")]
+    [InlineData("tst/pl-1 is at 867d7771a2b3, and what was approved is 0f3e9a1c44d2.", false, "The plan's branch was changed by hand after the approval.")]
+    [InlineData("Gate b is ticked on tst/pl-1 at 867d7771a2b3, which main does not hold.", false, "The gate was ticked on the plan's branch, and not by its landing.")]
+    [InlineData("The mend of the conflict with main, m1, was given up.", false, "The mend of the conflict with main, m1, was given up.")]
+    [InlineData("Task TST-TK-7: It has changed src/a.txt, which Specialist writer may not have it write now.", true, "The plan holds work that its Specialist may no longer land.")]
+    [InlineData("Something salon no longer writes, at 867d7771a2b3.", false, "Salon withdrew the approval.")]
+    public void An_older_logs_withdrawal_is_said_in_a_plain_sentence(string reason, bool shown, string said)
+    {
+        var line = SalonJson.SerializePlanEvent(new LandingWithdrawn { Seq = 4, At = Noon, Gate = "b", Reason = reason, Shown = shown });
+
+        Assert.DoesNotContain("\"why\"", line);
+        Assert.Equal(said, ApprovedAtNoon().Apply(SalonJson.ParsePlanEvent(line)).AsksAgain?.Why);
+    }
+
+    [Fact]
+    public void An_older_logs_conflict_that_does_not_say_the_approval_stands_withdraws_it()
+    {
+        var line = SalonJson.SerializePlanEvent(new BranchConflicted { Seq = 4, At = Noon, Tip = "c1", From = "m1", Paths = ["src/a.txt"] })
+            .Replace(",\"approvalStands\":false", "");
+
+        Assert.DoesNotContain("approvalStands", line);
+        Assert.Equal(AsksAgainWhy.Conflicted, ApprovedAtNoon().Apply(SalonJson.ParsePlanEvent(line)).AsksAgain?.Why);
+    }
+
+    [Fact]
+    public void Why_a_gate_asks_again_is_what_cleared_it_first_until_a_new_approval_a_landing_or_the_persons_own_act()
+    {
+        var withdrawn = ApprovedAtNoon().Apply(new BranchConflicted { Seq = 4, Tip = "c1", From = "m1", Paths = ["src/a.txt"] });
+        var later = withdrawn
+            .Apply(new BranchTookIn { Seq = 5, At = Noon.AddHours(1), From = "m2", Commit = "c2" })
+            .Apply(new BranchChecked { Seq = 6, At = Noon.AddHours(2), Commit = "c2", Failed = "test" })
+            .Apply(new LandingChecked { Seq = 7, At = Noon.AddHours(3), Gate = "b", Commit = "c2" });
+        var carried = ApprovedAtNoon()
+            .Apply(new BranchTookIn { Seq = 4, At = Noon.AddHours(1), From = "m1", Commit = "c2" })
+            .Apply(new LandingChecked { Seq = 5, At = Noon.AddHours(2), Gate = "b", Commit = "c2", Failed = "test" });
+        PlanEvent[] ending =
+        [
+            new LandingApproved { Seq = 8, Gate = "b", Commit = "c2" },
+            new LandingMerged { Seq = 8, Gate = "b", Commit = "c2", From = "c0" },
+            new LandingRevised { Seq = 8, Gate = "b", Commit = "c2", Note = "Not yet." },
+            new LandingRejected { Seq = 8, Gate = "b", Commit = "c2", Tag = "t", To = "c0" },
+            new PlanDeclined { Seq = 8, Commit = "c2", Tag = "t" },
+        ];
+
+        Assert.Equal(new WithdrawnApproval("b", Noon, AsksAgainWhy.Conflicted), later.AsksAgain);
+        Assert.Equal(new WithdrawnApproval("b", Noon, AsksAgainWhy.LandingFailed), carried.AsksAgain);
+        Assert.All(ending, e => Assert.Null(later.Apply(e).AsksAgain));
+        Assert.All(ending, e => Assert.Null(ApprovedAtNoon().Apply(e).AsksAgain));
+        Assert.Null(Approved(Gated, new LandingChecked { Seq = 2, Gate = "b", Commit = "c1" }).AsksAgain);
+    }
 }

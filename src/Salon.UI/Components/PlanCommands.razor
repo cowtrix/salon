@@ -13,6 +13,7 @@
     var moving = Moves is not null;
     var full = whole && moving;
     var shownLanding = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
+    var asksAgain = plan.AsksAgain is { } withdrawn && (whole || withdrawn.Gate == Step) ? withdrawn : null;
     var checks = moving && runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
     var doing = moving && (whole || checks?.UnderWay is not null) ? (Held ? plan.Doing?.UnderPause() : plan.Doing) : null;
     var latest = moving && runs && plan.ChecksRun is { } ran && (whole || ran.Gate == Step) ? ran : null;
@@ -29,7 +30,7 @@
     var busy = State.Busy;
 }
 
-@if (full || shownLanding is not null || checks is not null || latest is not null || answered is not null || yours || tried.Count > 0 || built.Count > 0 || (moving && Message is not null))
+@if (full || shownLanding is not null || asksAgain is not null || checks is not null || latest is not null || answered is not null || yours || tried.Count > 0 || built.Count > 0 || (moving && Message is not null))
 {
 <div class="plan-moves">
     @if (moving)
@@ -157,6 +158,11 @@
                 </details>
             }
         </section>
+    }
+
+    @if (asksAgain is not null)
+    {
+        <p class="plan-asks-again">@asksAgain.Said(at => Format.Day(at))</p>
     }
 
     @if (shownLanding is { } landing)

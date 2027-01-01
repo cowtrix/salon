@@ -76,7 +76,7 @@ public sealed class SearchThenFetchTests
             config, step, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(1), _ => [],
             e => { var stamped = e with { Seq = log.Count + 1 }; log.Add(stamped); return stamped; },
-            repo.Source, new ShellCommandRunner(repo.Source), TimeProvider.System, resources: null,
+            repo.Source, new ShellCommandRunner(repo.Source), TimeProvider.System, resources: null, head: () => false,
             fetcher: new WebFetcher(transport, new FakeResolver()), fetched: fetched,
             searcher: new WebSearcher(new FakeSearch(), TimeProvider.System), searchKey: "tvly-key", found: found);
         return (tools, log, transport);

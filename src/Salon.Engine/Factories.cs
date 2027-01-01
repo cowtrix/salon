@@ -106,10 +106,13 @@ public sealed class PlanBranchesFactory
 
     private readonly PausesMaker _pauses;
     private readonly LookSweep _looks;
+    private readonly MergeQueuesMaker _mergeQueues;
 
     internal PlanBranchesFactory(
-        TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts, PausesMaker pauses, LookSweep looks)
+        TimeProvider time, ICommandRunner runner, GateQuoting quoting, IMachineReadings readings, BoardPosts posts, PausesMaker pauses, LookSweep looks,
+        MergeQueuesMaker mergeQueues)
     {
+        _mergeQueues = mergeQueues;
         _looks = looks;
         _posts = posts;
         _pauses = pauses;
@@ -122,7 +125,7 @@ public sealed class PlanBranchesFactory
     /// <param name="holdsGates"><see cref="PlanBranches.HoldsGates"/>.</param>
     public PlanBranches For(IRepository repository, IResourceQueue? resources, string? dataFolder, bool holdsGates = false) =>
         new(repository, _time, _quoting, _runner, _readings, _posts, _looks, _merges.GetOrAdd(repository.MainRootFolder, _ => new KeptMerges()),
-            resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder)) { HoldsGates = holdsGates };
+            resources, dataFolder, dataFolder is null ? null : _pauses(dataFolder), dataFolder is null ? null : _mergeQueues(dataFolder)) { HoldsGates = holdsGates };
 }
 
 public sealed class ConversationHostFactory(TimeProvider time)
@@ -289,6 +292,7 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         bool naming,
         bool commands,
         IResourceQueue? resources,
+        Func<bool> head,
         string taskId,
         string? planNotes,
         string? scratch,
@@ -310,7 +314,7 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         Func<string>? definition = null,
         IReadOnlyList<Submodule>? submodules = null) =>
         new(config, step, attempt, worktree, repository, timeout, outsideScope, append, sourceControl,
-            afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
+            head: head, afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
             planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
             description: description, budget: budget, files: files, address: address, definition: definition,
             searcher: searcher, searched: searched, searchKey: searchKey, found: found, sourceSteps: sourceSteps, submodules: submodules, runChecks: runChecks, spared: spared);

@@ -256,6 +256,8 @@ public static class Scenes
         (new("landing-failed", "a plan whose landing failed a check, opened with its report and its two runs, and one check left unrun", false), LandingFailed),
         (new("landing-refused", "a plan whose approved landing the checkout refused, three uncommitted files in its way", false), LandingRefused),
         (new("landing-skipped", "a plan whose landing waits with one check carried and one skipped, so that none was run", false), LandingSkipped),
+        (new("landing-asks-again", "a plan at a gate shown again after its approval was withdrawn, with why", false), LandingAsksAgain),
+        (new("landing-on-the-way-back", "a plan whose approval was withdrawn, on its way back to the gate with its checks under way", false), LandingOnItsWayBack),
         (new("gate-asks","a plan at a gate that asks two things to be read, one of them not found, and three choices, one of them of seven ticks, with what its owner found and added, and a choice asked away from it", false), GateAsks),
         (new("landing-shows", "gate-asks with a gate after two steps whose tasks chose pictures, one of them removed, and left findings, and with the landing's checks, size and diff", false), LandingShows),
         (new("landing-accounts", "a plan at a gate that quotes only accounts, three with one opening, and a plan whose gate mixes an account, a file passage with a wide table and a link, an account of another plan's step and one of a step it does not have", false), LandingAccounts),
@@ -3086,6 +3088,26 @@ public static class Scenes
             Doing = new(PlanDoingKind.Stopped, $"Landing at b approved, not merged. {refusal.Clears}"),
             Steps = [.. plan.Steps.Select(s => s.Gate ? s with { State = PlanStepState.Running } : s)],
         });
+    }
+
+    /// <summary>A gate shown again after the plan's branch was changed by hand under an approval.</summary>
+    private static void LandingAsksAgain(MockWorld world)
+    {
+        ChecksPlan(world);
+        world.ShownAs(plan => plan with
+        {
+            AsksAgain = new WithdrawnApproval("b", MockWorld.Start.AddMinutes(-40), AsksAgainWhy.MovedByHand),
+            Landing = new PlanLandingView("b", "**Landing.** The faster tests land.", "867d7771a2b3", true, false),
+            Steps = [.. plan.Steps.Select(s => s.Gate ? s with { State = PlanStepState.AtGate } : s)],
+        });
+    }
+
+    /// <summary>A plan on its way back to a gate that was approved: its landing is checked again, and none is shown yet.</summary>
+    private static void LandingOnItsWayBack(MockWorld world)
+    {
+        ChecksPlan(world);
+        world.CheckingLanding("b", awaitsTurn: false);
+        world.ShownAs(plan => plan with { AsksAgain = new WithdrawnApproval("b", MockWorld.Start.AddMinutes(-40), AsksAgainWhy.LandingFailed) });
     }
 
     private static void StalledPlan(MockWorld world)

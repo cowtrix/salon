@@ -102,7 +102,7 @@ switch (args[0])
     case "hold":
     {
         var holdMs = int.Parse(args[7]);
-        using var held = await queue.ClaimAsync(new ResourceRequest("probe", signal, "hold", claim), stop.Token);
+        using var held = await queue.ClaimAsync(new ResourceRequest("probe", signal, "hold", claim, () => false), stop.Token);
         Announce(signal, DateTime.UtcNow.Ticks.ToString());
         var hold = Stopwatch.StartNew();
         while (holdMs < 0 ? !File.Exists(signal + ".release") : hold.ElapsedMilliseconds < holdMs)
@@ -126,7 +126,7 @@ switch (args[0])
             Job.EndWithThisProcess();
         }
 
-        using var held = await queue.ClaimAsync(new ResourceRequest("probe", signal, "driver", claim), stop.Token);
+        using var held = await queue.ClaimAsync(new ResourceRequest("probe", signal, "driver", claim, () => false), stop.Token);
         using var command = StartSleeper(signal);
         held.Attach(command);
         Announce(signal, command.Id.ToString());

@@ -242,7 +242,7 @@ public sealed class PauseGivesUpJobsTests : IDisposable
         };
         using var data = new TempFolder();
         using var other = new CheckTurn(data.Path);
-        await other.TakeAsync(_repo.Root, "web", CancellationToken.None);
+        await other.TakeAsync(_repo.Root, "web", () => false, CancellationToken.None);
         var started = new TaskCompletionSource();
         var table = new TableCommandRunner().Answers(web);
         await using var tools = RunCheckToolTests.Tools(_repo, config, table, data: data.Path, callWait: Hung, appended: e =>
@@ -265,7 +265,7 @@ public sealed class PauseGivesUpJobsTests : IDisposable
         // The one behind is not kept waiting by the place the given-up call had.
         other.Dispose();
         using var next = new CheckTurn(data.Path);
-        await next.TakeAsync(_repo.Root, "web", CancellationToken.None).WaitAsync(Hung);
+        await next.TakeAsync(_repo.Root, "web", () => false, CancellationToken.None).WaitAsync(Hung);
     }
 
     private (StepTools Tools, List<TaskEvent> Log, Action Pause) Watched(

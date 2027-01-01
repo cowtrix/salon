@@ -216,7 +216,9 @@ which rights a step can be granted.
 ## Sharing the machine
 
 Claims, the queue and admission are in SAL-CN-6. The queue is a file in salon's data folder,
-with no service, so a task started while no server runs still waits its turn. Short commands
+with no service, so a task started while no server runs still waits its turn. Commands that work
+for the head of a merge queue go first (SAL-CN-6, "Heads go first"): each waiter asks while it
+waits and marks its own entry. Among them, and among the rest, short commands
 go first: each waiter's turn is when it asked plus four times the time its command is expected
 to take, at most ten minutes, and ten minutes where it was never measured. Lowest goes first, and
 ties go in the order asked. The first in that order that does not fit still holds the rest. The
@@ -227,8 +229,11 @@ decides when a command may start and sets no limit on what it then takes, so a c
 nothing.
 
 A check marked `alone` or `landing` also never runs beside another run of itself. Such runs
-take turns, in the order asked, one at a time for each repository and check name, across all
-tasks on the machine. The turns are kept in `check-turns.json` in salon's data folder. A turn
+take turns, one at a time for each repository and check name, across all tasks on the machine.
+Runs that work for the head of a merge queue have their turns before the other runs that wait,
+and each of the two kinds in the order asked (SAL-CN-6, "Heads go first"). The turns are kept in
+`check-turns.json` in salon's data folder, the run that has the turn written first; a waiting run
+moves its own entry behind it. A turn
 is held while its driver or its command lives, and a rerun of the check keeps it. A run that
 waits for its turn holds no claim, has no place in the queue, and its wait does not count
 against the check's time limit. An author's `run_check` call of a check marked `alone` takes the

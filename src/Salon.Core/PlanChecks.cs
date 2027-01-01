@@ -131,7 +131,7 @@ public sealed record PlanChecksView(string? Gate, ChecksBegun? UnderWay, string?
     /// <summary>Null where there is nothing to say.</summary>
     public static PlanChecksView? Of(PlanState state)
     {
-        var restarted = state.Restarted?.Said(state.Into);
+        var restarted = state.RestartedUntold?.Said(state.Into);
         var dropped = state.DroppedRun is { } run ? PlanChecksText.Dropped(run) : null;
         return state.Checking is null && restarted is null && dropped is null
             ? null

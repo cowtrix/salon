@@ -134,6 +134,28 @@ public sealed class PlanShowTests
     }
 
     [Theory]
+    // With the gate shown still, and with the plan on its way back to it.
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_withdrawn_approval_of_a_landing_is_said_with_why_the_gate_asks_again(bool gateShown)
+    {
+        using var repo = Approved();
+        var tip = repo.Source.Open(repo.Root, new("test", "test@localhost")).ResolveBranch("tst/pl-1");
+        var log = new PlanLog(repo.Root, new Address("TST", "PL", 1));
+        log.Append(TimeProvider.System, _ => new LandingChecked { Gate = "b", Commit = tip });
+        Assert.DoesNotContain(Shown(repo), line => line.Contains("was approved"));
+        log.Append(TimeProvider.System, _ => new LandingApproved { Gate = "b", Commit = tip });
+        log.Append(TimeProvider.System, _ => new LandingWithdrawn { Gate = "b", Shown = gateShown, Why = AsksAgainWhy.Unanswered });
+
+        var shown = Shown(repo);
+
+        var note = Assert.Single(shown, line => line.Contains("was approved"));
+        Assert.StartsWith("Gate b was approved ", note);
+        Assert.EndsWith(", and that approval was withdrawn. A choice at the gate had no answer.", note);
+        Assert.Equal(gateShown, shown.Any(line => line.StartsWith("A landing waits at gate b", StringComparison.Ordinal)));
+    }
+
+    [Theory]
     [InlineData("Blue", "Green")]
     // Past the title, which is all that is otherwise the same.
     [InlineData("header", "footer")]

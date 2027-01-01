@@ -1,6 +1,7 @@
 using Salon.Core;
 using Salon.Engine;
 using Salon.SourceControl;
+using Salon.UI;
 
 namespace Salon.Cli;
 
@@ -571,7 +572,7 @@ public sealed class PlanCheck
         }
 
         var live = RunningChecks.Standing(state);
-        if (live.Restarted is { } restarted)
+        if (live.RestartedUntold is { } restarted)
         {
             output.WriteLine(restarted.Said(into));
         }
@@ -611,6 +612,12 @@ public sealed class PlanCheck
             {
                 output.WriteLine($"  salon plan recheck {plan}");
             }
+        }
+
+        // On the way back to the gate there is no landing to say it beneath.
+        if (state.AsksAgain is { } asksAgain)
+        {
+            output.WriteLine(asksAgain.Said(at => Format.Day(at)));
         }
 
         if (state.Landing is { } landing && landing.Commit == tip)

@@ -140,7 +140,7 @@ public sealed class CheckStepPauseTests : IDisposable
         Table.Answers(Build).Answers(Test, 0, Passed);
         using var data = new TempFolder();
         using var other = new CheckTurn(data.Path);
-        await other.TakeAsync(_repo.Root, "build", CancellationToken.None);
+        await other.TakeAsync(_repo.Root, "build", () => false, CancellationToken.None);
         var driver = Driver();
         driver.DataFolder = data.Path;
         var run = Start(driver);

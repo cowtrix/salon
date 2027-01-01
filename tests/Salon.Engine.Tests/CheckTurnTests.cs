@@ -1,3 +1,4 @@
+using System.Text.Json.Nodes;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers.Fake;
@@ -27,12 +28,18 @@ public sealed class CheckTurnTests : IDisposable
     private string Turns => Path.Combine(_data, CheckTurn.FileName);
 
     /// <summary>A turn asked for, and what completes if it has to wait.</summary>
-    private (CheckTurn Turn, Task Waits, Task Taken) Ask(string check = "build", string? repository = null, CancellationToken cancel = default)
+    private (CheckTurn Turn, Task Waits, Task Taken) Ask(string check = "build", string? repository = null, CancellationToken cancel = default, Func<bool>? head = null)
     {
         var waits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var turn = new CheckTurn(_data, () => waits.TrySetResult());
-        return (turn, waits.Task, turn.TakeAsync(repository ?? _repository, check, cancel));
+        return (turn, waits.Task, turn.TakeAsync(repository ?? _repository, check, head ?? (() => false), cancel));
     }
+
+    /// <summary>Of each turn in the file, in the order written, whether it is marked as a head's; empty before there is a file.</summary>
+    internal static bool[] Marks(string data) =>
+        QueueFiles.Read(Path.Combine(data, CheckTurn.FileName)) is { } text
+            ? [.. JsonNode.Parse(text)!["turns"]!.AsArray().Select(turn => turn!["head"] is not null)]
+            : [];
 
     [Fact]
     public async Task Runs_of_one_check_take_turns_in_the_order_they_asked()
@@ -43,6 +50,8 @@ public sealed class CheckTurnTests : IDisposable
         await second.Waits.WaitAsync(Soon);
         var third = Ask();
         await third.Waits.WaitAsync(Soon);
+        // With no head, the file holds what it did before there were heads.
+        Assert.DoesNotContain("\"head\"", QueueFiles.Read(Turns));
 
         first.Turn.Dispose();
         await second.Taken.WaitAsync(Soon);
@@ -50,6 +59,193 @@ public sealed class CheckTurnTests : IDisposable
         second.Turn.Dispose();
         await third.Taken.WaitAsync(Soon);
         third.Turn.Dispose();
+    }
+
+    [Fact]
+    public async Task A_heads_run_that_asked_last_goes_next_and_the_holder_keeps_its_turn()
+    {
+        var holder = Ask();
+        await holder.Taken.WaitAsync(Soon);
+        var second = Ask();
+        await second.Waits.WaitAsync(Soon);
+        var head = Ask(head: () => true);
+        await head.Waits.WaitAsync(Soon);
+        Assert.False(head.Taken.IsCompleted);
+
+        holder.Turn.Dispose();
+        await head.Taken.WaitAsync(Soon);
+        Assert.False(second.Taken.IsCompleted);
+        head.Turn.Dispose();
+        await second.Taken.WaitAsync(Soon);
+        second.Turn.Dispose();
+    }
+
+    [Fact]
+    public async Task A_run_that_becomes_the_head_while_it_waits_moves_ahead()
+    {
+        var holder = Ask();
+        await holder.Taken.WaitAsync(Soon);
+        var second = Ask();
+        await second.Waits.WaitAsync(Soon);
+        var isHead = false;
+        var third = Ask(head: () => isHead);
+        await third.Waits.WaitAsync(Soon);
+
+        isHead = true;
+        await Until(() => Marks(_data) is [false, true, false]);
+        holder.Turn.Dispose();
+
+        await third.Taken.WaitAsync(Soon);
+        Assert.False(second.Taken.IsCompleted);
+        third.Turn.Dispose();
+        await second.Taken.WaitAsync(Soon);
+        second.Turn.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_run_that_stops_being_the_head_goes_back_to_its_place_also_past_a_rewrite_that_drops_the_marks(bool rewritten)
+    {
+        var holder = Ask();
+        await holder.Taken.WaitAsync(Soon);
+        var second = Ask();
+        await second.Waits.WaitAsync(Soon);
+        var isHead = false;
+        var third = Ask(head: () => isHead);
+        await third.Waits.WaitAsync(Soon);
+        var fourth = Ask();
+        await fourth.Waits.WaitAsync(Soon);
+        isHead = true;
+        await Until(() => Marks(_data) is [false, true, false, false]);
+
+        if (rewritten)
+        {
+            // An older salon writes every entry without the member it does not know.
+            using (QueueFiles.Hold(_data, "busy"))
+            {
+                var file = JsonNode.Parse(File.ReadAllText(Turns))!;
+                Assert.Single(file["turns"]!.AsArray(), turn => turn!.AsObject().Remove("head"));
+                File.WriteAllText(Turns, file.ToJsonString());
+            }
+
+            await Until(() => Marks(_data) is [false, true, false, false]);
+            Assert.False(second.Taken.IsCompleted || third.Taken.IsCompleted || fourth.Taken.IsCompleted);
+        }
+
+        isHead = false;
+        await Until(() => Marks(_data) is [false, false, false, false]);
+        holder.Turn.Dispose();
+
+        await second.Taken.WaitAsync(Soon);
+        Assert.False(third.Taken.IsCompleted || fourth.Taken.IsCompleted);
+        second.Turn.Dispose();
+        await third.Taken.WaitAsync(Soon);
+        Assert.False(fourth.Taken.IsCompleted);
+        third.Turn.Dispose();
+        await fourth.Taken.WaitAsync(Soon);
+        fourth.Turn.Dispose();
+    }
+
+    [Fact]
+    public async Task A_former_head_that_lost_its_entry_asks_from_the_back_and_every_run_still_has_its_turn()
+    {
+        var holder = Ask();
+        await holder.Taken.WaitAsync(Soon);
+        var isHead = false;
+        var looks = 0;
+        var lost = Ask(head: () =>
+        {
+            Interlocked.Increment(ref looks);
+            return isHead;
+        });
+        await lost.Waits.WaitAsync(Soon);
+        var other = Ask(head: () => isHead);
+        await other.Waits.WaitAsync(Soon);
+        isHead = true;
+        await Until(() => Marks(_data) is [false, true, true]);
+        isHead = false;
+        await Until(() => Marks(_data) is [false, false, false]);
+
+        using (QueueFiles.Hold(_data, "busy"))
+        {
+            var file = JsonNode.Parse(File.ReadAllText(Turns))!;
+            file["turns"]!.AsArray().RemoveAt(1);
+            File.WriteAllText(Turns, file.ToJsonString());
+        }
+
+        await Until(() => Marks(_data).Length == 3);
+        holder.Turn.Dispose();
+
+        await other.Taken.WaitAsync(Soon);
+        // Long enough for the run that joined again to have looked, and taken a turn that was not its.
+        var seen = Volatile.Read(ref looks);
+        await Until(() => Volatile.Read(ref looks) >= seen + 2);
+        Assert.False(lost.Taken.IsCompleted);
+        other.Turn.Dispose();
+        await lost.Taken.WaitAsync(Soon);
+        lost.Turn.Dispose();
+        // An entry left under either id would hold the check until this process ends.
+        Assert.DoesNotContain("\"id\"", File.ReadAllText(Turns));
+    }
+
+    [Fact]
+    public async Task A_former_head_left_first_before_it_has_looked_again_gives_way()
+    {
+        var holder = Ask();
+        await holder.Taken.WaitAsync(Soon);
+        var second = Ask();
+        await second.Waits.WaitAsync(Soon);
+        var over = false;
+        var former = Ask(head: () =>
+        {
+            if (!over)
+            {
+                return true;
+            }
+
+            // The holder leaves between this run's last look and its next, which finds it first.
+            holder.Turn.Dispose();
+            return false;
+        });
+        await former.Waits.WaitAsync(Soon);
+
+        over = true;
+
+        await second.Taken.WaitAsync(Soon);
+        Assert.False(former.Taken.IsCompleted);
+        second.Turn.Dispose();
+        await former.Taken.WaitAsync(Soon);
+        former.Turn.Dispose();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Heads_keep_the_order_they_asked_in_and_go_before_the_others(bool afterTheLaterAsked)
+    {
+        var holder = Ask();
+        await holder.Taken.WaitAsync(Soon);
+        var other = Ask();
+        await other.Waits.WaitAsync(Soon);
+        var isHead = !afterTheLaterAsked;
+        var earlier = Ask(head: () => isHead);
+        await earlier.Waits.WaitAsync(Soon);
+        var later = Ask(head: () => true);
+        await later.Waits.WaitAsync(Soon);
+
+        isHead = true;
+        await Until(() => Marks(_data) is [false, true, true, false]);
+        holder.Turn.Dispose();
+
+        await earlier.Taken.WaitAsync(Soon);
+        Assert.False(later.Taken.IsCompleted || other.Taken.IsCompleted);
+        earlier.Turn.Dispose();
+        await later.Taken.WaitAsync(Soon);
+        Assert.False(other.Taken.IsCompleted);
+        later.Turn.Dispose();
+        await other.Taken.WaitAsync(Soon);
+        other.Turn.Dispose();
     }
 
     [Fact]
@@ -93,7 +289,7 @@ public sealed class CheckTurnTests : IDisposable
         await first.Taken.WaitAsync(Soon);
         var waits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var second = new CheckTurn(_data, () => waits.TrySetResult(), lockWait: TimeSpan.FromMilliseconds(30));
-        var taken = second.TakeAsync(_repository, "build", default);
+        var taken = second.TakeAsync(_repository, "build", () => false, default);
         await waits.Task.WaitAsync(Soon);
 
         using (QueueFiles.Hold(_data, "busy"))
@@ -152,12 +348,12 @@ public sealed class CheckTurnTests : IDisposable
     private PlanBranches Branches(SimulatedTestRepo repo, ICommandRunner commands, IResourceQueue queue) =>
         TestEngine.Branches(repo.Source.Open(repo.Root, new("test", "test@localhost")), repo.Source, commands, queue, _data, TimeSpan.FromMilliseconds(5));
 
-    private static async Task Until(Func<bool> holds)
+    internal static async Task Until(Func<bool> holds, TimeSpan? patience = null)
     {
-        using var patience = new CancellationTokenSource(Soon);
+        using var givingUp = new CancellationTokenSource(patience ?? Soon);
         while (!holds())
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(10), patience.Token);
+            await Task.Delay(TimeSpan.FromMilliseconds(10), givingUp.Token);
         }
     }
 

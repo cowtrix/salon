@@ -9,8 +9,23 @@ public class QueueOrderTests
     private static (string Name, DateTimeOffset At, TimeSpan? Takes) Waiter(string name, int askedMinutes, double? takesMinutes) =>
         (name, Start.AddMinutes(askedMinutes), takesMinutes is { } m ? TimeSpan.FromMinutes(m) : null);
 
-    private static string[] Order(params (string Name, DateTimeOffset At, TimeSpan? Takes)[] waiters) =>
-        [.. QueueOrder.Sort(waiters, w => w.At, w => w.Takes).Select(w => w.Name)];
+    private static string[] Order(params (string Name, DateTimeOffset At, TimeSpan? Takes)[] waiters) => Order([], waiters);
+
+    private static string[] Order(string[] heads, params (string Name, DateTimeOffset At, TimeSpan? Takes)[] waiters) =>
+        [.. QueueOrder.Sort(waiters, w => heads.Contains(w.Name), w => w.At, w => w.Takes).Select(w => w.Name)];
+
+    [Fact]
+    public void A_head_goes_before_a_waiter_that_asked_long_before_it_and_would_take_less()
+    {
+        Assert.Equal(["head", "early"], Order(["head"], Waiter("early", 0, 0.1), Waiter("head", 60, null)));
+    }
+
+    [Fact]
+    public void Heads_go_among_themselves_as_others_do_and_so_do_the_others()
+    {
+        Assert.Equal(["short head", "long head", "short", "long"],
+            Order(["long head", "short head"], Waiter("long", 0, 5), Waiter("short", 1, 0.5), Waiter("long head", 2, 5), Waiter("short head", 3, 0.5)));
+    }
 
     [Fact]
     public void A_short_command_starts_before_a_long_one_that_asked_a_minute_earlier()
@@ -52,7 +67,7 @@ public class QueueOrderTests
         var held = new[] { Mb(600) };
         var waiters = QueueOrder.Sort(
             [(Claim: Mb(300), At: Start, Takes: (TimeSpan?)TimeSpan.FromMinutes(4)), (Claim: Mb(600), At: Start, Takes: TimeSpan.FromMinutes(1))],
-            w => w.At, w => w.Takes);
+            _ => false, w => w.At, w => w.Takes);
 
         Assert.Equal(600, waiters[0].Claim[ResourceNames.Memory]);
         Assert.Empty(budget.Admitted(held, waiters.Select(w => w.Claim).ToList()));

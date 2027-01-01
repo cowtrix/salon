@@ -63,6 +63,7 @@ public sealed class ReadLogToolTests
             new ShellCommandRunner(repo.Source),
             TimeProvider.System,
             resources: null,
+            head: () => false,
             description: description);
         return (tools, appended);
     }

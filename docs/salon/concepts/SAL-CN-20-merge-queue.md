@@ -16,6 +16,9 @@ never asks for the repository's branch in its own name, so a landing that waits 
 its mend cannot block that mend. A mend of a plan's conflict waits for the plan's branch while its
 plan keeps the place it holds for the repository's.
 
+A command that works for a queue's head is taken before the other waiters in the machine's queue
+of claims; SAL-CN-6, "Heads go first", says which commands those are.
+
 While a task has a place for a plan's branch, nothing is taken into that branch, for a step or for
 a gate, and a taking in takes no place itself. It is put off to a later look: a step that would
 start only after it waits, and one that may start on the branch as it stands still starts

@@ -49,7 +49,7 @@ public class ApprovedPlanRulesTests
     private static async Task<(int ExitCode, string Output)> PlansCheck(string worktree, string root, SimulatedTestRepo? repo = null, params Address[] writes)
     {
         var (exit, output, _) = await CheckRuns.RunAsync(
-            new SalonConfig(), Plans.CheckName, worktree, root, () => repo is null ? null : Source(repo), new SimulatedChecks(), null, null, null, "t", "check", null, null, CancellationToken.None,
+            new SalonConfig(), Plans.CheckName, worktree, root, () => repo is null ? null : Source(repo), new SimulatedChecks(), null, null, null, "t", "check", () => false, null, null, CancellationToken.None,
             writes: writes);
         return (exit, output);
     }

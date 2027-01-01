@@ -347,6 +347,8 @@ public sealed class DelegatedAuthorityTests : IDisposable
 
         Assert.Contains(revoked ? "writer cannot run" : "It has changed src/more.txt", landed.Held);
         Assert.False(_repo.BranchHas("main", "src/more.txt"));
+        var withdrawn = Assert.Single(new PlanLog(_repo.Root, One).Read().OfType<LandingWithdrawn>());
+        Assert.Equal("The plan holds work that its Specialist may no longer land.", withdrawn.Why);
     }
 
     [Fact]

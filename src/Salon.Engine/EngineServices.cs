@@ -24,7 +24,8 @@ public static class EngineServices
         .AddSingleton(s => new PlanBranchesFactory(
             s.GetRequiredService<TimeProvider>(), s.GetRequiredService<ICommandRunner>(),
             s.GetRequiredService<GateQuoting>(), s.GetRequiredService<IMachineReadings>(),
-            s.GetRequiredService<BoardPosts>(), s.GetRequiredService<PausesMaker>(), s.GetRequiredService<LookSweep>()))
+            s.GetRequiredService<BoardPosts>(), s.GetRequiredService<PausesMaker>(), s.GetRequiredService<LookSweep>(),
+            s.GetRequiredService<MergeQueuesMaker>()))
         .AddSingleton<IMachineReadings>(MachineReadings.Live)
         .AddSingleton<PausesMaker>(_ => dataFolder => new PauseFile(dataFolder))
         .AddSingleton<MergeQueuesMaker>(_ => dataFolder => new MergeQueueFile(dataFolder))

@@ -48,6 +48,19 @@ public class PlanChecksBegunTests
     }
 
     [Fact]
+    public void A_landing_that_goes_round_again_is_not_told_twice_where_why_the_gate_asks_again_says_it()
+    {
+        var merged = Fold(
+            new LandingChecked { Gate = "b", Commit = Commit },
+            new LandingApproved { Gate = "b", Commit = Commit },
+            new TaskMerged { TaskId = "t", Commit = Moved });
+
+        Assert.NotNull(merged.Restarted);
+        Assert.Equal(AsksAgainWhy.Merged, merged.AsksAgain!.Why);
+        Assert.Null(PlanChecksView.Of(merged)?.Restarted);
+    }
+
+    [Fact]
     public void A_log_written_before_these_records_reads_and_folds()
     {
         const string line = """{"type":"checksStopped","gate":"b","commit":"867d777","movedTo":"fa03c14","seq":1,"at":"2026-12-04T12:00:00+00:00"}""";

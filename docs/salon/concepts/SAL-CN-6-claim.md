@@ -14,7 +14,8 @@ before it begins. A `run_check` call claims as the check it names and shares tha
 runs. Each such command waits in one queue with every salon process on the machine until it is
 first and its claim fits, and shows "waiting for resources". A pause that holds a task gives up
 the places of its agent's calls and of its check step, and one that holds a plan those of the
-checks of its branch and landing (SAL-CN-15). The queue puts short commands first: a waiter's
+checks of its branch and landing (SAL-CN-15). The queue takes head commands before the others
+("Heads go first", below). Among each it puts short commands first: a waiter's
 turn is when it asked plus four times the time its command is expected to take, at most ten
 minutes, and ten minutes where that was never measured. Lowest goes first, ties in the order
 asked. The first in that order that does not fit still holds the rest, however small they are.
@@ -55,3 +56,56 @@ budget's memory comes before processors, and both before the machine's free memo
 records how much of its wait went by with each. A check of a plan's branch, for a landing, a taking
 in or a task's merge, asks under the step name `branch check`, and the plan's log records beside the
 time it took how long it waited and for what; the time it took leaves the wait out.
+
+## Heads go first
+
+A **head** is the holder of the first place in a merge queue (SAL-CN-20) of a repository, of the
+places whose process still runs. A **head command** is a command that works for a head. The
+machine's queue takes the claims of head commands before every other waiter. These commands count:
+
+- the checks of a plan's branch, `salon plan recheck` included, while the plan is a head;
+- the agent's calls and the check steps of a plan's mend, a task of the plan that builds none of
+  its steps, while the plan is a head;
+- the agent's calls and the check steps of a task of no plan, while the task is a head.
+
+No other command counts. A task of a plan that is no mend is never a head command, though it may
+head the queue for its plan's branch.
+
+Heads of different repositories rank alike. Head commands are ordered among themselves, and the
+other waiters among themselves, short commands first as under "Rules", so with no head command
+waiting the order is the same as without this rule. The first in the whole order that does not fit
+holds everyone behind it. Nothing running is stopped: a head command waits until what is held
+leaves it room. The places and times told and the page's list follow the same order.
+
+Whether a command works for a head is asked while it waits, not fixed when it asks. Each waiter
+asks again at each look and marks its own entry in the queue's file with `head`, so every process
+sees one order. A holder that becomes the head moves ahead at its next look, and one that stops
+being the head goes back to where it was. Until that look the order is as it was, so for a moment a
+new head can be passed and a former head can still be ahead. Where the merge queues cannot be read,
+no one is a head.
+
+What is still promised: no head command is passed for ever by another head command, and no other
+waiter is passed for ever by another that is no head command. What is not: a waiter that is no head
+command is passed for as long as head commands keep being asked, however long it has waited.
+
+A salon of an older build shares the queue's file. It orders by its own rule, so it may pass a head
+command, and its own commands are never head commands. Where it rewrites the file it drops `head`,
+and the waiter writes it back at its next look.
+
+Some checks never run beside another run of themselves. A run of such a check waits for its turn
+before it asks for the machine. Head commands go first here too: a head command's run has the turn
+before the other runs that wait, however long they have waited. Head commands have it in the order
+they asked, and so do the other runs.
+
+The run that has the turn keeps it until it ends. It is not stopped, and its claim does not go
+first in the machine's queue for the head command behind it. So a head command may wait for that
+run, for the head commands that asked before it, and, where the turn has just come free, for the
+run that was next. A waiting run asks at each look whether it works for a head. It moves ahead
+when it becomes a head command. When it stops being one, it goes back behind the runs that asked
+before it at its next look, and it looks before it takes the turn.
+
+A salon of an older build shares the file of turns too. It gives the turn to whoever is written
+first, and no run is ever written before the one that has the turn. So this rule never lets two
+runs have the turn at once. The older salon's runs are never head commands. Where it rewrites the
+file it drops `head`, and each waiting run writes it back at its next look. Until then a head
+command that asked later can pass one that asked earlier.

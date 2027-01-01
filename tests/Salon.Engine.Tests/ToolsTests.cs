@@ -1341,6 +1341,7 @@ public class ToolsTests
             checks,
             TimeProvider.System,
             resources: null,
+            () => false,
             afterStarted);
         return (tools, log);
     }

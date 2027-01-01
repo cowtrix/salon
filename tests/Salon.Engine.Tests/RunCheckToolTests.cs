@@ -159,7 +159,7 @@ public class RunCheckToolTests
         var table = new TableCommandRunner().Answers(Web, 0, "toured");
         var tools = Tools(repo, config, table, data: data, callWait: TimeSpan.FromMilliseconds(200));
         using var other = new CheckTurn(data);
-        await other.TakeAsync(repo.Root, "web", CancellationToken.None);
+        await other.TakeAsync(repo.Root, "web", () => false, CancellationToken.None);
 
         var waited = await tools.CallAsync(ToolCommands.RunCheck, ["web"], CancellationToken.None);
 
@@ -197,7 +197,7 @@ public class RunCheckToolTests
 
         using (var next = new CheckTurn(data))
         {
-            await next.TakeAsync(repo.Root, "web", CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
+            await next.TakeAsync(repo.Root, "web", () => false, CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(30));
         }
     }
 
@@ -221,6 +221,7 @@ public class RunCheckToolTests
             runner,
             TimeProvider.System,
             queue,
+            () => false,
             afterStarted: null,
             naming: false,
             commands: true,

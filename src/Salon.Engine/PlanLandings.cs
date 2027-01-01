@@ -520,13 +520,13 @@ public sealed class PlanLandings(
             if (ticked)
             {
                 landed = new Landed(null, $"Gate {gate} is ticked on {branch}, and not by its landing.", false);
-                return new LandingWithdrawn { Gate = gate, Reason = $"Gate {gate} is ticked on {branch} at {at}, which {into} does not hold." };
+                return new LandingWithdrawn { Gate = gate, Reason = $"Gate {gate} is ticked on {branch} at {at}, which {into} does not hold.", Why = AsksAgainWhy.Ticked };
             }
 
             if (approving.Commit != at)
             {
                 landed = new Landed(null, $"Branch {branch} was moved after the landing was approved. The gate is shown again once the checks have passed on it.", false);
-                return new LandingWithdrawn { Gate = gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}." };
+                return new LandingWithdrawn { Gate = gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}.", Why = AsksAgainWhy.MovedByHand };
             }
 
             if (state.Landing != approving || !branches.For(repository, resources: null, dataFolder: null).HoldsAllOf(at, from))
@@ -550,14 +550,14 @@ public sealed class PlanLandings(
             if (Unanswered(state, log.Plan, approving) is { } open)
             {
                 landed = new Landed(null, open, false);
-                return new LandingWithdrawn { Gate = gate, Reason = open, Shown = true };
+                return new LandingWithdrawn { Gate = gate, Reason = open, Shown = true, Why = AsksAgainWhy.Unanswered };
             }
 
             // A Specialist's grant may have narrowed since its task was merged into the plan's branch.
             if (Unauthorised(repository, state, spending, at, from) is { } barred)
             {
                 landed = new Landed(null, barred, false);
-                return new LandingWithdrawn { Gate = gate, Reason = barred, Shown = true };
+                return new LandingWithdrawn { Gate = gate, Reason = barred, Shown = true, Why = AsksAgainWhy.Unauthorised };
             }
 
             var squash = ConfigLoader.Load(repository.MainRootFolder).SquashesLandings;

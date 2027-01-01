@@ -1000,6 +1000,72 @@ public sealed record LandingWithdrawn : PlanEvent
     /// <summary>The gate stays shown, for the person to decide again.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Shown { get; init; }
+
+    /// <summary>One of <see cref="AsksAgainWhy"/>, or <see cref="Reason"/> where that is plain already; null in an older log.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Why { get; init; }
+}
+
+/// <summary>
+/// Why a gate asks again, one sentence with no commit and no command for each thing that clears an approval of its
+/// landing. SAL-CN-10 lists them under "Why a gate asks again".
+/// </summary>
+public static class AsksAgainWhy
+{
+    public const string Unanswered = "A choice at the gate had no answer.";
+    public const string MovedByHand = "The plan's branch was changed by hand after the approval.";
+    public const string Ticked = "The gate was ticked on the plan's branch, and not by its landing.";
+    public const string Unauthorised = "The plan holds work that its Specialist may no longer land.";
+    public const string Withdrawn = "Salon withdrew the approval.";
+    public const string LandingFailed = "The landing's checks failed.";
+    public const string FailedAfterTask = "A check failed after a task was merged into the plan's branch.";
+    public const string FailedAfterTakingIn = "A check failed after the repository's branch was taken in.";
+    public const string FailedRerun = "All the checks were run again, and one failed.";
+    public const string Merged = "A task was merged into the plan's branch.";
+    public const string MarkedDone = "A step was marked done on the plan's branch.";
+    public const string Dropped = "A step was dropped on the plan's branch.";
+    public const string Changed = "A change to the plan that touches the gate was proposed.";
+    public const string Conflicted = "The repository's branch conflicted with the plan's branch.";
+
+    internal static string Of(PlanEvent cleared) => cleared switch
+    {
+        LandingWithdrawn x => x.Why ?? OfOlder(x),
+        LandingChecked => LandingFailed,
+        BranchRechecked => FailedRerun,
+        BranchChecked { TaskId.Length: > 0 } => FailedAfterTask,
+        BranchChecked => FailedAfterTakingIn,
+        TaskMerged => Merged,
+        StepDropped => Dropped,
+        StepWritten => MarkedDone,
+        ChangeProposed => Changed,
+        BranchConflicted => Conflicted,
+        _ => Withdrawn,
+    };
+
+    /// <summary>A record with no <see cref="LandingWithdrawn.Why"/> is told apart by the form of its reason.</summary>
+    private static string OfOlder(LandingWithdrawn withdrawn)
+    {
+        var reason = withdrawn.Reason;
+        bool Opens(string with) => reason.StartsWith(with, StringComparison.Ordinal);
+        bool Holds(string part) => reason.Contains(part, StringComparison.Ordinal);
+
+        return Opens("A choice has no answer") || Opens("Choices have no answer") ? Unanswered
+            : Holds(" is at ") && Holds(", and what was approved is ") ? MovedByHand
+            : Opens("Gate ") && Holds(" is ticked on ") ? Ticked
+            : Opens("The mend of the conflict with ") ? reason
+            : withdrawn.Shown ? Unauthorised
+            : Withdrawn;
+    }
+}
+
+/// <summary>An approval of a landing that was cleared by neither the person's own act nor its merge.</summary>
+/// <param name="ApprovedAt">When the <see cref="LandingApproved"/> was.</param>
+/// <param name="Why">What cleared it first, as <see cref="AsksAgainWhy"/> says it.</param>
+public sealed record WithdrawnApproval(string Gate, DateTimeOffset ApprovedAt, string Why)
+{
+    /// <summary>The words the page and <c>salon plan show</c> say.</summary>
+    /// <param name="when">How the reader writes a time.</param>
+    public string Said(Func<DateTimeOffset, string> when) => $"Gate {Gate} was approved {when(ApprovedAt)}, and that approval was withdrawn. {Why}";
 }
 
 /// <summary>
@@ -1508,6 +1574,15 @@ public sealed record PlanState
     /// </summary>
     public PlanLanding? Approving { get; init; }
 
+    /// <summary>When the last <see cref="LandingApproved"/> was. A commit that <see cref="Approving"/> is carried to leaves it.</summary>
+    public DateTimeOffset ApprovingAt { get; init; }
+
+    /// <summary>
+    /// The approval that was withdrawn, as what cleared it first says; null once the gate is approved again, sent
+    /// back, reverted or landed, or the plan is declined.
+    /// </summary>
+    public WithdrawnApproval? AsksAgain { get; init; }
+
     /// <summary>The commits of the last squashed landing that was made and not yet recorded as merged.</summary>
     public LandingSquashed? Squashing { get; init; }
 
@@ -1903,7 +1978,7 @@ public sealed record PlanState
             },
             // What was owed on the commit left is owed on the one the branch moved to: a task's merge moves no debt.
             ChecksStopped x => this with { Owed = Owed == x.Commit ? x.MovedTo : Owed },
-            LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit) },
+            LandingApproved x => this with { Approving = new PlanLanding(x.Gate, x.Commit), ApprovingAt = x.At },
             LandingRefused x => this with { Refusal = new LandingRefusal(x.Gate, x.Reason, x.Paths) },
             LandingWithdrawn x => this with { Landing = x.Shown ? Landing : null, Approving = null },
             // The landing's commit wrote what was added into the plan's document.
@@ -2004,7 +2079,10 @@ public sealed record PlanState
             _ => this,
         };
 
-        var followed = next.Followed(e) with { LastSeq = e.Seq, Refusal = next.Approving is null ? null : next.Refusal };
+        var asksAgain = e is LandingApproved or LandingMerged or LandingRevised or LandingRejected or PlanDeclined ? null
+            : Approving is { } was && next.Approving is null ? new WithdrawnApproval(was.Gate, ApprovingAt, AsksAgainWhy.Of(e))
+            : AsksAgain;
+        var followed = next.Followed(e) with { LastSeq = e.Seq, Refusal = next.Approving is null ? null : next.Refusal, AsksAgain = asksAgain };
         return followed.LandingWait is { } wait && wait != LandingWait ? followed with { LandingSince = e.Seq } : followed;
     }
 
@@ -2092,6 +2170,17 @@ public sealed record PlanState
 
     /// <summary>When the plan's branch last took the repository's branch in; null where it never has.</summary>
     public DateTimeOffset? TookInAt => LastTakingIn?.At;
+
+    /// <summary><see cref="Restarted"/>, where <see cref="AsksAgain"/> does not say the same already.</summary>
+    public LandingRestart? RestartedUntold => Restarted is { } restart && AsksAgain is { } asks && asks.Gate == restart.Gate
+        && asks.Why == restart.Cause switch
+        {
+            LandingRestartCause.TaskMerged => AsksAgainWhy.Merged,
+            LandingRestartCause.BranchMoved => AsksAgainWhy.MovedByHand,
+            _ => null,
+        }
+            ? null
+            : Restarted;
 
     private ChecksBegun? Unended(string commit) => Checking?.Commit == commit ? null : Checking;
 

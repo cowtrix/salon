@@ -171,7 +171,7 @@ public class CheckQueueTests
     private static async Task<ResourceRequest> RunSelected(SalonConfig config, FakeQueue queue, string selected = OnlySome)
     {
         var table = new TableCommandRunner().Answers(selected, 0, "ok", usage: new CommandUsage(30, 200));
-        await CheckRuns.RunAsync(config, "build", Path.GetTempPath(), Repo, () => null, table, queue, null, null, "task", "check", null, null, CancellationToken.None, selected: selected);
+        await CheckRuns.RunAsync(config, "build", Path.GetTempPath(), Repo, () => null, table, queue, null, null, "task", "check", () => false, null, null, CancellationToken.None, selected: selected);
         return queue.Requests[^1];
     }
 
@@ -239,7 +239,7 @@ public class CheckQueueTests
         Assert.Equal(ClaimEstimate.Of(queue.Budget, runs.Of(Repo, CommandKinds.Check("build", selected: true))), after.Claim);
 
         var table = new TableCommandRunner().Answers("echo ok", 0, "ok", usage: new CommandUsage(30, 200));
-        await CheckRuns.RunAsync(config, "build", Path.GetTempPath(), Repo, () => null, table, queue, null, null, "task", "check", null, null, CancellationToken.None);
+        await CheckRuns.RunAsync(config, "build", Path.GetTempPath(), Repo, () => null, table, queue, null, null, "task", "check", () => false, null, null, CancellationToken.None);
         Assert.Equal(ClaimEstimate.Of(queue.Budget, [WholeRun]), queue.Requests[^1].Claim);
     });
 

@@ -128,6 +128,7 @@ public class ToolQueueTests
             runner ?? new ShellCommandRunner(new Salon.SourceControl.Simulated.SimulatedSourceControl()),
             time ?? TimeProvider.System,
             queue,
+            () => false,
             afterStarted: null,
             naming: false,
             commands: true,
@@ -382,7 +383,7 @@ public class ToolQueueTests
             var running = table.Holds(later);
             var time = new HandTime();
             var (tools, _) = Tools(repo, config, queue, callWait: CallWaits, keptGrace: TimeSpan.FromMinutes(1), runner: table, time: time);
-            var blocker = await queue.ClaimAsync(new ResourceRequest("a", "t0", "s", new Dictionary<string, int> { [ResourceNames.Memory] = 1000 }));
+            var blocker = await queue.ClaimAsync(new ResourceRequest("a", "t0", "s", new Dictionary<string, int> { [ResourceNames.Memory] = 1000 }, () => false));
 
             await AnsweredStillWaiting(tools, time, ["Earlier"]);
             Assert.Equal(earlier, Assert.Single(queue.Read().Waiters).Command);
@@ -667,10 +668,10 @@ public class ToolQueueTests
             var whole = new Dictionary<string, int> { [ResourceNames.Memory] = 1000 };
             var told = new List<QueuePlace>();
 
-            var first = await queue.ClaimAsync(new ResourceRequest("a", "t1", "s", whole), default, told.Add);
+            var first = await queue.ClaimAsync(new ResourceRequest("a", "t1", "s", whole, () => false), default, told.Add);
             Assert.Empty(told);
 
-            var second = queue.ClaimAsync(new ResourceRequest("b", "t2", "s", whole), default, told.Add);
+            var second = queue.ClaimAsync(new ResourceRequest("b", "t2", "s", whole, () => false), default, told.Add);
             await Task.Delay(300);
             Assert.False(second.IsCompleted);
             Assert.Equal([new QueuePlace(1, 1) { Lacks = Lack.BudgetMemory }], told);

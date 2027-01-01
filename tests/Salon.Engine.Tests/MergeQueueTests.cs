@@ -217,6 +217,25 @@ public sealed class MergeQueueTests : IDisposable
     }
 
     [Fact]
+    public void The_head_is_the_first_of_any_queue_whose_process_lives_and_no_one_while_the_queues_cannot_be_read()
+    {
+        Left(("gone", Gone), ("TST-PL-1", Environment.ProcessId), ("behind", Environment.ProcessId));
+        Join("elsewhere", "Main");
+        bool Head(string? holder) => Queues.HeadsAQueue(Repository, holder);
+
+        Assert.True(Head("tst-pl-1"));
+        Assert.True(Head("elsewhere"));
+        Assert.False(Head("behind"));
+        Assert.False(Head("gone"));
+        Assert.False(Head(null));
+
+        using (new FileStream(Kept, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            Assert.False(Head("TST-PL-1"));
+        }
+    }
+
+    [Fact]
     public async Task A_leave_waits_for_a_busy_lock_and_is_not_lost()
     {
         Join("a");

@@ -76,7 +76,7 @@ public sealed class KeptSourcesTests
             config, step, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(1), _ => [],
             e => { var stamped = e with { Seq = log.Count + 1 }; log.Add(stamped); return stamped; },
-            repo.Source, new ShellCommandRunner(repo.Source), time, resources: null, taskId: TaskId,
+            repo.Source, new ShellCommandRunner(repo.Source), time, resources: null, head: () => false, taskId: TaskId,
             fetcher: new WebFetcher(transport, new FakeResolver()),
             searcher: new WebSearcher(search, TimeProvider.System), searchKey: "tvly-key", found: found);
         return (tools, transport, search);

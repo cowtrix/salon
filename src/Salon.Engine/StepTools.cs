@@ -111,6 +111,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly bool _commands;
     private readonly StepChecks? _runChecks;
     private readonly IResourceQueue? _resources;
+    private readonly Func<bool> _head;
     private readonly string _taskId;
     private readonly string _description;
     private readonly IReadOnlyList<string> _sourceSteps;
@@ -164,6 +165,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="planNotes">Where the repository's plans keep their notes on this machine. Null when it has nowhere.</param>
     /// <param name="scratch">The step's scratch directory, where the pictures of a look go. Null when it has none.</param>
     /// <param name="planDocument">The task's plan's document, whose steps of the task's the step may tick and split. Null for a task of no plan.</param>
+    /// <param name="head"><see cref="ResourceRequest.Head"/> of the commands the calls run.</param>
     /// <param name="callWait">How long a call waits in the machine's line before it is answered that it still waits.</param>
     /// <param name="keptGrace">How long a place granted while no call waits on it is held for the next call.</param>
     /// <param name="fetched">The fetches the step made in earlier attempts, which count toward the most it may make.</param>
@@ -189,6 +191,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         ICommandRunner runner,
         TimeProvider time,
         IResourceQueue? resources,
+        Func<bool> head,
         Action? afterStarted = null,
         bool naming = false,
         bool commands = true,
@@ -241,6 +244,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _runner = runner;
         _time = time;
         _resources = resources;
+        _head = head;
         _taskId = taskId;
         _naming = naming;
         _commands = commands;
@@ -864,7 +868,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
                 if (queued)
                 {
-                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim, MeasuredClaims.Takes(_resources, _repository.MainRootFolder, kind, selection), plan.CommandLine);
+                    var request = new ResourceRequest($"salon driver {Environment.ProcessId}", _taskId, _step.Id, claim, _head, MeasuredClaims.Takes(_resources, _repository.MainRootFolder, kind, selection), plan.CommandLine);
                     place = _places.Take(kind, request) ?? new WaitingPlace(request, _resources!, _closing.Token);
                     // What is held is what the place asked for, which an earlier call may have done.
                     claim = place.Asked.Claim;
@@ -1642,7 +1646,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private async Task<bool> TakeTurnAsync(CheckTurn turn, string check, CancellationToken stop)
     {
         using var waited = CancellationTokenSource.CreateLinkedTokenSource(stop);
-        var taken = turn.TakeAsync(_repository.MainRootFolder, check, waited.Token);
+        var taken = turn.TakeAsync(_repository.MainRootFolder, check, _head, waited.Token);
         if (!taken.IsCompleted)
         {
             Waiting(true);

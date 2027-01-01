@@ -409,6 +409,7 @@ public class PlanLandingTests
         var state = Log(repo).State();
         Assert.Equal(new PlanLanding("b", Tip(repo)), state.Landing);
         Assert.Null(state.Approving);
+        Assert.Equal("A choice at the gate had no answer.", Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>()).Why);
         Assert.Empty(state.Landed);
         Assert.Equal(moved, repo.Head());
     }
@@ -677,7 +678,8 @@ public class PlanLandingTests
         var state = Log(repo).State();
         Assert.Null(state.Approving);
         Assert.Null(state.Landing);
-        Assert.Equal("b", Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>()).Gate);
+        var withdrawn = Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());
+        Assert.Equal(("b", "The plan's branch was changed by hand after the approval."), (withdrawn.Gate, withdrawn.Why));
         Assert.Empty(Next(scheduler));
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Equal(new PlanLanding("b", byHand), Log(repo).State().Landing);
@@ -699,7 +701,7 @@ public class PlanLandingTests
         Assert.Empty(Next(scheduler));
 
         Assert.Null(Log(repo).State().Approving);
-        Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());
+        Assert.Equal("The plan's branch was changed by hand after the approval.", Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>()).Why);
         Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
         Assert.Equal((moved, byHand), (repo.Head(), Tip(repo)));
 
@@ -742,7 +744,7 @@ public class PlanLandingTests
         Assert.Null(TestEngine.Branches(Source(repo), repo.Source).TakeIn(Log(repo)));
 
         Assert.Null(Log(repo).State().Approving);
-        Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());
+        Assert.Equal("The plan's branch was changed by hand after the approval.", Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>()).Why);
         Assert.Empty(Log(repo).Read().OfType<BranchTookIn>());
         Assert.Equal(byHand, Tip(repo));
     }
@@ -766,7 +768,7 @@ public class PlanLandingTests
         Assert.Empty(Next(scheduler));
 
         Assert.Null(Log(repo).State().Approving);
-        Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>());
+        Assert.Equal("The gate was ticked on the plan's branch, and not by its landing.", Assert.Single(Log(repo).Read().OfType<LandingWithdrawn>()).Why);
         Assert.Empty(Log(repo).State().Landed);
         Assert.Equal(was, repo.Head());
         Assert.Equal(ticked, Tip(repo));

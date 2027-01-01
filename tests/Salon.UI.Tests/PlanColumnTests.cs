@@ -598,6 +598,31 @@ public class PlanColumnTests : PlaneContext
             cut.FindAll($"{Bar} button").Where(b => b.TextContent is not ("Cancel" or "Message")),
             b => Assert.True(b.HasAttribute("disabled")));
 
+    [Theory]
+    // With the gate shown and on the way back to it, and where the page can act and where it cannot.
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task Why_a_gate_asks_again_stands_in_the_plans_column_and_that_gates_alone(bool shown, bool moves)
+    {
+        var asks = new WithdrawnApproval("d", new DateTimeOffset(2026, 11, 30, 12, 0, 0, TimeSpan.Zero), AsksAgainWhy.LandingFailed);
+        var cut = Column(moves, Gated(shown ? Waiting : null) with { AsksAgain = asks });
+        void Said()
+        {
+            var note = cut.Find(".plan-asks-again").TextContent;
+            Assert.StartsWith("Gate d was approved 2026-", note);
+            Assert.EndsWith(", and that approval was withdrawn. The landing's checks failed.", note);
+            Assert.Empty(cut.FindAll("details .plan-asks-again"));
+        }
+
+        Said();
+        await SelectStep(cut, "d");
+        Said();
+        await SelectStep(cut, "c");
+        Assert.Empty(cut.FindAll(".plan-asks-again"));
+    }
+
     private static PlanView Gated(PlanLandingView? landing) => Running() with
     {
         Steps =

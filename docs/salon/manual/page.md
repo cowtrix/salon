@@ -291,8 +291,9 @@
   the time elapsed and each next step, its letter apart from its title. Why it is checking,
   such as `main` having moved, is in the hint on the button beside the state. With nothing
   under way, the status is headed "Checks restarted" where a landing went round again and
-  "Result dropped" where only a run's result was dropped, with the reason in the same hint. A
-  failed check, blocked work and a required decision are written out. A header gives the plan's or step's
+  "Result dropped" where only a run's result was dropped, with the reason in the same hint. It is
+  not headed "Checks restarted" where the line on the withdrawn approval of the same gate already
+  gives that cause: a task merged, or the branch changed by hand. A failed check, blocked work and a required decision are written out. A header gives the plan's or step's
   address once, drawn as the address badge (`AddressBadge`). Where the address is the selected
    node's own, a click or keyboard focus selects its text whole, to be copied. Where the page holds a task,
    plan or plan step with that address (a part `X.n` finds step `X`), the badge is a button that selects
@@ -320,7 +321,10 @@
   that none was run. The `landing-checks` scene shows a landing part
   way through its checks, with a failed advisory check that was kept from before a restart, as one
   passed row was, and `landing-failed` one that failed a check. `landing-refused`
-  shows an approved landing the checkout refused: a stop that names the files in the way.
+  shows an approved landing the checkout refused: a stop that names the files in the way. Where an
+  approval of a landing was withdrawn, the plan's column and the gate's say when the gate was
+  approved and why it asks again (SAL-CN-10): `landing-asks-again` shows the gate shown anew, and
+  `landing-on-the-way-back` the plan with its checks under way and no landing yet.
 - **A report is drawn as a form.** A finished attempt of a review or an author's step shows
   its verdict (a review: Passed, Failed, or No verdict where the attempt judged nothing, as
   one stopped at its time did not; an author: Done, Partly done or Needs you as the author
@@ -1008,9 +1012,11 @@
   - `kept-reply`
   - `landing-accounts`
   - `landing-ask`
+  - `landing-asks-again`
   - `landing-checks` (two of its rows kept from before a restart)
   - `landing-evidence` (an account that claims the checks passed and the keyboard was tried, with made-up evidence that bears out the checks only; its Desk reply is made up and holds no judgement)
   - `landing-failed`
+  - `landing-on-the-way-back`
   - `landing-paused`
   - `landing-refused`
   - `landing-requoted`

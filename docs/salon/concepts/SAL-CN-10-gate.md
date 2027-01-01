@@ -273,3 +273,52 @@ toolbar or the column; `salon plan answer` remains in the terminal and changes t
 The page's Approve, Send back and Revert of a landing name the landing that was shown, and are
 refused where another landing waits than that one: nothing is recorded and salon says that the
 work has changed. A choice with no answer still refuses approving alone.
+
+## Why a gate asks again
+
+A gate is where a plan stops until you approve what it holds, and an approved landing is then
+merged. Where your approval of a gate is withdrawn before that, by anything but your own act, the
+plan's page and the gate's, and `salon plan show`, say so in plain words:
+
+"Gate <letter> was approved <date and time>, and that approval was withdrawn." One sentence on why
+follows it:
+
+- A choice the gate asks had no answer when the landing was to be merged: "A choice at the gate
+  had no answer."
+- Someone committed to the plan's branch by hand, or moved it: "The plan's branch was changed by
+  hand after the approval."
+- The gate was found ticked in the plan's document, though salon had not landed it: "The gate was
+  ticked on the plan's branch, and not by its landing."
+- A Specialist that did some of the work may no longer land it: "The plan holds work that its
+  Specialist may no longer land."
+- A conflict with the repository's branch could not be mended: "The mend of the conflict with
+  <branch>, <task>, was given up.", or "… did not end in a merge."
+- A check of the landing failed: "The landing's checks failed."
+- A check failed once a task was merged into the plan's branch: "A check failed after a task was
+  merged into the plan's branch."
+- A check failed once the repository's branch was taken in: "A check failed after the
+  repository's branch was taken in."
+- All the checks were run again on asking, and one failed: "All the checks were run again, and one
+  failed."
+- A task, other than the mend of a conflict, was merged into the plan's branch: "A task was merged
+  into the plan's branch."
+- A step was marked done: "A step was marked done on the plan's branch."
+- A step was dropped: "A step was dropped on the plan's branch."
+- A change to the plan that touches the gate was proposed: "A change to the plan that touches the
+  gate was proposed."
+- The repository's branch conflicted with the plan's, and the approval did not stand through it:
+  "The repository's branch conflicted with the plan's branch."
+- Anything else: "Salon withdrew the approval."
+
+It is said from then on, whether the gate is shown or the plan is still on its way back to it.
+The first cause is the one said: a later failure, a later taking in or a later run of the checks
+leaves it. It ends when you approve the gate again, send its landing back, revert it or decline
+the plan, or when the landing is merged. So what you send back, revert or decline yourself says
+nothing of the kind: you know why. Where the gate was ticked by hand, it may not ask again, and
+the words stay all the same.
+
+A repository's branch moving under an approval is no withdrawal: salon takes it in, checks again
+and lands without asking. Neither is the mend of a conflict that succeeds.
+
+An approval withdrawn before salon wrote these sentences is said too, worked out from the plan's
+log.

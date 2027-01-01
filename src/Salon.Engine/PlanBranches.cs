@@ -16,6 +16,7 @@ internal static class CheckRuns
 
     /// <param name="repositoryRoot">The repository whose runs of the check its estimate is taken from.</param>
     /// <param name="repository">Gives the repository, for the plan check's running plans and drafted addresses; null where there is none, and every plan is then read from the folder.</param>
+    /// <param name="head"><see cref="ResourceRequest.Head"/>.</param>
     /// <param name="queued">Called once if the claim has to be waited for, with the claim.</param>
     /// <param name="granted">Called once the claim is held, waited for or not, with the claim and how the wait for it was spent.</param>
     /// <param name="writes">The plans the task writes, which <see cref="Plans.CheckName"/> holds alone; the first leads.</param>
@@ -37,6 +38,7 @@ internal static class CheckRuns
         CheckTiming? timing,
         string taskId,
         string stepId,
+        Func<bool> head,
         Action<QueuePlace, IReadOnlyDictionary<string, int>>? queued,
         Action<IReadOnlyDictionary<string, int>, WaitShares?>? granted,
         CancellationToken cancellationToken,
@@ -73,7 +75,7 @@ internal static class CheckRuns
         // Before the claim is estimated and asked for: a run that waits its turn has no place in the resource queue.
         if (turn is not null && config.TakesTurns(name))
         {
-            await turn.TakeAsync(repositoryRoot, name, waiting ?? cancellationToken);
+            await turn.TakeAsync(repositoryRoot, name, head, waiting ?? cancellationToken);
         }
 
         var timeout = checkTimeout ?? TimeSpan.FromMinutes(config.CheckTimeoutOrDefault);
@@ -94,7 +96,7 @@ internal static class CheckRuns
             {
                 var told = false;
                 held = await queue.ClaimAsync(
-                    new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim, MeasuredClaims.Takes(resources, repositoryRoot, estimated, selection: null), selected ?? config.Checks[name]),
+                    new ResourceRequest($"salon driver {Environment.ProcessId}", taskId, stepId, claim, head, MeasuredClaims.Takes(resources, repositoryRoot, estimated, selection: null), selected ?? config.Checks[name]),
                     waiting ?? cancellationToken,
                     queued is null ? null : place =>
                     {
@@ -186,7 +188,8 @@ public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string>
 /// </summary>
 public sealed partial class PlanBranches(
     IRepository repository, TimeProvider time, GateQuoting quoting, ICommandRunner commands,
-    IMachineReadings readings, BoardPosts posts, LookSweep looks, KeptMerges merges, IResourceQueue? resources, string? dataFolder, IPauses? pauses)
+    IMachineReadings readings, BoardPosts posts, LookSweep looks, KeptMerges merges, IResourceQueue? resources, string? dataFolder, IPauses? pauses,
+    IMergeQueues? mergeQueues)
 {
     private readonly TimeProvider _time = time;
 
@@ -226,7 +229,7 @@ public sealed partial class PlanBranches(
         // The merge is in the branch before it is recorded, and a cut-off leaves it so.
         return at == approved.Commit || repository.Describe(at).Parents is [var onto, var merged] && onto == approved.Commit && merged == mended
             ? null
-            : new LandingWithdrawn { Gate = approved.Gate, Reason = $"{branch} is at {at}, and what was approved is {approved.Commit}." };
+            : new LandingWithdrawn { Gate = approved.Gate, Reason = $"{branch} is at {at}, and what was approved is {approved.Commit}.", Why = AsksAgainWhy.MovedByHand };
     }
 
     /// <summary>
@@ -261,7 +264,7 @@ public sealed partial class PlanBranches(
             // An approval is for a commit: a branch moved by hand since is not taken in under it.
             if (plan.Approving is { } approving && approving.Commit != at)
             {
-                return new LandingWithdrawn { Gate = approving.Gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}." };
+                return new LandingWithdrawn { Gate = approving.Gate, Reason = $"{branch} is at {at}, and what was approved is {approving.Commit}.", Why = AsksAgainWhy.MovedByHand };
             }
 
             if (repository.IsAncestor(from, at))
@@ -715,6 +718,7 @@ public sealed partial class PlanBranches(
     {
         var plan = log.Plan;
         var commit = begun.Commit;
+        bool Head() => mergeQueues.HeadsAQueue(repository, plan.ToString());
         var worktrees = Driver.WorktreeRootOf(repository.MainRootFolder, plan.ToString());
         repository.RemoveWorkingCopiesUnder(worktrees);
         List<string> passed = [.. begun.Passed];
@@ -770,8 +774,8 @@ public sealed partial class PlanBranches(
                         name,
                         // The second run of a check's failed tests is part of the running check, which no pause ends.
                         selected => runs++ == 0
-                            ? PausableAsync(plan, (starting, waiting) => CheckRuns.RunAsync(config, name, worktree!.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn, starting: starting, waiting: waiting), endPaused, cancellationToken)
-                            : CheckRuns.RunAsync(config, name, worktree!.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
+                            ? PausableAsync(plan, (starting, waiting) => CheckRuns.RunAsync(config, name, worktree!.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, Head, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn, starting: starting, waiting: waiting), endPaused, cancellationToken)
+                            : CheckRuns.RunAsync(config, name, worktree!.Folder, repository.MainRootFolder, () => repository, Commands, Resources, limit, CheckTiming.In(DataFolder, Readings), plan.ToString(), CheckRuns.BranchCheckStep, Head, wait.Queued, wait.Granted, cancellationToken, selected: selected, turn: turn),
                         () => CheckReruns.Changed(repository, log.State(), commit));
                 }
 

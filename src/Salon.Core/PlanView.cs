@@ -380,6 +380,9 @@ public sealed record PlanView
     /// <summary>The landing that waits, or is approved and not merged; null when there is neither.</summary>
     public PlanLandingView? Landing { get; init; }
 
+    /// <summary><see cref="PlanState.AsksAgain"/>, whether or not <see cref="Landing"/> is there; null for a plan that has ended.</summary>
+    public WithdrawnApproval? AsksAgain { get; init; }
+
     /// <summary>The checks under way, and why a landing went round again; null where there is neither, and for a plan that has ended.</summary>
     public PlanChecksView? Checks { get; init; }
 
@@ -526,6 +529,7 @@ public sealed record PlanView
             EndedAt = landed ? state.LandedAt : declined ? state.DeclinedAt : null,
             Steps = steps,
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, state, onInto) },
+            AsksAgain = declined || landed ? null : state.AsksAgain,
             Checks = declined || landed ? null : PlanChecksView.Of(state),
             ChecksRun = declined ? null : state.LatestRun,
             Change = !declined && !landed && state.Change is { } change ? new PlanChangeView(change.Number, change.Why, change.Difference) { Budget = change.Budget, Put = change.Put, Ask = change.Ask } : null,

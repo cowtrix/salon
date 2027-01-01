@@ -59,7 +59,7 @@ public sealed class SearchToolTests
             config, step, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(1), _ => [],
             e => { var stamped = e with { Seq = log.Count + 1 }; log.Add(stamped); return stamped; },
-            repo.Source, new ShellCommandRunner(repo.Source), TimeProvider.System, resources: null,
+            repo.Source, new ShellCommandRunner(repo.Source), TimeProvider.System, resources: null, head: () => false,
             searcher: new WebSearcher(search, TimeProvider.System), searched: searched, searchKey: Key);
         return (tools, log);
     }

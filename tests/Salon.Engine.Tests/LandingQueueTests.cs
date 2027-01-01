@@ -217,7 +217,9 @@ public sealed class LandingQueueTests : IDisposable
         _scheduler.Next(Noon);
 
         Assert.Null(Plan(One).Approving);
-        Assert.Single(new PlanLog(_repo.Root, One).Read().OfType<LandingWithdrawn>());
+        Assert.Equal(
+            $"The mend of the conflict with main, m1, {(declined ? "was given up" : "did not end in a merge")}.",
+            Assert.Single(new PlanLog(_repo.Root, One).Read().OfType<LandingWithdrawn>()).Why);
         Assert.Empty(Holders());
     }
 
@@ -681,7 +683,7 @@ public sealed class LandingQueueTests : IDisposable
             await MendDriver(both).ResumeAsync("m1");
 
         Assert.Null(Plan(One).Approving);
-        Assert.Single(new PlanLog(_repo.Root, One).Read().OfType<LandingWithdrawn>());
+        Assert.Equal("The plan's branch was changed by hand after the approval.", Assert.Single(new PlanLog(_repo.Root, One).Read().OfType<LandingWithdrawn>()).Why);
     }
 
     [Fact]

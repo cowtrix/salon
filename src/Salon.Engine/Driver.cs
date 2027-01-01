@@ -3444,7 +3444,7 @@ public sealed class Driver
                                 outcome = await CheckReruns.RunAsync(
                                     config,
                                     name,
-                                    selected => RunCheckAsync(name, worktree!.Folder, null, turn, timing, cancellationToken, selected, pausable: runs++ == 0, wait: wait),
+                                    selected => RunCheckAsync(name, worktree!.Folder, log.Plan.ToString(), null, turn, timing, cancellationToken, selected, pausable: runs++ == 0, wait: wait),
                                     () => CheckReruns.Changed(Repo, log.State(), commit));
                             }
                             catch (WaitReleasedException)
@@ -3950,14 +3950,23 @@ public sealed class Driver
             }
         }
 
+        /// <summary><see cref="ResourceRequest.Head"/> of a command run for <paramref name="holder"/>.</summary>
+        private Func<bool> HeadOf(string? holder)
+        {
+            // What it reads is taken now: the queue asks it while this run goes on changing.
+            var (queues, repository) = (driver.MergeQueues, Repo);
+            return () => queues.HeadsAQueue(repository, holder);
+        }
+
         /// <summary>
         /// Runs one check in a folder, in <paramref name="turn"/> where it takes turns, with its claim on the machine
         /// where it has one. <paramref name="of"/> is the step and attempt a wait for the claim is recorded against;
         /// with none, nothing is recorded. With <paramref name="pausable"/>, a pause that comes while the turn or the
         /// claim is waited for ends the wait, and <see cref="WaitReleasedException"/> says so; a command under way is
-        /// never cancelled by it.
+        /// never cancelled by it. <paramref name="holder"/> is whose place in a merge queue the run is for, as
+        /// <see cref="TaskState.WorksFor"/> says of a task.
         /// </summary>
-        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null,
+        private async Task<(int ExitCode, string Output, CommandUsage? Usage)> RunCheckAsync(string name, string worktree, string? holder, (string StepId, int Attempt)? of, CheckTurn turn, CheckTiming? timing, CancellationToken cancellationToken, string? selected = null,
             bool pausable = false, CheckWait? wait = null)
         {
             var waitingSince = 0L;
@@ -3969,6 +3978,7 @@ public sealed class Driver
             {
                 return await CheckRuns.RunAsync(
                     config, name, worktree, Repo.MainRootFolder, () => Repo, driver.Commands, driver.Resources, driver.CheckTimeout, timing, taskId, of?.StepId ?? CheckRuns.BranchCheckStep,
+                    HeadOf(holder),
                     (place, claim) =>
                     {
                         waitingSince = Stopwatch.GetTimestamp();
@@ -4065,7 +4075,7 @@ public sealed class Driver
                             config,
                             name,
                             // A second run belongs to a check that is running, so no pause ends its wait.
-                            selected => RunCheckAsync(name, worktree, (step.Id, attempt), turn, timing, cancellationToken, selected, pausable: runs++ == 0),
+                            selected => RunCheckAsync(name, worktree, State.WorksFor, (step.Id, attempt), turn, timing, cancellationToken, selected, pausable: runs++ == 0),
                             () => ChangedUpTo(head));
                     }
                     catch (WaitReleasedException)
@@ -4245,7 +4255,7 @@ public sealed class Driver
                 {
                     Repo.FillSubmodules(copy.Folder, commit);
                     using var turn = new CheckTurn(driver.DataFolder);
-                    var (exitCode, output, _) = await RunCheckAsync(name, copy.Folder, of, turn, null, cancellationToken, pausable: true);
+                    var (exitCode, output, _) = await RunCheckAsync(name, copy.Folder, State.WorksFor, of, turn, null, cancellationToken, pausable: true);
                     return exitCode == 0 ? [] : BaseFailures.Of(config, name, output, copy.Folder)?.Named;
                 }
                 finally
@@ -4425,6 +4435,7 @@ public sealed class Driver
                 naming,
                 Rights.ChecksOffered(step, workflow),
                 driver.Resources,
+                HeadOf(State.WorksFor),
                 taskId,
                 planNotes: driver.DataFolder is { } data && PlanNotes.OfferedTo(step) ? driver._noteFolders.For(data, Repo.MainRootFolder) : null,
                 scratch: scratch,

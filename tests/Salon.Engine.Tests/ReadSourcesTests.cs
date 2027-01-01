@@ -170,7 +170,7 @@ public sealed class ReadSourcesTests : IDisposable
             SimulatedTestRepo.DefaultConfig, step, 1, source.AddWorkingCopy(folder, source.Head()),
             source, TimeSpan.FromMinutes(1), _ => [],
             e => { var stamped = e with { Seq = _log.Count + 1 }; _log.Add(stamped); return stamped; },
-            _repo.Source, new ShellCommandRunner(_repo.Source), TimeProvider.System, resources: null,
+            _repo.Source, new ShellCommandRunner(_repo.Source), TimeProvider.System, resources: null, head: () => false,
             taskId: KeptSourcesTests.TaskId, sourceSteps: Rights.WebStepsVerified(step, workflow));
     }
 

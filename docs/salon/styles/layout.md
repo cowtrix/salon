@@ -208,6 +208,10 @@ has none of the places.
   title and amount over, is a figure. It stands after what waits on the person, directly
   above the Budget meter, or in that place where there is no meter, and is never folded. A
   step's own view says "Over estimate" with the amount above its "Tasks" heading.
+- Why a gate asks again (SAL-CN-10) is plain text where the gate's landing stands, in the
+  plan's column and the gate's, above the landing where one is shown. It is no banner or
+  warning, is never folded and is never only in a hint. The checks' "Started again" line is
+  left out where it would only say the same.
 - The breadcrumbs above the title hold only what is above the selection. A Close control
   clears the selection. A Widen control gives the column more room.
 - A task's facts are one line below the toolbar: workflow, branch, for a task waiting to merge

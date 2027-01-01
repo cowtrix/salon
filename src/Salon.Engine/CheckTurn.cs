@@ -1,13 +1,16 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace Salon.Engine;
 
 /// <summary>
 /// One run's turn at a check that never runs beside another run of itself: one run at a time for each repository and
-/// check name, across every process on the machine, in the order asked. State is one small file in salon's data folder,
-/// changed under the resource queue's lock. Of the entries for a repository's check the first holds the turn. An entry
-/// is dropped, by whoever next changes the file, once its process has gone and so has the command it recorded.
+/// check name, across every process on the machine. State is one small file in salon's data folder, changed under the
+/// resource queue's lock. Of the entries for a repository's check the first holds the turn, and the rest have it in the
+/// order written: runs that work for the head of a merge queue before the others, and each of the two kinds in the order
+/// asked. An entry is dropped, by whoever next changes the file, once its process has gone and so has the command it
+/// recorded.
 /// </summary>
 /// <param name="dataFolder">Salon's data folder; without one no turn is taken.</param>
 /// <param name="waiting">Called once if the turn has to be waited for.</param>
@@ -25,7 +28,8 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
     private string? _held;
 
     /// <summary>Waits for the turn and keeps it until this is disposed of; nothing where it is held already. Cancelling leaves the line.</summary>
-    public async Task TakeAsync(string repositoryRoot, string check, CancellationToken cancel)
+    /// <param name="head">As <see cref="ResourceRequest.Head"/>, asked for as long as the turn is waited for.</param>
+    public async Task TakeAsync(string repositoryRoot, string check, Func<bool> head, CancellationToken cancel)
     {
         if (dataFolder is null || _held is not null)
         {
@@ -34,26 +38,47 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
 
         cancel.ThrowIfCancellationRequested();
         using var self = Process.GetCurrentProcess();
-        var entry = new Entry(Guid.NewGuid().ToString("N"), Driver.RepositoryKey(repositoryRoot), check, self.Id, ProcessIdentity.StartOf(self), null, null);
+        // Given an id each time it joins the line.
+        var entry = new Entry("", Driver.RepositoryKey(repositoryRoot), check, self.Id, ProcessIdentity.StartOf(self), null, null);
         var waited = false;
         var joined = false;
+        // The runs in the file when this one joined, which all asked before it. Kept here and not in the file, so that
+        // an older salon, which drops `head` from every entry it rewrites, loses nothing of the order asked.
+        var earlier = new HashSet<string>();
+        var wasHead = false;
         try
         {
             while (true)
             {
                 bool? first = null;
+                // Asked before the lock is taken: the answer reads another file and looks at processes.
+                var isHead = head();
+                wasHead |= isHead;
                 try
                 {
-                    // An entry dropped as though its process had gone is added again, at the back.
                     first = Change(entries =>
                     {
-                        if (entries.All(e => e.Id != entry.Id))
+                        var mine = entries.FindIndex(e => e.Id == entry.Id);
+                        if (mine < 0)
                         {
+                            // Not in the line yet, or dropped as though its process had gone: it asks from the back. Never
+                            // under an id it had before: the runs that asked after that one still count it as earlier, and
+                            // two runs that each count the other so can give the first place up to each other without end.
+                            entry = entry with { Id = Guid.NewGuid().ToString("N") };
+                            earlier = [.. entries.Select(e => e.Id)];
+                            mine = entries.Count;
                             entries.Add(entry);
                             joined = true;
                         }
 
-                        return entries.First(e => e.Repository == entry.Repository && e.Check == entry.Check).Id == entry.Id;
+                        // Held against what the file has, so what an older salon's rewrite dropped is written back.
+                        entries[mine] = entries[mine] with { Head = isHead };
+                        if (wasHead)
+                        {
+                            Place(entries, mine, earlier);
+                        }
+
+                        return entries.First(entry.SharesLine).Id == entry.Id;
                     });
                 }
                 catch (ResourceQueueBusyException)
@@ -133,6 +158,28 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
         }
     }
 
+    /// <summary>
+    /// Moves the entry of a run that is or has been a head to where it now belongs in its line: a head behind the first
+    /// entry and the heads that asked before it, any other run behind every head and every run that asked before it.
+    /// The first entry holds the turn by its place alone, to an older salon too, so nothing is put before it. A run that
+    /// stopped being a head may find itself first before it has looked again: it has not begun, and gives the place up.
+    /// </summary>
+    /// <param name="earlier">The ids of the runs that asked before this one.</param>
+    private static void Place(List<Entry> entries, int mine, IReadOnlySet<string> earlier)
+    {
+        var self = entries[mine];
+        var first = entries.FindIndex(self.SharesLine) == mine;
+        if (first && self.Head)
+        {
+            return;
+        }
+
+        entries.RemoveAt(mine);
+        var ahead = entries.FindLastIndex(e => self.SharesLine(e)
+            && (self.Head ? e.Head && earlier.Contains(e.Id) : e.Head || earlier.Contains(e.Id)));
+        entries.Insert(ahead >= 0 ? ahead + 1 : first ? mine : entries.FindIndex(self.SharesLine) + 1, self);
+    }
+
     // Away from Windows a killed driver's command can live on, and is still a run of the check.
     private static bool Wanted(Entry entry) =>
         ProcessIdentity.IsAlive(entry.ProcessId, entry.StartedAt)
@@ -190,7 +237,13 @@ internal sealed class CheckTurn(string? dataFolder, Action? waiting = null, Acti
         int ProcessId,
         DateTimeOffset? StartedAt,
         int? CommandProcessId,
-        DateTimeOffset? CommandStartedAt);
+        DateTimeOffset? CommandStartedAt,
+        // Written by the run itself while it waits: an older salon drops it from every entry it rewrites.
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Head = false)
+    {
+        /// <summary>Whether the two wait for one turn: the same check of the same repository.</summary>
+        public bool SharesLine(Entry other) => Repository == other.Repository && Check == other.Check;
+    }
 
     private sealed record Document(List<Entry>? Turns);
 }

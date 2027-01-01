@@ -1,14 +1,19 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Salon.Core;
 
 namespace Salon.Engine;
 
 /// <summary>What a command asks for, and who is asking.</summary>
 /// <param name="Owner">A name for the caller, as shown to a person.</param>
+/// <param name="Head">
+/// Whether the asker works for the head of a merge queue now. It is asked again at each look for as long as the claim
+/// is waited for, outside the queue's lock, and says false where that cannot be told.
+/// </param>
 /// <param name="Takes">How long the command is expected to run once granted; null where that is not known.</param>
 /// <param name="Command">The command line to be run under the claim; null where it is not said.</param>
-public sealed record ResourceRequest(string Owner, string Task, string Step, IReadOnlyDictionary<string, int> Claim, TimeSpan? Takes = null, string? Command = null);
+public sealed record ResourceRequest(string Owner, string Task, string Step, IReadOnlyDictionary<string, int> Claim, Func<bool> Head, TimeSpan? Takes = null, string? Command = null);
 
 /// <summary>A claim held or waiting for, as written in the queue's file.</summary>
 public sealed record QueueEntry(
@@ -23,7 +28,9 @@ public sealed record QueueEntry(
     Dictionary<string, int> Claim,
     DateTimeOffset At,
     long? TakesMs = null,
-    string? Command = null);
+    string? Command = null,
+    // Of a waiter alone, and written by the waiter itself: an older salon drops it from every entry it rewrites.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Head = false);
 
 /// <summary>What the queue's file holds: the claims now held, and the waiters, written in the order they asked; <see cref="QueueOrder"/> gives the order they start in.</summary>
 public sealed record ResourceQueueState(IReadOnlyList<QueueEntry> Claims, IReadOnlyList<QueueEntry> Waiters);
@@ -31,8 +38,8 @@ public sealed record ResourceQueueState(IReadOnlyList<QueueEntry> Claims, IReadO
 /// <summary>
 /// The machine's memory and processors, lent to commands one claim at a time, across every process on the
 /// machine. State is one small file in salon's data folder, beside <c>archived.json</c>, changed under a short lock
-/// of its own. Waiters are taken in the order of <see cref="QueueOrder"/>, short commands first, and the first in that
-/// order that does not fit holds the rest. A claim or a waiter whose process has gone is dropped by whoever next
+/// of its own. Waiters are taken in the order of <see cref="QueueOrder"/>, heads of merge queues first and then short
+/// commands first, and the first in that order that does not fit holds the rest. A claim or a waiter whose process has gone is dropped by whoever next
 /// reads the file.
 /// </summary>
 public sealed class ResourceQueue : IResourceQueue
@@ -142,15 +149,23 @@ public sealed class ResourceQueue : IResourceQueue
                 var polled = false;
                 Lack? lacks = null;
                 var looked = Look();
+                // Asked before the lock is taken: the answer reads another file and looks at processes.
+                var head = request.Head();
                 try
                 {
                     granted = Change(state =>
                     {
-                        if (!state.Waiters.Any(w => w.Id == id))
+                        var mine = state.Waiters.FindIndex(w => w.Id == id);
+                        if (mine < 0)
                         {
                             // Not in the line yet, or dropped as though its process had gone: it asks from the back.
-                            state.Waiters.Add(entry);
+                            state.Waiters.Add(entry with { Head = head });
                             joined = true;
+                        }
+                        else
+                        {
+                            // Held against what the file has, so what an older salon's rewrite dropped is written back.
+                            state.Waiters[mine] = state.Waiters[mine] with { Head = head };
                         }
 
                         // The file keeps the order asked; the order they start in is worked out here.
@@ -245,7 +260,7 @@ public sealed class ResourceQueue : IResourceQueue
     }
 
     private static List<QueueEntry> Ordered(IEnumerable<QueueEntry> waiters) =>
-        QueueOrder.Sort(waiters, w => w.At, w => w.TakesMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null);
+        QueueOrder.Sort(waiters, w => w.Head, w => w.At, w => w.TakesMs is { } ms ? TimeSpan.FromMilliseconds(ms) : null);
 
     async Task<IResourceClaim> IResourceQueue.ClaimAsync(ResourceRequest request, CancellationToken cancel, Action<QueuePlace>? queued) =>
         await ClaimAsync(request, cancel, queued).ConfigureAwait(false);

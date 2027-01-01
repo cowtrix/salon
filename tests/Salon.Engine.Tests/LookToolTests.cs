@@ -85,6 +85,7 @@ public sealed class LookToolTests
             TimeProvider.System,
             commands: commands,
             resources: resources,
+            head: () => false,
             taskId: "task-1",
             looker: looker,
             scratch: scratch, files: files,

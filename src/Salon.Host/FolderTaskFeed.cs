@@ -1290,6 +1290,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             && PlanChoiceView.Same(a.Choices, b.Choices) && PlanChoiceView.Same(a.EndedChoices, b.EndedChoices)
             && (a.Landing is null ? b.Landing is null : b.Landing is not null && a.Landing.Same(b.Landing)) && a.Change?.Number == b.Change?.Number && (a.Change?.Refusals ?? []).SequenceEqual(b.Change?.Refusals ?? []) && a.TasksUnderWay == b.TasksUnderWay
             && a.Change?.Put == b.Change?.Put && a.Change?.Ask == b.Change?.Ask && a.PastChanges.SequenceEqual(b.PastChanges)
+            && a.AsksAgain == b.AsksAgain
             && (a.Checks is null ? b.Checks is null : b.Checks is not null && a.Checks.Same(b.Checks))
             && (a.Doing is null ? b.Doing is null : b.Doing is not null && a.Doing.Same(b.Doing)) && a.HeadDoing == b.HeadDoing
             && a.FailedChecks.SequenceEqual(b.FailedChecks) && a.PassedUnchanged.SequenceEqual(b.PassedUnchanged)

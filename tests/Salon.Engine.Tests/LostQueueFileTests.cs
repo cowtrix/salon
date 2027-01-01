@@ -17,7 +17,7 @@ public sealed class LostQueueFileTests : IDisposable
 
     private ResourceQueue Queue => new(_data, ResourceBudget.Of(1000, 4), TimeProvider.System);
 
-    private static ResourceRequest Request => new("a", "t1", "build", new Dictionary<string, int> { [ResourceNames.Memory] = 1, [ResourceNames.Processors] = 1 });
+    private static ResourceRequest Request => new("a", "t1", "build", new Dictionary<string, int> { [ResourceNames.Memory] = 1, [ResourceNames.Processors] = 1 }, () => false);
 
     private void Zeroed(string name, int length = 512) => File.WriteAllBytes(Path.Combine(_data, name), new byte[length]);
 
@@ -82,13 +82,13 @@ public sealed class LostQueueFileTests : IDisposable
         Zeroed(CheckTurn.FileName);
         var waited = false;
         using var first = new CheckTurn(_data, () => waited = true);
-        await first.TakeAsync(_repository, "build", default).WaitAsync(Soon);
+        await first.TakeAsync(_repository, "build", () => false, default).WaitAsync(Soon);
         Assert.False(waited);
 
         // The next to ask reads the turn that was written.
         var waits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var second = new CheckTurn(_data, () => waits.TrySetResult());
-        var taken = second.TakeAsync(_repository, "build", default);
+        var taken = second.TakeAsync(_repository, "build", () => false, default);
         await waits.Task.WaitAsync(Soon);
         first.Dispose();
         await taken.WaitAsync(Soon);
