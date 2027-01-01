@@ -156,7 +156,7 @@ internal sealed class ExplainCommand(
         var starts = (explanation.Record as AttemptRecord)?.Starts ?? [];
         if (step.Kind != StepKind.HumanGate && explanation.Recorded.Any(f => f.Fact == Fact.Assembled))
         {
-            Line("Source: the Desk assembled the workflow for this task, and no file or built-in was its source. [workflow.json]");
+            Line("Source: the workflow was assembled for this task, and no file or built-in was its source. [workflow.json]");
         }
 
         foreach (var fact in explanation.Recorded.Where(f => f.Source.Seq is null))
@@ -401,7 +401,7 @@ internal sealed class ExplainCommand(
     private void Unknown(SavedTask task, StepExplanation explanation, string? unread, string? unasked)
     {
         Heading("Unknown");
-        // A workflow the Desk assembled had no source to lose, which the records say.
+        // An assembled workflow had no source to lose, which the records say.
         var assembled = task.Workflow.Assembled;
         foreach (var gap in explanation.Unknown.Where(u => !(assembled && u.Fact == Fact.SourceWorkflow)))
         {

@@ -216,7 +216,7 @@ public sealed class ExplainCommandTests : IDisposable
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Only_a_workflow_the_Desk_assembled_says_so_in_place_of_an_unknown_source(bool assembled)
+    public async Task Only_an_assembled_workflow_says_so_in_place_of_an_unknown_source(bool assembled)
     {
         var config = DefaultConfig with
         {
@@ -240,7 +240,7 @@ public sealed class ExplainCommandTests : IDisposable
 
         var output = await Explained("t", assembled ? "write" : "implement");
 
-        Assert.Equal(assembled, output.Contains("Source: the Desk assembled the workflow for this task", StringComparison.Ordinal));
+        Assert.Equal(assembled, output.Contains("Source: the workflow was assembled for this task", StringComparison.Ordinal));
         Assert.Equal(!assembled, output.Contains("Source workflow: No record keeps", StringComparison.Ordinal));
     }
 

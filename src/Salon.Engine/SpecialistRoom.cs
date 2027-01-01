@@ -131,8 +131,12 @@ public sealed class SpecialistRoom
         _branches = new BranchReading(folder, () => _repository);
         string? Told(ConversationState state) =>
             DeskRoom.Joined(sources.Told(state), _board.Told(state), CurrentPlans.Progress(checkout, () => _repository, own: null));
+        var (writes, shapes) = DeskRoom.Known(checkout, workflows, config);
         Settings = new ConversationSettings(
-            folder, checkout, model, SpecialistAgent.Standing(repository, checkout, grant, listening, plans, NotesText(folder), SpecialistIcon.Read(folder), WorkflowsTold(checkout, grant.Definition.Workflows)),
+            folder, checkout, model,
+            SpecialistAgent.Standing(
+                repository, checkout, grant, listening, plans, NotesText(folder), SpecialistIcon.Read(folder),
+                WorkflowsTold(checkout, grant.Definition.Workflows), SpecialistAgent.Proposing(workflows, writes, shapes, config)),
             config?.CompressAt, Aside: Told, Opening: state => DeskRoom.Joined(Told(state), Waiting(state)))
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "specialist")?.Effort,
@@ -611,10 +615,9 @@ public sealed class SpecialistRoom
 
         private const int MostSources = 20;
 
-        /// <summary>The arguments of the Desk's tool that a Specialist may not give, each with why, in their order after `writes`.</summary>
+        /// <summary>The arguments of the Desk's tool that a Specialist may not give, each with why, in their order after `steps`.</summary>
         private static readonly string[] DesksAlone =
         [
-            "A Specialist assembles no workflow, so leave out `steps` and `loops` and name a workflow in `workflow`.",
             "A Specialist's task builds no steps of a plan, so leave out `builds`. The Desk proposes that.",
             "A Specialist's task rewrites no plan, so leave out `rewrites`. The Desk proposes that.",
             "A task a Specialist proposes runs on the repository's models, so leave out `stepModels`.",
@@ -625,26 +628,28 @@ public sealed class SpecialistRoom
         ];
 
         /// <summary>
-        /// A task of any of the repository's workflows, put to the person as the Desk's proposals are. The grant does not bound it,
-        /// as the person decides it. A planning task's brief carries the line that makes the plan the Specialist's, and approval adds
+        /// A task of any of the repository's workflows, or of one assembled for it, put to the person as the Desk's proposals are.
+        /// The grant does not bound it, as the person decides it. A planning task's brief carries the line that makes the plan the Specialist's, and approval adds
         /// it again where the person's change took it out.
         /// </summary>
         private ToolCallResult ProposeTask(IReadOnlyList<string> select)
         {
             var (name, description, workflow, budget, why) = (select[0].Trim(), select[1].Trim(), select[2].Trim(), select[3].Trim(), select[4].Trim());
             var writes = select.Count > 5 ? select[5] : "";
-            var withheld = DesksAlone.Where((_, at) => select.Count > 6 + at && !string.IsNullOrWhiteSpace(select[6 + at])).ToList();
+            var steps = select.Count > 6 ? select[6] : "";
+            var withheld = DesksAlone.Where((_, at) => select.Count > 7 + at && !string.IsNullOrWhiteSpace(select[7 + at])).ToList();
             if (withheld.Count > 0)
             {
                 return Refused(string.Join(' ', withheld));
             }
 
-            if (workflow.Length == 0)
+            var assembling = !string.IsNullOrWhiteSpace(steps);
+            if (workflow.Length == 0 && !assembling)
             {
                 workflow = SpecialistAgent.PlanWorkflow;
             }
 
-            if (!room._workflows.Contains(workflow))
+            if (!assembling && !room._workflows.Contains(workflow))
             {
                 return Refused($"'{Desk.Brief(workflow)}' is not a workflow of this repository. There are: {string.Join(", ", room._workflows)}.");
             }
@@ -666,25 +671,41 @@ public sealed class SpecialistRoom
             }
 
             var root = room._repository.MainRootFolder;
-            var asRead = DeskRoom.ReadNamed(root, workflow);
-            var named = asRead;
-            if (room._config is { } config && named is not null)
+            Workflow? assembled = null;
+            Workflow? named = null;
+            // The named workflow as read, also where the proposal does not keep it.
+            Workflow? asRead = null;
+            if (assembling)
             {
-                var (bound, refused) = DeskRoom.BindNamed(named, config);
-                if (refused is not null)
+                (assembled, var unrunnable) = DeskRoom.Assemble(steps, workflow, room._config, room._workflows);
+                if (unrunnable is not null)
                 {
-                    return Refused(refused);
+                    return Refused(unrunnable);
                 }
 
-                named = bound;
+                workflow = Assembly.Id;
             }
-            else if (named?.Steps.Any(s => s.Rights is { Count: > 0 }) != true)
+            else
             {
-                // Kept without a configuration only where the person must be shown its rights.
-                named = null;
+                named = asRead = DeskRoom.ReadNamed(root, workflow);
+                if (room._config is { } config && named is not null)
+                {
+                    var (bound, refused) = DeskRoom.BindNamed(named, config);
+                    if (refused is not null)
+                    {
+                        return Refused(refused);
+                    }
+
+                    named = bound;
+                }
+                else if (named?.Steps.Any(s => s.Rights is { Count: > 0 }) != true)
+                {
+                    // Kept without a configuration only where the person must be shown its rights.
+                    named = null;
+                }
             }
 
-            var check = DeskRoom.CheckWrites(room._sourceControl, root, room._config, room._workflows, writes, description, workflow, asRead);
+            var check = DeskRoom.CheckWrites(room._sourceControl, root, room._config, room._workflows, writes, description, workflow, assembled ?? asRead);
             if (check.Refusal is { } unfit)
             {
                 if (check.Outside.Count + check.Protected.Count + check.Uncommitted.Count > 0)
@@ -709,7 +730,7 @@ public sealed class SpecialistRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = SpecialistAgent.ProposedBrief(workflow, description, room.Name), Workflow = workflow, Named = named, Budget = tokens, Why = why, Writes = check.Entries });
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = SpecialistAgent.ProposedBrief(workflow, description, room.Name), Workflow = workflow, Assembled = assembled, Named = named, Budget = tokens, Why = why, Writes = check.Entries });
             var notes = check.Notes.Count == 0 ? "" : $"\n{string.Join('\n', check.Notes.Select(n => $"- {n}"))}";
             return new($"Put to the user as proposal {id}. Nothing has started. You will be told at a later turn whether they approved it, changed it or turned it down, which gives you a turn.{(uncommitted is null ? "" : $" {uncommitted}")}{notes}", null);
         }

@@ -35,6 +35,13 @@ internal sealed class TaskLauncher(string repositoryRoot, string fileName, IRead
     ];
 
     /// <summary>
+    /// The workflow to start a proposal's task with, which is what the person was shown: the one assembled for it, and
+    /// otherwise the named one, as <see cref="AsShown"/> reads it.
+    /// </summary>
+    public (Workflow? Now, string? Refusal) Proposed(TaskProposed asked) =>
+        asked.Assembled is { } assembled ? (assembled, null) : AsShown(asked.Workflow, asked.Named, asked.AddedRights);
+
+    /// <summary>
     /// A proposal's named workflow as the repository has it now, with the rights the proposal added, to be started as read
     /// here. Refused where its steps carry other rights than the proposal showed, or it cannot be read. Neither for a name
     /// that is no workflow of the repository, which <see cref="StartAsync"/> refuses.

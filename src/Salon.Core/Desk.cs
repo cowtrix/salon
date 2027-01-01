@@ -21,7 +21,7 @@ public sealed record TaskProposed : TaskEvent
     public required string Description { get; init; }
     public required string Workflow { get; init; }
 
-    /// <summary>The workflow the Desk assembled for this task, as salon made it then. Null where <see cref="Workflow"/> names one of the repository's.</summary>
+    /// <summary>The workflow its proposer assembled for this task, as salon made it then. Null where <see cref="Workflow"/> names one of the repository's.</summary>
     public Salon.Core.Workflow? Assembled { get; init; }
 
     /// <summary>
@@ -973,7 +973,8 @@ public static class Desk
     }
 
     /// <summary>The parts a workflow may be assembled from in this repository. Empty where it names no territories, since nothing assembled could then write.</summary>
-    private static string Assembling(SalonConfig? config)
+    /// <param name="specialist">Whether a Specialist is told, of whom not every sentence a Desk is told is true.</param>
+    internal static string Assembling(SalonConfig? config, bool specialist = false)
     {
         if (config is null || Assembly.Territories(config) is not { Count: > 0 } territories)
         {
@@ -983,18 +984,20 @@ public static class Desk
         var checks = config.OrdinaryChecks.Count == 0
             ? Texts.Template("desk-assembling-no-checks")
             : Texts.Fill("desk-assembling-checks", new Dictionary<string, string> { ["checks"] = string.Join(", ", config.OrdinaryChecks.Select(c => $"`{c}`")) });
+        var who = specialist ? "specialist" : "desk";
         return "\n\n" + Texts.Fill("desk-assembling", new Dictionary<string, string>
         {
+            ["unwritten"] = Texts.Template($"{who}-assembling-unwritten"),
+            ["gate"] = Texts.Fill($"{who}-assembling-gate", new Dictionary<string, string> { ["gateDesk"] = GateTo.Desk }),
             ["proposeTask"] = ProposeTask,
             ["steps"] = string.Join('\n', StepLibrary.ForAssembly.Select(s => $"- `{s.Name}`: {s.What}"
                 + (config.RoleModels.TryGetValue(s.Name, out var model) ? $" ({model})" : ""))),
             ["levels"] = Levels(config),
             ["territories"] = string.Join(", ", territories.Select(t => $"`{t}` ({string.Join(", ", (config.PathsOf(t) ?? []).Select(p => $"`{p}`"))})")),
-            ["gateDesk"] = GateTo.Desk,
             ["checks"] = checks,
             ["highestLoopLimit"] = $"{Assembly.HighestLoopLimit}",
             ["mostSteps"] = $"{Assembly.MostSteps}",
-            ["rights"] = OfferedRights(config),
+            ["rights"] = OfferedRights(config, specialist),
         });
     }
 
@@ -1002,7 +1005,7 @@ public static class Desk
     /// The rights a step may be granted, assembled or of a named workflow, with the hosts and limits offered. Empty where the repository offers none,
     /// so that nothing is added to what the Desk is told.
     /// </summary>
-    public static string OfferedRights(SalonConfig config)
+    public static string OfferedRights(SalonConfig config, bool specialist = false)
     {
         var lines = new List<string>();
         if (config.Rights?.WebRead is { } web)
@@ -1031,10 +1034,13 @@ public static class Desk
             }));
         }
 
-        return lines.Count == 0 ? "" : "\n\n" + Texts.Fill("desk-rights", new Dictionary<string, string> { ["proposeTask"] = ProposeTask, ["lines"] = string.Join('\n', lines) });
+        var named = specialist
+            ? Texts.Template("specialist-rights-named")
+            : Texts.Fill("desk-rights-named", new Dictionary<string, string> { ["proposeTask"] = ProposeTask });
+        return lines.Count == 0 ? "" : "\n\n" + Texts.Fill("desk-rights", new Dictionary<string, string> { ["named"] = named, ["lines"] = string.Join('\n', lines) });
     }
 
-    private static string Named(string workflow, IReadOnlyDictionary<string, IReadOnlyList<string>>? writes) =>
+    internal static string Named(string workflow, IReadOnlyDictionary<string, IReadOnlyList<string>>? writes) =>
         writes is null || !writes.TryGetValue(workflow, out var where) ? $"`{workflow}`"
         : where.Count == 0 ? Texts.Fill("desk-writes-nothing", new Dictionary<string, string> { ["workflow"] = workflow })
         : Texts.Fill("desk-writes", new Dictionary<string, string> { ["workflow"] = workflow, ["where"] = string.Join(", ", where.Select(w => $"`{w}`")) });

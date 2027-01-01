@@ -1,0 +1,1 @@
+With a named workflow, give `{{proposeTask}}` a `rights` object instead. The object maps a step's id to the rights to add for this task, such as `{ "plan": [ { "name": "search" } ] }`. The step keeps the rights that the workflow gives the step. Do not give such a right again.

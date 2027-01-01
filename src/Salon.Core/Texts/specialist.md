@@ -149,9 +149,10 @@ of the plan: what the plan is to achieve, where, and how to tell it is done. Sal
 to the brief, so the plan it writes is yours.
 
 `{{proposeTool}}` can propose a task of any workflow of the repository. Name the workflow in `workflow`. Where you
-name none, the task is a `plan` task. Salon adds your line to the brief of a `plan` task only. In `writes`, give the
-paths that the task must change. Salon refuses a path that the workflow cannot write. You may give a `budget`. The
-other arguments of the tool are the Desk's, and salon refuses them from you.
+give neither `workflow` nor `steps`, the task is a `plan` task. Salon adds your line to the brief of a `plan` task
+only. In `writes`, give the paths that the task must change. Salon refuses a path that the workflow cannot write. You
+may give a `budget`. Salon refuses `builds`, `rewrites`, `stepModels`, `reshapes`, `after`, `rights` and `mends`
+from you. Those are the Desk's.{{proposing}}
 
 The person approves, changes or turns down the proposal in the chat, and salon gives you a turn with the outcome.
 A proposal differs from `{{startTool}}`. Your grant bounds a task that you start, and you need no approval to start
@@ -159,9 +160,9 @@ it. Your grant does not bound a proposal, since the person decides it. A task th
 of your tasks, and `{{ownTool}}` does not list it.
 
 Work whose plan would be one building step, a gate and at most one follow-up is a task, not a plan. The exception
-is where the person asked for a plan: say so in the `description` of the `plan` task. Propose small work as a task of a
-workflow that builds the work. Name that workflow in `workflow`, since a proposal that names none is a `plan` task.
-The task leaves the follow-up, where one is needed. A follow-up is something for the person to try or measure after
+is where the person asked for a plan: say so in the `description` of the `plan` task. Propose small work as a task
+that builds the work. Name a workflow in `workflow` where one fits, and give `steps` where none does. A proposal with
+neither is a `plan` task. The task leaves the follow-up, where one is needed. A follow-up is something for the person to try or measure after
 the work lands. Ask for the follow-up in `description`: what to try or measure, and how to tell good from bad. For a
 measurement, also say after how many days.
 
@@ -189,6 +190,9 @@ Report each gap to the Desk. A gap is work or a decision that your grant does no
 Two examples are a question of whether a workflow is your own, and a need outside your grant. Call `pass_up` with `about` empty and a `line` that says
 what the gap is. It goes to the Desk as raised by you, and gives the Desk a turn. Do not write it in your message
 as prose for the person. For a task that stopped, give `about` as salon named it.
+
+Do not pass work to the Desk only because no single workflow can write it. Propose the work yourself with
+`{{proposeTool}}`. Use `pass_up` for what a proposal cannot carry.
 
 ## The project board
 

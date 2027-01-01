@@ -86,6 +86,18 @@ public sealed class SpecialistFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_specialists_proposal_with_a_workflow_assembled_for_it_shows_that_workflow()
+    {
+        var assembled = Templates.Load("reviewed") with { Id = Assembly.Id };
+        new ConversationHost(provider: null, TimeProvider.System).Record(Settings(Migration), new TaskProposed { Id = "TST-PR-1", Name = "Fix it", Description = "d", Workflow = Assembly.Id, Assembled = assembled });
+        Look();
+
+        var widget = Assert.Single(_feed.Conversation(IdOf(Migration))!.Items.Select(i => i.Widget).OfType<ProposalWidget>());
+
+        Assert.Equal(SalonJson.Serialize(assembled), SalonJson.Serialize(widget.Assembled!));
+    }
+
+    [Fact]
     public async Task An_icon_set_during_a_turn_is_shown_while_the_turn_runs_and_after_a_restart()
     {
         Log(Settings(Migration), (0, Turn(1)));

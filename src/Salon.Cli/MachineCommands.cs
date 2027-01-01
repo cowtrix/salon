@@ -122,17 +122,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
 
         var description = decidedDescription ?? asked.Description;
         description = specialist is null ? description : SpecialistAgent.ProposedBrief(asked.Workflow, description, specialist);
-        var assembled = specialist is null ? asked.Assembled : null;
-        if (assembled is null)
+        // A right the user has not seen is not granted: a named workflow's file may have changed since the proposal.
+        var (assembled, refusal) = launcher.Proposed(asked);
+        if (refusal is not null)
         {
-            // A right the user has not seen is not granted: the file may have changed since the proposal.
-            var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named, specialist is null ? asked.AddedRights : null);
-            if (refusal is not null)
-            {
-                return new CommandOutcome(false, refusal);
-            }
-
-            assembled = now;
+            return new CommandOutcome(false, refusal);
         }
 
         if (!ProposalAnswers.ClaimWaiting(host, settings, asked.Id))
@@ -778,17 +772,11 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 case Widgets.Approve:
                     var description = note.Length > 0 ? note : asked.Description;
                     var changed = description != asked.Description;
-                    var assembled = asked.Assembled;
-                    if (assembled is null)
+                    // A right the user has not seen is not granted: a named workflow's file may have changed since the proposal.
+                    var (assembled, refusal) = launcher.Proposed(asked);
+                    if (refusal is not null)
                     {
-                        // A right the user has not seen is not granted: the file may have changed since the proposal.
-                        var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named, asked.AddedRights);
-                        if (refusal is not null)
-                        {
-                            return new CommandOutcome(false, refusal);
-                        }
-
-                        assembled = now;
+                        return new CommandOutcome(false, refusal);
                     }
 
                     // Read before the claim, so that a failed read leaves the proposal unclaimed.
@@ -963,8 +951,8 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 {
                     (done, message) = await ProposalAnswers.DecideAsync(host, settings, name, itemId, option == Widgets.Approve, text, async (description, asked) =>
                     {
-                        // A right the user has not seen is not granted: the file may have changed since the proposal.
-                        var (now, refusal) = launcher.AsShown(asked.Workflow, asked.Named, added: null);
+                        // A right the user has not seen is not granted: a named workflow's file may have changed since the proposal.
+                        var (now, refusal) = launcher.Proposed(asked);
                         if (refusal is not null)
                         {
                             return new ProposalStarted(false, refusal, null, null);

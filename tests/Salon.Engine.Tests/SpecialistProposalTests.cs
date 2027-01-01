@@ -15,8 +15,20 @@ public sealed class SpecialistProposalTests : IDisposable
 
     private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with
     {
-        Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["notes/concepts/**"] } },
+        Scopes = new Dictionary<string, ScopeConfig>
+        {
+            ["concepts"] = new() { Paths = ["notes/concepts/**"] },
+            ["code"] = new() { Paths = ["src/**", "tests/**"] },
+        },
     });
+
+    private const string Steps = """
+        { "steps": [
+          { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
+          { "id": "check", "step": "check" },
+          { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+          { "id": "approve", "step": "approve" } ] }
+        """;
 
     private readonly TempFolder _data = new();
     private readonly TempFolder _sessions = new();
@@ -112,8 +124,58 @@ public sealed class SpecialistProposalTests : IDisposable
         Assert.Equal([(brief, "direct")], starts);
     }
 
+    private Task<ToolCallResult> Assemble(string steps, string workflow = "", string writes = "src/index.cs") =>
+        Call(["Mend the index", "Mend the index.", workflow, "", "No workflow fits.", writes, steps], ConfigLoader.Load(_repo.Root));
+
+    [Fact]
+    public async Task A_task_with_a_workflow_assembled_for_it_is_proposed_with_its_bound_steps()
+    {
+        var proposed = await Assemble(Steps);
+
+        Assert.False(proposed.Refused, proposed.Text);
+        var asked = Assert.Single(State.Proposals).Asked;
+        Assert.Equal(("TST-PR-1", Assembly.Id, "Mend the index."), (asked.Id, asked.Workflow, asked.Description));
+        var implement = asked.Assembled!.FindStep("implement")!;
+        Assert.Equal(["src/**", "tests/**"], implement.WriteScope);
+        Assert.Equal("model-b", implement.Assignment!.Id);
+    }
+
     [Theory]
-    [InlineData(6, "[]", "steps")]
+    [InlineData("""{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] } ] }""", "", "cannot be run")]
+    [InlineData("""{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["pages"] } ] }""", "", "'pages'")]
+    [InlineData(Steps, "direct", "not both")]
+    public async Task Steps_that_make_no_workflow_record_no_proposal_and_spend_no_address(string steps, string workflow, string why)
+    {
+        var refused = await Assemble(steps, workflow);
+
+        Assert.True(refused.Refused);
+        Assert.Contains(why, refused.Text, StringComparison.Ordinal);
+        Assert.Empty(State.Proposals);
+        Assert.Contains("TST-PR-1", (await Propose()).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_path_that_no_territory_of_the_steps_covers_is_refused()
+    {
+        var refused = await Assemble(Steps, writes: "notes/index.md");
+
+        Assert.True(refused.Refused);
+        Assert.Equal(["notes/index.md"], Assert.Single(Log.OfType<ProposalRefused>()).Outside);
+        Assert.Empty(State.Proposals);
+    }
+
+    [Fact]
+    public void The_standing_text_gives_the_workflows_and_territories_and_promises_no_turn_at_a_gate()
+    {
+        var standing = TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, config: ConfigLoader.Load(_repo.Root)).Settings.Standing;
+
+        Assert.Contains("`direct` (writes", standing, StringComparison.Ordinal);
+        Assert.Contains("`reviewed` (writes", standing, StringComparison.Ordinal);
+        Assert.Contains("`code` (`src/**`, `tests/**`)", standing, StringComparison.Ordinal);
+        Assert.DoesNotContain("you get a turn when the task arrives", standing, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData(7, "TST-PL-1a", "builds")]
     [InlineData(8, "TST-PL-1", "rewrites")]
     [InlineData(9, "{\"implement\":\"model-a\"}", "stepModels")]

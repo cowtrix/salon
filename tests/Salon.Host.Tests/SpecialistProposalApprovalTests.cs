@@ -13,11 +13,24 @@ public sealed class SpecialistProposalApprovalTests
     private const string Key = "repo";
     private const string Name = "migration";
 
-    /// <summary>The Specialist is granted `docs` alone, and proposes the workflow given.</summary>
-    private static Task<ToolCallResult> ProposeAsync(string data, string key, SimulatedTestRepo repo, string workflow)
+    private const string Steps = """
+        { "steps": [
+          { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"],
+            "rights": [ { "name": "web-read", "hosts": ["docs.example.com"] } ] },
+          { "id": "check", "step": "check" },
+          { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+          { "id": "approve", "step": "approve" } ] }
+        """;
+
+    /// <summary>The Specialist is granted `docs` alone, and proposes the workflow given, or one of the steps given where it names none.</summary>
+    private static Task<ToolCallResult> ProposeAsync(string data, string key, SimulatedTestRepo repo, string workflow, string steps = "")
     {
         var config = ConfigLoader.Load(repo.Root);
-        repo.WriteConfig(config with { Scopes = new Dictionary<string, ScopeConfig>(config.Scopes) { ["given"] = new() { Paths = ["notes/**"] } } });
+        repo.WriteConfig(config with
+        {
+            Scopes = new Dictionary<string, ScopeConfig>(config.Scopes) { ["given"] = new() { Paths = ["notes/**"] }, ["code"] = new() { Paths = ["src/**"] } },
+            Rights = new RightsConfig { WebRead = new WebReadConfig { Hosts = ["docs.example.com"] } },
+        });
         repo.Write($"docs/salon/specialists/{Name}.json", $$"""
             { "name": "{{Name}}", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "given",
               "workflows": ["docs"], "cap": 1000000 }
@@ -27,9 +40,9 @@ public sealed class SpecialistProposalApprovalTests
         var activations = new SpecialistActivations(data);
         Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
 
-        return TestEngine.SpecialistRoom(data, key, repo.Root, Name, "model-a", repo.Source, config: ConfigLoader.Load(repo.Root), workflows: [workflow])
+        return TestEngine.SpecialistRoom(data, key, repo.Root, Name, "model-a", repo.Source, config: ConfigLoader.Load(repo.Root), workflows: workflow.Length == 0 ? null : [workflow])
             .Tools(TestEngine.Conversations())
-            .CallAsync(Desk.ProposeTask, ["Mend the index", "Mend the index.", workflow, "", "It is broken.", "src/fix.cs"], CancellationToken.None);
+            .CallAsync(Desk.ProposeTask, ["Mend the index", "Mend the index.", workflow, "", "It is broken.", "src/fix.cs", steps], CancellationToken.None);
     }
 
     private static ConversationSettings Conversation(string data, string key, SimulatedTestRepo repo) =>
@@ -72,15 +85,18 @@ public sealed class SpecialistProposalApprovalTests
     // The approval starts `salon`, here the stand-in, and what reaches the task it starts is what this shows.
     [Trait("Tier", "process")]
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task An_approved_task_starts_in_the_workflow_shown_without_the_plans_line(bool heldByAFork)
+    [InlineData("direct", false)]
+    [InlineData("direct", true)]
+    [InlineData("", false)]
+    [InlineData("", true)]
+    public async Task An_approved_task_starts_in_the_workflow_shown_without_the_plans_line(string workflow, bool heldByAFork)
     {
         using var world = new DeskWorld();
-        var proposed = await ProposeAsync(world.Home, world.Key, world.Repo, "direct");
+        var proposed = await ProposeAsync(world.Home, world.Key, world.Repo, workflow, workflow.Length == 0 ? Steps : "");
         Assert.False(proposed.Refused, proposed.Text);
         var settings = Conversation(world.Home, world.Key, world.Repo);
-        var id = Assert.Single(ConversationHost.Read(settings.Directory).Proposals).Asked.Id;
+        var shown = Assert.Single(ConversationHost.Read(settings.Directory).Proposals).Asked;
+        var id = shown.Id;
         var node = WorldView.SpecialistNodeId(world.Key, Name);
         if (heldByAFork)
         {
@@ -103,6 +119,13 @@ public sealed class SpecialistProposalApprovalTests
         var (_, output) = await world.StandIn.RunAsync(asked with { Arguments = [.. asked.Arguments, "--task-id", "done"] }, world.Home, world.Repo.Source);
         Assert.Equal("done", SimulatedLaunch.Driven(output));
         var started = Assert.IsType<TaskStarted>(world.Repo.Events("done")[0]);
-        Assert.Equal(("Mend the index.", "direct"), (started.Description.Trim(), started.WorkflowId));
+        Assert.Equal(("Mend the index.", shown.Workflow), (started.Description.Trim(), started.WorkflowId));
+        if (workflow.Length == 0)
+        {
+            var saved = world.Repo.Source.ArchiveAt(world.Repo.Root).Workflow("done");
+            Assert.Equal(SalonJson.Serialize(shown.Assembled!), SalonJson.Serialize(saved));
+            Assert.Equal(["implement", "check", "review", "approve"], saved.Steps.Select(s => s.Id));
+            Assert.Equal(Rights.WebRead, Assert.Single(saved.FindStep("implement")!.Rights!).Name);
+        }
     }
 }

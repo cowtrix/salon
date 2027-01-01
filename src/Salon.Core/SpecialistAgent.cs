@@ -79,6 +79,20 @@ public static class SpecialistAgent
         return sb.Length == 0 ? null : "## What still waits\n" + sb;
     }
 
+    /// <summary>
+    /// What a Specialist may propose a task with: each workflow of the repository with its steps and all that it writes,
+    /// and how one is assembled where none fits. Empty where the repository has no workflow.
+    /// </summary>
+    /// <param name="workflows">The repository's workflows by name, which the grant does not narrow here.</param>
+    /// <param name="writes">Per workflow, where its agents may write; a workflow left out is one whose reach is not known.</param>
+    /// <param name="shapes">Per workflow, its steps and loops in a line, as <see cref="Desk.Shape"/> gives them.</param>
+    public static string Proposing(IReadOnlyList<string> workflows, IReadOnlyDictionary<string, IReadOnlyList<string>> writes, IReadOnlyDictionary<string, string> shapes, SalonConfig? config) =>
+        workflows.Count == 0 ? "" : "\n\n" + Texts.Fill("specialist-proposing", new Dictionary<string, string>
+        {
+            ["lines"] = string.Join('\n', workflows.Select(w => $"- {Desk.Named(w, writes)}{(shapes.TryGetValue(w, out var shape) ? $": {shape}." : "")}")),
+            ["assembling"] = Desk.Assembling(config, specialist: true),
+        });
+
     /// <summary>The standing text of a session, which is all a session that begins again has besides the conversation's log.</summary>
     /// <param name="folder">The checkout the agent reads.</param>
     /// <param name="grant">What the Specialist may do now, with the objective the person accepted.</param>
@@ -87,7 +101,8 @@ public static class SpecialistAgent
     /// <param name="listeners">The listeners in effect on this machine.</param>
     /// <param name="icon">The emoji it has set, or null where it has set none.</param>
     /// <param name="told">What each granted workflow is, in the order of the grant; null where it is not known, and the workflows are then named only.</param>
-    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<ListenerRule> listeners, IReadOnlyList<string> plans, string notes, string? icon, IReadOnlyList<WorkflowTold>? told = null)
+    /// <param name="proposing">What <see cref="Proposing"/> gave, or empty where the repository's workflows are not known.</param>
+    public static string Standing(string repository, string folder, Specialist grant, IReadOnlyList<ListenerRule> listeners, IReadOnlyList<string> plans, string notes, string? icon, IReadOnlyList<WorkflowTold>? told = null, string proposing = "")
     {
         var definition = grant.Definition;
         return Texts.Fill("specialist", new Dictionary<string, string>
@@ -119,6 +134,7 @@ public static class SpecialistAgent
             ["chooseTool"] = Questions.Choose,
             ["withdrawTool"] = Withdraw,
             ["proposeTool"] = Desk.ProposeTask,
+            ["proposing"] = proposing,
             ["askChangeTool"] = PlanRequests.Ask,
             ["iconTool"] = SetIcon,
             ["readWaiting"] = Recommendable.Read,

@@ -165,6 +165,35 @@ public sealed class DeskRoom
     }
 
     /// <summary>
+    /// A workflow assembled from the steps a Desk or a Specialist gives, with its models bound as the proposal shows them,
+    /// or why there is none.
+    /// </summary>
+    /// <param name="named">The workflow's name given beside the steps, which is to be empty.</param>
+    /// <param name="workflows">The repository's workflows by name, to name them where nothing can be assembled.</param>
+    internal static (Core.Workflow? Assembled, string? Refusal) Assemble(
+        string steps, string named, SalonConfig? config, IReadOnlyList<string> workflows, Dictionary<string, string>? choices = null)
+    {
+        if (named.Length > 0)
+        {
+            return (null, "Give a workflow's name or steps of your own, not both.");
+        }
+
+        if (config is null)
+        {
+            return (null, $"No workflow can be assembled here: the repository's configuration was not read. Name one of: {string.Join(", ", workflows)}.");
+        }
+
+        var built = Assembly.Build(steps, config, Assembly.Id, choices);
+        if (built.Workflow is null)
+        {
+            return (null, $"That workflow cannot be run:\n{string.Join('\n', built.Problems.Select(p => $"- {p}"))}");
+        }
+
+        var bound = ModelSelection.Bind(built.Workflow, config, out var problem, preview: true);
+        return problem is null ? (bound, null) : (null, problem);
+    }
+
+    /// <summary>
     /// Reads what a proposal of the Desk or of a Specialist is checked against, and checks it. What cannot be read is given
     /// to the check as such.
     /// </summary>
@@ -1345,26 +1374,12 @@ public sealed class DeskRoom
                     named = null;
                 }
             }
-            else if (workflow.Length > 0)
-            {
-                return Refused("Give a workflow's name or steps of your own, not both.");
-            }
-            else if (room._config is null)
-            {
-                return Refused($"No workflow can be assembled here: the repository's configuration was not read. Name one of: {string.Join(", ", room.Workflows)}.");
-            }
             else
             {
-                var built = Assembly.Build(steps, room._config, Assembly.Id, choices);
-                if (built.Workflow is null)
+                (assembled, var unrunnable) = Assemble(steps, workflow, room._config, room.Workflows, choices);
+                if (unrunnable is not null)
                 {
-                    return Refused($"That workflow cannot be run:\n{string.Join('\n', built.Problems.Select(p => $"- {p}"))}");
-                }
-
-                assembled = ModelSelection.Bind(built.Workflow, room._config, out var problem, preview: true);
-                if (problem is not null)
-                {
-                    return Refused(problem);
+                    return Refused(unrunnable);
                 }
 
                 workflow = Assembly.Id;
