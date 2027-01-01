@@ -36,21 +36,20 @@ public class PlanOwnerTests : BunitContext
     private readonly FakeCommands _commands = new();
     private readonly WorldSession _session = new();
 
-    /// <summary>
-    /// A plan with two tasks beneath its one step, so that the step is chosen for itself, in which the nodes named may
-    /// be talked to.
-    /// </summary>
+    /// <summary>A plan with two tasks beneath its one step, so that the step is chosen for itself.</summary>
+    private static RepositoryPlan Plan => new(FakeFeed.Demo, new PlanView
+    {
+        Address = One,
+        Title = "The title",
+        Runs = true,
+        Steps = [new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Running, TaskIds = [Task.TaskId, $"{Task.TaskId}-again"] }],
+    });
+
+    /// <summary>The world of <see cref="Plan"/> and its tasks, in which the nodes named may be talked to.</summary>
     private static WorldView World(params string[] talkable)
     {
         var other = Task with { TaskId = $"{Task.TaskId}-again" };
-        var plan = new PlanView
-        {
-            Address = One,
-            Title = "The title",
-            Runs = true,
-            Steps = [new PlanStepView { Letter = "a", Text = "One.", State = PlanStepState.Running, TaskIds = [Task.TaskId, other.TaskId] }],
-        };
-        var world = WorldView.Of([new(FakeFeed.Demo), new("other")], [Task, other], [new RepositoryPlan(FakeFeed.Demo, plan)]);
+        var world = WorldView.Of([new(FakeFeed.Demo), new("other")], [Task, other], [Plan]);
         return new WorldView(world.Nodes.Select(n => n with { MayBeTalkedTo = talkable.Contains(n.Id) }), world.Links);
     }
 
@@ -96,7 +95,7 @@ public class PlanOwnerTests : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         _feed.World = world;
-        Services.AddSingleton<ITaskFeed>(new FakeFeed());
+        Services.AddSingleton<ITaskFeed>(new FakeFeed { Plans = [Plan] });
         Services.AddSingleton<IWorldFeed>(_feed);
         Services.AddSingleton<ITaskCommands>(_commands);
         Services.AddSingleton(_session);
@@ -167,7 +166,7 @@ public class PlanOwnerTests : BunitContext
         Assert.Equal(id, _session.Listener?.Id);
         Assert.Equal(1, asked);
         Assert.Empty(column.FindAll(".conversation textarea"));
-        Assert.NotEmpty(column.FindAll(desk ? ".doing" : ".step-marks"));
+        Assert.NotEmpty(column.FindAll(desk ? ".doing" : ".plan-steps"));
         Assert.StartsWith(desk ? "A message to Desk" : "A message to Owner of TST-PL-1", bar.Find(".bar-panel textarea.bar-input").GetAttribute("aria-label"));
     }
 
@@ -188,7 +187,7 @@ public class PlanOwnerTests : BunitContext
         // A phone keeps the plane: nothing here waits to be read in the column.
         Assert.False(_session.ColumnOpen);
         Assert.Empty(cut.FindAll("textarea"));
-        Assert.NotEmpty(cut.FindAll(desk ? ".doing" : ".step-marks"));
+        Assert.NotEmpty(cut.FindAll(desk ? ".doing" : ".plan-steps"));
     }
 
     private void Phone(params string[] talkable)

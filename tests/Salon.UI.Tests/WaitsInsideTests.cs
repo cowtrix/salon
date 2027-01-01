@@ -46,9 +46,8 @@ public class WaitsInsideTests : PlaneContext
         Assert.Equal(["running"], Badges(Row(UnderWay)));
         Assert.DoesNotContain("waiting inside", Row(UnderWay).GetAttribute("aria-label"));
 
-        var listed = cut.FindAll("aside.column ul.step-marks > li > button");
-        Assert.Equal([false, true, false, false], listed.Select(b => b.ClassList.Contains("inside")));
-        Assert.Contains("waiting inside", listed[1].GetAttribute("aria-label"));
+        var listed = cut.FindAll("aside.column .plan-steps .step-row");
+        Assert.Equal([false, true, false, false], listed.Select(b => b.TextContent.Contains("waiting inside", StringComparison.Ordinal)));
         Assert.Contains("waiting inside", Badges(cut.Find("aside.column .column-head")));
     }
 

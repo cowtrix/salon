@@ -311,7 +311,7 @@
                 var specialists = held.Count(n => n.Kind == NodeKind.Specialist);
                 var boards = held.Count(n => n.Kind == NodeKind.Board);
                 var desk = World.Desk(node.Id);
-                var counted = finished > 0 || specialists > 0 || boards > 0 || commits.Count > 0;
+                var counted = finished > 0 || specialists > 0 || boards > 0;
                 @if (node.Problem is { } wrong)
                 {
                     <div class="banner failed" role="alert">@wrong</div>
@@ -346,10 +346,6 @@
                         @if (boards > 0)
                         {
                             <div><dt>Boards</dt><dd>@boards</dd></div>
-                        }
-                        @if (commits.Count > 0)
-                        {
-                            <div><dt>Latest commit</dt><dd>@commits[0].Subject <time class="muted" datetime="@commits[0].Time.ToString("o")">@Format.Day(commits[0].Time)</time></dd></div>
                         }
                     </dl>
                 }
@@ -478,10 +474,11 @@
             case NodeKind.Plan:
                 if (Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
                 {
-                    <PlanCommands @key="@($"plan {node.Id}")" Moves="Parts.Moves" Plan="shownPlan" Held="node.PausedBy is not null" Over="node.StepsOver" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" Questions="commands is null ? null : Session.Questions" From="@node.Id" />
+                    <PlanCommands @key="@($"plan {node.Id}")" Moves="Parts.Moves" Plan="shownPlan" Held="node.PausedBy is not null" Over="node.StepsOver" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" Questions="commands is null ? null : Session.Questions" From="@node.Id"
+                                  OnStep="letter => Session.Select(WorldView.PlanStepNodeId(shownPlan.Repository, shownPlan.Plan.Address, letter))" />
                 }
 
-                @StepMarks(node)
+                @StepList(node)
 
                 @if (node.Heading is { } heading)
                 {
@@ -693,19 +690,90 @@
         </ul>
     };
 
-    /// <summary>A plan's steps as a row of marks. Each is named by its letter and its state in words, so that colour is not all it says.</summary>
-    private RenderFragment StepMarks(WorldNode plan) => __builder =>
+    /// <summary>A plan's steps, under the gates that land them: see <see cref="PlanStepGroup"/>. A landed group is one fold.</summary>
+    private RenderFragment StepList(WorldNode plan) => __builder =>
     {
-        <ul class="step-marks" aria-label="Steps">
-            @foreach (var one in Session.World.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep))
+        if (Tasks.Plans.FirstOrDefault(p => p.Repository == plan.Repository && p.Plan.Address.ToString() == plan.Address) is not { Plan: var view })
+        {
+            return;
+        }
+
+        var nodes = Session.World.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep).DistinctBy(n => n.Letter).ToDictionary(n => n.Letter!);
+        <section class="plan-steps" aria-label="Steps">
+            @foreach (var group in PlanStepGroup.Of(view.Steps))
             {
-                var spoken = $"{one.Letter}, {WorldSession.StateName(one)}{(one.WaitsInside ? ", " + WorldSession.WaitingInside : "")}";
-                var marked = one.WaitsInside ? $"step-mark {Format.Css(one)} inside" : $"step-mark {Format.Css(one)}";
-                <li @key="one.Id">
-                    <button type="button" class="@marked" aria-label="@spoken" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one), tasks: Session.World.Children(one.Id).Count(n => n.Kind == NodeKind.Task)))" @onclick="() => Session.Select(one.Id)">@one.Letter</button>
-                </li>
+                // The feed's plan may hold a step the world shown does not yet: its row comes with the next draw.
+                var drawn = group.Rows.Where(step => nodes.ContainsKey(step.Letter)).ToList();
+                if (drawn.Count == 0)
+                {
+                    continue;
+                }
+
+                var heading = group.Gate is not { } gate ? "No gate" : group.After ? $"After gate {gate}" : $"Lands at gate {gate}";
+                var key = $"{plan.Id} {heading}";
+                RenderFragment rows =
+                    @<ul>
+                        @foreach (var step in drawn)
+                        {
+                            <li @key="step.Letter">@StepRow(step, nodes[step.Letter])</li>
+                        }
+                    </ul>;
+
+                if (!group.After && group.Gate is { } landed && view.LandedGates.Contains(landed))
+                {
+                    <details @key="key" class="step-group" open="@drawn.Any(step => KeptOpen(view, step, nodes[step.Letter]))">
+                        <summary><h3>@heading</h3> <StatusBadge Kind="passed" Text="landed" /></summary>
+                        @rows
+                    </details>
+                }
+                else
+                {
+                    <div @key="key" class="step-group">
+                        <h3>@heading</h3>
+                        @rows
+                    </div>
+                }
             }
-        </ul>
+        </section>
+    };
+
+    /// <summary>Whether a step of a landed group still waits on the person or has failed, so that its fold stands open.</summary>
+    private static bool KeptOpen(PlanView plan, PlanStepView step, WorldNode node) =>
+        node.WaitsOnHuman || node.WaitsInside || node.State is NodeState.AwaitingHuman or NodeState.Failed or NodeState.Escalated
+        || step.Parts.Prepend(step).Any(one => one.YourTurn || one.Failed || plan.LeftToYou.Contains(one.Letter));
+
+    /// <summary>One step as a row, all of which selects it. What it says is text, so that none of it is in a tip alone.</summary>
+    private RenderFragment StepRow(PlanStepView step, WorldNode node) => __builder =>
+    {
+        var waits = step.After.Select(letter => step.AfterChoices.Contains(letter) ? $"choice {letter}" : letter)
+            .Concat(step.AfterElsewhere.Select(other => other.ToString()))
+            .Concat(step.AfterWhole.Select(whole => whole.ToString()))
+            .ToList();
+        <button type="button" class="step-row @Format.Css(node)" @onclick="() => Session.Select(node.Id)">
+            <span class="step-letter">@step.Letter</span>
+            <span class="step-said">
+                <span class="step-title">@step.Title</span>
+                <span class="step-facts">
+                    <span class="step-state"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@StepSigns.Of(node)" /></svg> @WorldSession.StateName(node)</span>
+                    @if (node.WaitsInside)
+                    {
+                        @(" ")<span class="step-inside">@WorldSession.WaitingInside</span>
+                    }
+                    @if (step.Human)
+                    {
+                        @(" ")<span class="step-yours">yours</span>
+                    }
+                    @if (step.Spends)
+                    {
+                        @(" ")<span class="step-spends">spends</span>
+                    }
+                    @if (waits.Count > 0)
+                    {
+                        @(" ")<span class="step-after">after @string.Join(", ", waits)</span>
+                    }
+                </span>
+            </span>
+        </button>
     };
 
     private RenderFragment ModelFact(string nodeId, string term) => __builder =>

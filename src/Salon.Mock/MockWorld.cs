@@ -1103,7 +1103,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     internal void AddPlan(string repository, string title, bool finished, (long Owner, long Budget)? budget, params PlanStepView[] steps)
     {
         var number = 1 + _plans.Count(p => p.Repository == repository);
-        _plans.Add(new RepositoryPlan(repository, new PlanView
+        _plans.Add(new RepositoryPlan(repository, Placed(new PlanView
         {
             Address = new Address(Prefix(repository), Addresses.Plan, number),
             Title = title,
@@ -1116,7 +1116,33 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 ? new PlanLandingView(gate.Letter, gate.Text, "0a1b2c3d4e5f", true, false) { Unticks = steps.Count(s => s.State == PlanStepState.Done), QuotedAt = Start }
                 : null,
             TasksUnderWay = finished ? 0 : steps.Count(s => s.State == PlanStepState.Running),
-        }));
+            LandedGates = [.. steps.Where(s => s.Gate && s.State == PlanStepState.Done).Select(s => s.Letter)],
+        })));
+    }
+
+    // The scenes write a plan's steps by hand, so the gate of each is read as PlanView.Of reads it from a document.
+    private static PlanView Placed(PlanView plan)
+    {
+        var document = new PlanDocument(plan.Address,
+            [.. plan.Steps.SelectMany(step => step.Parts.Select(part => Written(part, step.Letter)).Prepend(Written(step, null)))], []);
+        return plan with
+        {
+            Steps = [.. plan.Steps.Select(step => step with
+            {
+                LandsAt = document.GateCarrying(step.Letter)?.Letter,
+                Follows = PlanView.GateFollowed(document, document.Find(step.Letter)!),
+            })],
+        };
+
+        PlanStep Written(PlanStepView step, string? of) => new()
+        {
+            Letter = step.Letter,
+            Of = of,
+            Gate = step.Gate,
+            Human = step.Human,
+            Dropped = step.Dropped,
+            After = [.. step.After.Select(letter => new After(plan.Address, letter))],
+        };
     }
 
     /// <summary>Forks hold the landing of the last plan added.</summary>
@@ -1138,7 +1164,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             : s with { Parts = [.. s.Parts.Select(Left)] };
         _plans[^1] = plan with
         {
-            Plan = plan.Plan with
+            Plan = Placed(plan.Plan with
             {
                 Runs = false,
                 Landed = true,
@@ -1147,14 +1173,14 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 LeftToYou = letters,
                 TasksUnderWay = 0,
                 Steps = [.. plan.Plan.Steps.Select(Left)],
-            },
+            }),
         };
     }
 
     /// <summary>The last plan added is shown as <paramref name="change"/> makes it. One it declines has an end.</summary>
     internal void ShownAs(Func<PlanView, PlanView> change)
     {
-        var shown = change(_plans[^1].Plan);
+        var shown = Placed(change(_plans[^1].Plan));
         _plans[^1] = _plans[^1] with { Plan = shown.Declined ? shown with { EndedAt = shown.EndedAt ?? PlanEnd(shown.Address.Number) } : shown };
     }
 
@@ -1234,9 +1260,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             return NotDone(why);
         }
 
-        var given = budget ?? view.Budget ?? 0;
+        var given = budget ?? view.Budget ?? view.WorkedOut?.Total ?? 0;
         var steps = view.Steps.Count(s => !s.Dropped);
-        var tokens = given.ToString("N0", CultureInfo.InvariantCulture);
         string[] account =
         [
             "The budget is the one the document's `Budget:` line names. Worked out from the steps:",
@@ -1246,11 +1271,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         _plans[at] = _plans[at] with { Plan = view with { Unapproved = false, Runs = true, Spent = new PlanSpent(0, 0, given) } };
         return new CommandOutcome(true, string.Join("\n", [$"{plan} approved: {steps} steps, {given} weighted tokens, on branch {plan.Branch}. Its tasks may write: {string.Join(", ", view.Territory)}", .. account]))
         {
-            Plan = new PlanResult("Approved", PlanStanding.Done)
-            {
-                Facts = [new("Steps", steps.ToString(CultureInfo.InvariantCulture)), new("Budget", tokens, "Weighted tokens"), new("Branch", plan.Branch)],
-                Details = [new("Territory", view.Territory), new("Budget calculation", account)],
-            },
+            Plan = new PlanResult("Approved", PlanStanding.Done),
         };
     });
 
@@ -1284,7 +1305,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         {
             _plans[at] = _plans[at] with
             {
-                Plan = view with { Landing = null, Steps = [.. view.Steps.Select(s => s.Letter == landing.Gate ? s with { State = PlanStepState.Done } : s)] },
+                Plan = view with { Landing = null, LandedGates = [.. view.LandedGates, landing.Gate], Steps = [.. view.Steps.Select(s => s.Letter == landing.Gate ? s with { State = PlanStepState.Done } : s)] },
             };
             return new CommandOutcome(true, $"{plan} landed at gate {landing.Gate}: main is at 4f2a9c1d7e3b.")
             {

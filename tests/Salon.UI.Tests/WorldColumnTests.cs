@@ -46,7 +46,7 @@ public class DeskColumnTests : PlaneContext
         };
         Assert.Equal(
             counts.Where(c => c.Value > 0).ToDictionary(c => c.Key, c => c.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-            Facts(cut).Where(f => f.Key != "Latest commit").ToDictionary());
+            Facts(cut));
         cut.Find("aside.column #desk-tab-tasks").Click();
         Assert.Equal(
             held.Count(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman),
@@ -251,7 +251,7 @@ public class DeskPlansTests : PlaneContext
 /// <summary>The tabs of a Desk's column, which of them is shown, what is drawn above them and the rows of its Tasks.</summary>
 public class DeskTabsTests : PlaneContext
 {
-    private sealed class NotesFeed(IWorldFeed inner, DeskNotesView? notes) : IWorldFeed
+    private sealed class NotesFeed(IWorldFeed inner, DeskNotesView? notes, bool quiet = false) : IWorldFeed
     {
         public event Action? Changed { add => inner.Changed += value; remove => inner.Changed -= value; }
 
@@ -259,7 +259,7 @@ public class DeskTabsTests : PlaneContext
 
         public string? Notice => inner.Notice;
 
-        public DeskDetail? Desk(string nodeId) => inner.Desk(nodeId);
+        public DeskDetail? Desk(string nodeId) => quiet ? null : inner.Desk(nodeId);
 
         public BoardDetail? Board(string nodeId) => inner.Board(nodeId);
 
@@ -282,6 +282,25 @@ public class DeskTabsTests : PlaneContext
     {
         cut.InvokeAsync(() => Session.Select(id)).GetAwaiter().GetResult();
         cut.WaitForAssertion(() => Assert.Equal(id, Session.Selected));
+    }
+
+    [Fact]
+    public async Task A_desk_with_commits_and_nothing_else_says_that_it_is_idle()
+    {
+        var cut = Desk("busy-desk", w => new NotesFeed(w, null, quiet: true));
+        await cut.InvokeAsync(() =>
+        {
+            World.AddRepository("atlas");
+            World.AddDesk("atlas", "Idle.");
+            World.Commit("atlas", "a map", "Robin Vale", null);
+            World.Show();
+            Session.Show(World.World);
+        });
+
+        Select(cut, "atlas/@desk");
+
+        Assert.Equal("Idle.", cut.Find("aside.column .doing").TextContent);
+        Assert.NotEmpty(cut.FindAll("aside.column #desk-tab-commits"));
     }
 
     [Fact]

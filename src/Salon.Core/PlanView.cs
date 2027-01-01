@@ -110,6 +110,27 @@ public sealed record PlanStepView
     /// <summary>The steps and parts of other plans it is written after.</summary>
     public IReadOnlyList<StepAddress> AfterElsewhere { get; init; } = [];
 
+    /// <summary>The tasks and whole plans it is written after.</summary>
+    public IReadOnlyList<Address> AfterWhole { get; init; } = [];
+
+    /// <summary>Those of <see cref="After"/> that are choices, which are no steps.</summary>
+    public IReadOnlyList<string> AfterChoices { get; init; } = [];
+
+    /// <summary>
+    /// The letters of the steps and parts it waits on through <see cref="AfterChoices"/>: what a choice waits on, and
+    /// the gate a choice is written at. Not written on it, so the order of the list reads it and no row says it.
+    /// </summary>
+    public IReadOnlyList<string> AfterThroughChoices { get; init; } = [];
+
+    /// <summary>The letter of the gate whose landing brings it: see <see cref="PlanDocument.GateCarrying"/>. Null where none does.</summary>
+    public string? LandsAt { get; init; }
+
+    /// <summary>
+    /// For one that no gate lands: the last gate that it or a part of it waits on, through other steps too; null where
+    /// it waits on none.
+    /// </summary>
+    public string? Follows { get; init; }
+
     public PlanStepState State { get; init; }
 
     /// <summary>For a step or part that starts next: <see cref="PlanActivity.Next"/>, or what holds it. See <see cref="PlanActivity"/>.</summary>
@@ -129,12 +150,16 @@ public sealed record PlanStepView
 
     /// <summary>Whether two say the same, their lists compared item by item.</summary>
     public bool Same(PlanStepView other) =>
-        this with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], Parts = [], Forks = [] } == other with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], Parts = [], Forks = [] }
+        this with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], AfterWhole = [], AfterChoices = [], AfterThroughChoices = [], Parts = [], Forks = [] }
+            == other with { Failures = [], TaskIds = [], After = [], AfterElsewhere = [], AfterWhole = [], AfterChoices = [], AfterThroughChoices = [], Parts = [], Forks = [] }
         && Forks.SequenceEqual(other.Forks)
         && Failures.SequenceEqual(other.Failures)
         && TaskIds.SequenceEqual(other.TaskIds)
         && After.SequenceEqual(other.After)
         && AfterElsewhere.SequenceEqual(other.AfterElsewhere)
+        && AfterWhole.SequenceEqual(other.AfterWhole)
+        && AfterChoices.SequenceEqual(other.AfterChoices)
+        && AfterThroughChoices.SequenceEqual(other.AfterThroughChoices)
         && Parts.Count == other.Parts.Count
         && Parts.Zip(other.Parts).All(p => p.First.Same(p.Second));
 }
@@ -378,7 +403,7 @@ public sealed record PlanView
     /// <summary>For a plan not approved: the budget worked out from its steps, or why there is none.</summary>
     public PlanBudget? WorkedOut { get; init; }
 
-    /// <summary>For a plan not approved: the paths its document asks its tasks may write; empty where it names none.</summary>
+    /// <summary>The paths its tasks may write, or for a plan not approved those its document asks for; empty where there are none.</summary>
     public IReadOnlyList<string> Territory { get; init; } = [];
 
     public IReadOnlyList<PlanStepView> Steps { get; init; } = [];
@@ -509,6 +534,11 @@ public sealed record PlanView
                     .Select(t => t.TaskId)],
                 After = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null).Select(a => a.Letter!)],
                 AfterElsewhere = [.. step.After.Where(a => a.Thing != document.Address && a.Letter is not null).Select(a => a.Step!.Value)],
+                AfterWhole = [.. step.After.Where(a => a.Letter is null).Select(a => a.Thing)],
+                AfterChoices = [.. step.After.Where(a => a.Thing == document.Address && a.Letter is not null && document.Find(a.Letter) is { Choice: true }).Select(a => a.Letter!)],
+                AfterThroughChoices = WaitedThroughChoices(document, step),
+                LandsAt = document.GateCarrying(step.Letter)?.Letter,
+                Follows = GateFollowed(document, step),
                 State = parts.Count > 0 ? StateOfSplit(step, state, parts, failed, HumanSteps.GivenUp(document, step)) : StateOf(step, state, ready, held, stranded, failed),
                 HeldBy = held.Contains(step.Letter) || parts.Any(p => p.HeldBy is not null) ? reached!.Value.Gate.Letter : null,
                 By = step.By,
@@ -539,6 +569,7 @@ public sealed record PlanView
                 .Select(step => Ended(document, state, step))],
             Declined = declined,
             EndedAt = landed ? state.LandedAt : declined ? state.DeclinedAt : null,
+            Territory = state.Territory,
             Steps = steps,
             Landing = declined || landed || LandingOf(document, state, tip) is not { } waits ? null : waits with { Unticks = Unticks(document, state, onInto) },
             AsksAgain = declined || landed ? null : state.AsksAgain,
@@ -557,6 +588,58 @@ public sealed record PlanView
             LandingsSentBack = state.LandingsSentBack,
             Escalations = EscalationsOf(document, state, escalations ?? []),
         };
+    }
+
+    /// <summary>What <see cref="PlanStepView.AfterThroughChoices"/> is of a step.</summary>
+    private static IReadOnlyList<string> WaitedThroughChoices(PlanDocument document, PlanStep step)
+    {
+        var found = new List<string>();
+        var seen = new HashSet<string>();
+
+        // The gate a choice is written at does not wait on it.
+        var next = new Queue<string>(step.After
+            .Where(a => a.Thing == document.Address && a.Letter is not null && document.Find(a.Letter) is { Choice: true } choice && choice.At != step.Letter)
+            .Select(a => a.Letter!));
+        while (next.TryDequeue(out var letter))
+        {
+            if (!seen.Add(letter) || document.Find(letter) is not { } on)
+            {
+                continue;
+            }
+
+            if (!on.Choice)
+            {
+                found.Add(letter);
+            }
+            else if (document.GateOfChoice(on) is { } gate)
+            {
+                // What the gate waits on is waited on through the gate.
+                found.Add(gate.Letter);
+            }
+            else
+            {
+                foreach (var waited in document.WaitsOn(on))
+                {
+                    next.Enqueue(waited);
+                }
+            }
+        }
+
+        return [.. found.Distinct()];
+    }
+
+    /// <summary>What <see cref="PlanStepView.Follows"/> is of a step.</summary>
+    public static string? GateFollowed(PlanDocument document, PlanStep step)
+    {
+        if (document.GateCarrying(step.Letter) is not null)
+        {
+            return null;
+        }
+
+        var before = document.PartsOf(step.Letter).Prepend(step).SelectMany(document.ComesAfter).ToHashSet();
+        var gates = document.Steps.Where(s => s is { Gate: true, Choice: false, Dropped: false } && before.Contains(s.Letter)).ToList();
+        // The last of them is one that no other of them comes after.
+        return gates.LastOrDefault(gate => !gates.Any(other => other.Letter != gate.Letter && document.ComesAfter(other).Contains(gate.Letter)))?.Letter;
     }
 
     /// <summary>

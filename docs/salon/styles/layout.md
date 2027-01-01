@@ -218,10 +218,33 @@ has none of the places.
 - It leads with the person. From the top: title and state, the toolbar, a task's facts in
   one line, what waits on the person, then figures and findings, then what is folded away. A
   Desk's column, below, orders its own.
-- A plan's "Over estimate" list, one line for each step over its estimate with its letter,
-  title and amount over, is a figure. It stands after what waits on the person, directly
-  above the Budget meter, or in that place where there is no meter, and is never folded. A
-  step's own view says "Over estimate" with the amount above its "Tasks" heading.
+- A fact is shown once and has one home. What may stand twice: a figure that says why work
+  stopped, a count on a tab, a letter that points at a step's row, and a tip or spoken label
+  that repeats what is drawn.
+  - A plan's budget, territory and branch are one block above its steps, below what waits,
+    the checks and "Over estimate", on the plan's own view and no step's. The budget comes
+    first: before approval the figure to be approved, with its working folded, and beside a
+    budget the document names, the steps' total in the fold's summary; after it,
+    while the plan runs, what is used, the limit and what is left, with a bar, and with no
+    limit only what is used. A finished or declined plan shows no budget. Territory and branch
+    stand under it. Territory is a fold, open before approval and closed after, and the branch
+    shows from approval on.
+  - A task's tokens and budget are in its Budget tab. A merge's column has neither; the
+    merge's task has them.
+  - The latest commit is in a Desk's Commits tab.
+  - A plan's steps are one list below that block, in every state of the plan, and it is their
+    home. A row is a button that selects its step. In text it holds the letter, the whole
+    title, the state in words with an icon, "waiting inside", "yours" and "spends" where they
+    hold, and every wait the document gives. Rows stand under the gate that lands them, none
+    above a row of its group that it waits on. A group whose gate has landed is one fold, open
+    where a row of it waits on the person or has failed. Above the list a step is named by its
+    letter alone: each that waits on the person or has failed is a button that selects it, and
+    what is left to do and what is kept are counts.
+- A plan's "Over estimate" list is the home of its overruns: one line for each step over its
+  estimate, with its letter, as a button that selects the step, and the amount over. It is a
+  figure. It stands after what waits on the person, directly above the budget, or in that
+  place where no budget is drawn, and is never folded. A step's own view says "Over
+  estimate" with the amount above its "Tasks" heading.
 - Why a gate asks again (SAL-CN-10) is plain text where the gate's landing stands, in the
   plan's column and the gate's, above the landing where one is shown. It is no banner or
   warning, is never folded and is never only in a hint. The checks' "Started again" line is
@@ -245,7 +268,7 @@ has none of the places.
   toolbar.
 - A Desk's column puts its facts above its lists, and each list in a tab of its own. Above
   the tabs, kept compact: its own problem, a failed read of its notes or of the merge queues,
-  what the Desk is doing, and the counts that are not zero with the latest commit. Then the
+  what the Desk is doing, and the counts that are not zero. Then the
   tabs: Waiting on you, Tasks, Merge queue, Plans, Notes and Commits.
   - The problems are never folded or put in a tab.
   - What waits on the person is in a tab, but stays in sight: that tab is first, is shown
@@ -284,8 +307,10 @@ has none of the places.
   narrower each field is a block instead, with each value under its column's name, so that
   it is read whole without scrolling sideways. This goes by the width and not by the device.
 - A plan's move is answered in parts, below the toolbar, on the plan and on the step it was
-  made from: a verdict, facts, warnings and folded details. Warnings and what to do next are
-  never folded. The answer to a change decided in the bar is shown in the bar as well.
+  made from: a verdict, facts and warnings. Warnings and what to do next are
+  never folded. An approval's answer has no facts, since the column holds the
+  steps, budget, territory and branch. The answer to a change decided in the bar is shown in
+  the bar as well.
 - A plan's state and next step are separate fields: state, check, elapsed time and next
   steps. A routine cause is in a hint. A failure, blocked work or a required decision is
   never only in a hint.

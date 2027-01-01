@@ -22,15 +22,10 @@ public sealed record PlanResult(string Verdict, PlanStanding Standing)
 
     /// <summary>What the person has to read: warnings and what to do next. Never folded.</summary>
     public IReadOnlyList<string> Warnings { get; init; } = [];
-
-    /// <summary>What is read only on asking.</summary>
-    public IReadOnlyList<PlanDetail> Details { get; init; } = [];
 }
 
 /// <summary>A named value of a plan's result, with what a hint says of it.</summary>
 public sealed record PlanFact(string Name, string Value, string? Tip = null);
-
-public sealed record PlanDetail(string Title, IReadOnlyList<string> Lines);
 
 /// <summary>What the human may do to a task that waits on them, or has stalled.</summary>
 public enum Intervention

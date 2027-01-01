@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
@@ -439,22 +440,23 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, Unapproved(null) with { WorkedOut = WorkedOut(6_000) });
 
-        Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
-        Assert.Contains("Budget: 7,000 weighted tokens.", cut.Find(".plan-account").TextContent);
+        Assert.Contains("7,000", cut.Find(".plan-budget p").TextContent);
+        Assert.Contains("owner's share", cut.Find(".plan-account").TextContent);
+        Assert.DoesNotContain("7,000", cut.Find(".plan-account").TextContent);
         Assert.False(cut.Find(".plan-account").HasAttribute("open"));
-        Assert.Equal("7,000", cut.Find(".plan-account summary .count").TextContent);
 
         Press(cut, Bar, "Approve");
         Answers(cut, "Answered: approve plan TST-PL-1 as written");
     }
 
     [Fact]
-    public void A_documents_budget_is_shown_beside_the_worked_out_one_and_a_number_may_be_given_in_place_of_both()
+    public void A_documents_budget_is_the_one_shown_with_the_working_of_the_steps_and_a_number_may_be_given_in_its_place()
     {
         var cut = Column(true, Unapproved(5_000) with { WorkedOut = WorkedOut(6_000) });
 
-        Assert.Contains("5,000", cut.Find(".plan-asks").TextContent);
-        Assert.Contains("7,000", cut.Find(".plan-asks").TextContent);
+        Assert.Contains("5,000", cut.Find(".plan-budget p").TextContent);
+        Assert.Equal("What its steps come to: 7,000 tokens", cut.Find(".plan-account summary").TextContent);
+        Assert.Contains("owner's share", cut.Find(".plan-account").TextContent);
         Press(cut, Bar, "Other budget");
         cut.Find($"{Bar} input").Input("0");
         Assert.True(cut.FindAll($"{Bar} button").Single(b => b.TextContent == "Approve").HasAttribute("disabled"));
@@ -465,11 +467,22 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public void A_shortened_total_of_the_steps_has_its_exact_figure_on_the_summary_and_makes_no_second_stop()
+    {
+        var cut = Column(true, Unapproved(20_000_000) with { WorkedOut = WorkedOut(6_000_000) });
+
+        var summary = cut.Find(".plan-account summary");
+        Assert.Equal("What its steps come to: 7.0M tokens", summary.TextContent);
+        Assert.Contains("7,000,000", summary.GetAttribute("data-tip"));
+        Assert.Empty(summary.QuerySelectorAll("[tabindex]"));
+    }
+
+    [Fact]
     public void Where_no_budget_is_named_or_worked_out_why_is_shown_and_one_must_be_given()
     {
         var cut = Column(true, Unapproved(null) with { WorkedOut = WorkedOut() });
 
-        Assert.Contains("None", cut.Find(".plan-asks").TextContent);
+        Assert.Contains("None", cut.Find(".plan-budget p").TextContent);
         Assert.Contains("No budget is worked out.", cut.Find(".plan-account").TextContent);
         Assert.True(cut.Find(".plan-account").HasAttribute("open"));
         Assert.True(cut.FindAll($"{Bar} button").Single(b => b.TextContent == "Approve").HasAttribute("disabled"));
@@ -486,8 +499,8 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, Unapproved(5_000));
 
         Assert.Equal(["Approve", "Other budget", "Decline"], Buttons(cut));
-        Assert.Contains("src/**", cut.Find(".plan-asks").TextContent);
-        Assert.Contains("5,000", cut.Find(".plan-asks").TextContent);
+        Assert.Contains("src/**", cut.Find(".plan-territory[open]").TextContent);
+        Assert.Contains("5,000", cut.Find(".plan-budget p").TextContent);
         Assert.Empty(cut.FindAll(".plan-refusals"));
         Assert.Equal("not approved", WorldSession.StateName(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!));
 
@@ -994,13 +1007,15 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, unapproved ? Unapproved(5_000) : Counted(100, 5_000));
 
-        var shown = cut.Find(unapproved ? ".plan-asks dd[data-tip]" : ".plan-budget b");
+        var shown = cut.Find(".plan-budget b");
         Assert.True(shown.HasAttribute("data-tip"));
         Assert.Equal("0", shown.GetAttribute("tabindex"));
     }
 
+    private static IEnumerable<string> Listed(IRenderedComponent<WorldColumn> cut) => cut.FindAll(".plan-steps .step-letter").Select(s => s.TextContent);
+
     [Fact]
-    public void A_dropped_step_is_a_mark_that_reads_dropped_and_not_waiting()
+    public void A_dropped_step_reads_dropped_in_the_list_and_not_waiting()
     {
         var plan = Running() with
         {
@@ -1008,26 +1023,165 @@ public class PlanColumnTests : PlaneContext
         };
         var cut = Column(true, plan);
 
-        var marks = cut.FindAll(".step-marks .step-mark");
-        Assert.Equal("c, dropped", marks[0].GetAttribute("aria-label"));
-        Assert.Contains("dropped", marks[0].ClassList);
-        Assert.DoesNotContain("dropped", marks[1].ClassList);
+        var rows = cut.FindAll(".plan-steps .step-row");
+        Assert.Contains("dropped", rows[0].TextContent);
+        Assert.DoesNotContain("waiting", rows[0].TextContent);
+        Assert.Contains("waiting", rows[1].TextContent);
     }
 
     [Fact]
-    public void A_plans_steps_are_marks_named_by_letter_and_state_and_a_choice_is_not_one_of_them()
+    public void A_plans_steps_are_each_listed_with_title_state_and_waits_as_text_and_a_choice_is_not_one_of_them()
     {
         var plan = Running() with
         {
-            Steps = [new PlanStepView { Letter = "c", Text = "Three.", State = PlanStepState.Done }, new PlanStepView { Letter = "d", Text = "Four.", State = PlanStepState.Waiting }],
+            Steps =
+            [
+                new PlanStepView { Letter = "c", Text = "**The record.** It is kept.", State = PlanStepState.Done },
+                new PlanStepView
+                {
+                    Letter = "d", Text = "**The resuming.** It is taken up.", State = PlanStepState.Waiting, After = ["c", "e"], AfterChoices = ["e"],
+                    AfterElsewhere = [new(new("TST", "PL", 2), "a")], AfterWhole = [new("TST", "TK", 7)],
+                },
+                new PlanStepView { Letter = "f", Text = "**The trial.** It is tried.", State = PlanStepState.Ready, Human = true, Spends = true },
+            ],
             Choices = [Choice("e", holds: "d")],
         };
         var cut = Column(true, plan);
 
-        Assert.Equal(["c", "d"], cut.FindAll(".step-marks .step-mark").Select(m => m.TextContent));
-        Assert.Equal(["c, done", "d, waiting"], cut.FindAll(".step-marks .step-mark").Select(m => m.GetAttribute("aria-label")));
+        Assert.Equal(["c", "d", "f"], Listed(cut));
+        var rows = cut.FindAll(".plan-steps .step-row").Select(r => r.TextContent).ToList();
+        Assert.Contains("The record", rows[0]);
+        Assert.Contains("done", rows[0]);
+        Assert.Contains("The resuming", rows[1]);
+        Assert.Contains("waiting", rows[1]);
+        Assert.Contains("after c, choice e, TST-PL-2a, TST-TK-7", rows[1]);
+        Assert.Contains("yours", rows[2]);
+        Assert.Contains("spends", rows[2]);
 
         ColumnOrder.Holds(cut);
+    }
+
+    [Fact]
+    public async Task A_row_of_the_list_selects_its_step()
+    {
+        var cut = Column(true, Running() with { Steps = [new PlanStepView { Letter = "c", Text = "Three." }, new PlanStepView { Letter = "d", Text = "Four." }] });
+
+        await cut.InvokeAsync(() => cut.FindAll(".plan-steps .step-row")[1].Click());
+
+        Assert.Equal(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "d"), Session.Selected);
+    }
+
+    [Fact]
+    public void A_step_the_shown_world_does_not_hold_yet_is_left_out_of_the_list()
+    {
+        var plan = Running() with { Steps = [new PlanStepView { Letter = "a", Text = "One." }] };
+        var cut = Column(true, plan);
+
+        // The feed tells of a step added before the page has shown a world that holds it.
+        _feed.Plans = [new RepositoryPlan(FakeFeed.Demo, plan with { Steps = [.. plan.Steps, new PlanStepView { Letter = "b", Text = "Two." }] })];
+        cut.Render();
+
+        Assert.Equal(["a"], cut.FindAll(".plan-steps .step-letter").Select(s => s.TextContent));
+    }
+
+    [Fact]
+    public void A_draft_that_gives_a_letter_twice_still_has_its_list()
+    {
+        var cut = Column(true, new PlanView { Address = First, Unapproved = true, Steps = [new PlanStepView { Letter = "a", Text = "One." }, new PlanStepView { Letter = "a", Text = "Two." }] });
+
+        Assert.Equal(["a"], cut.FindAll(".plan-steps .step-letter").Select(s => s.TextContent));
+    }
+
+    [Fact]
+    public async Task An_overrun_is_a_letter_that_selects_its_step_and_an_amount_without_the_title()
+    {
+        var over = new PlanStepView { Letter = "b", Text = "Two.", OverEstimate = 16_400 };
+        var cut = Column(true, Running() with { Steps = [new PlanStepView { Letter = "a", Text = "One." }, over] });
+        var plan = WorldView.PlanNodeId(FakeFeed.Demo, First);
+        var world = Session.World;
+        await cut.InvokeAsync(() => Session.Show(new WorldView(world.Nodes.Select(n => n.Id == plan ? n with { StepsOver = [over] } : n), world.Links)));
+        cut.Render();
+
+        var line = cut.Find(".plan-over li");
+        Assert.Contains("tokens", line.TextContent);
+        Assert.DoesNotContain("Two", line.TextContent);
+
+        await cut.InvokeAsync(() => cut.Find(".plan-over button").Click());
+
+        Assert.Equal(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b"), Session.Selected);
+    }
+
+    [Fact]
+    public void A_plans_steps_are_headed_by_the_gate_that_lands_them()
+    {
+        var plan = Running() with
+        {
+            Steps =
+            [
+                new PlanStepView { Letter = "a", Text = "One.", LandsAt = "b" },
+                new PlanStepView { Letter = "b", Text = "Land.", Gate = true, LandsAt = "b" },
+                new PlanStepView { Letter = "c", Text = "Two.", LandsAt = "d" },
+                new PlanStepView { Letter = "d", Text = "Land again.", Gate = true, LandsAt = "d" },
+                new PlanStepView { Letter = "e", Text = "Look.", Human = true, Follows = "b" },
+                new PlanStepView { Letter = "f", Text = "Think.", Human = true },
+            ],
+        };
+        var cut = Column(true, plan);
+
+        Assert.Equal(
+            ["Lands at gate b: a b", "After gate b: e", "Lands at gate d: c d", "No gate: f"],
+            cut.FindAll(".plan-steps .step-group").Select(g => $"{g.QuerySelector("h3")!.TextContent}: {string.Join(' ', g.QuerySelectorAll(".step-letter").Select(s => s.TextContent))}"));
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, true)]
+    [InlineData(false, true, true)]
+    public void A_landed_group_is_a_fold_that_is_open_where_a_row_of_it_waits_on_you_or_has_failed(bool yours, bool failed, bool open)
+    {
+        var plan = Running() with
+        {
+            LandedGates = ["b"],
+            Steps =
+            [
+                new PlanStepView
+                {
+                    Letter = "a", Text = "One.", State = PlanStepState.Done, LandsAt = "b",
+                    Parts = [new PlanStepView { Letter = "a.1", Text = "Half.", Human = yours, YourTurn = yours, Standing = failed ? Latest : null }],
+                },
+                new PlanStepView { Letter = "b", Text = "Land.", Gate = true, State = PlanStepState.Done, LandsAt = "b" },
+                new PlanStepView { Letter = "c", Text = "Two.", LandsAt = "d" },
+                new PlanStepView { Letter = "d", Text = "Land again.", Gate = true, LandsAt = "d" },
+            ],
+        };
+        var cut = Column(true, plan);
+
+        var fold = cut.Find(".plan-steps details");
+        Assert.Equal(["a", "b"], fold.QuerySelectorAll(".step-letter").Select(s => s.TextContent));
+        Assert.Equal(open, fold.HasAttribute("open"));
+        ColumnOrder.Holds(cut);
+    }
+
+    [Theory]
+    [InlineData(false, "b")]
+    [InlineData(false, "b.2")]
+    [InlineData(true, "b")]
+    [InlineData(true, "b.2")]
+    public async Task The_letter_of_a_step_that_waits_on_you_selects_its_step(bool landed, string letter)
+    {
+        var yours = Persons(letter, "Look.");
+        var plan = Running() with
+        {
+            Runs = !landed,
+            Landed = landed,
+            LeftToYou = landed ? [letter] : [],
+            Steps = [letter == "b" ? yours : new PlanStepView { Letter = "b", Text = "Two.", Parts = [yours] }],
+        };
+        var cut = Column(true, plan);
+
+        await cut.InvokeAsync(() => cut.Find(".plan-left button").Click());
+
+        Assert.Equal(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b"), Session.Selected);
     }
 
     [Fact]
@@ -1049,12 +1203,12 @@ public class PlanColumnTests : PlaneContext
         Assert.Empty(cut.FindAll(".widget.choose"));
         Assert.Empty(cut.FindAll("details .plan-landing"));
         Assert.NotEmpty(cut.FindAll(".plan-budget"));
-        Assert.NotEmpty(cut.FindAll(".step-marks"));
+        Assert.NotEmpty(cut.FindAll(".plan-steps"));
         ColumnOrder.Holds(cut);
     }
 
     [Fact]
-    public void A_plan_out_of_budget_shows_its_meter_and_what_is_left_and_kept_by_name()
+    public void A_plan_out_of_budget_shows_its_meter_and_counts_what_is_left_and_kept()
     {
         var plan = Running() with
         {
@@ -1064,7 +1218,7 @@ public class PlanColumnTests : PlaneContext
         var cut = Column(true, plan);
 
         Assert.Single(cut.FindAll(".plan-budget .meter.over"));
-        Assert.Equal(["Left to do2 · b, c", "Kept1 · a"], cut.FindAll(".plan-out > div").Select(d => d.TextContent));
+        Assert.Equal(["Left to do2", "Kept1"], cut.FindAll(".plan-out > div").Select(d => d.TextContent));
     }
 
     [Fact]
@@ -1147,7 +1301,7 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, noBudget ? Counted(0, 0) : Running());
 
-        Assert.Equal(noBudget ? 1 : 0, cut.FindAll(".plan-budget .meter").Count);
+        Assert.Empty(cut.FindAll(".plan-budget .meter"));
         Press(cut, Bar, "Add budget");
         Assert.Equal(["Add", "Cancel"], Buttons(cut));
         AddOther(cut, "5000");
@@ -1189,7 +1343,56 @@ public class PlanColumnTests : PlaneContext
     {
         var cut = Column(true, unapproved ? Unapproved(5_000) : new PlanView { Address = First, Finished = true, TasksUnderWay = 1 });
 
-        Assert.Empty(cut.FindAll(".plan-budget, .meter"));
+        Assert.Empty(cut.FindAll(".meter"));
+        Assert.DoesNotContain("used", string.Concat(cut.FindAll(".plan-budget").Select(block => block.TextContent)));
+    }
+
+    [Theory]
+    [InlineData(5_000, "1,200 tokens used of 5,000 · 3,800 left")]
+    [InlineData(0, "1,200 tokens used")]
+    public void A_running_plans_budget_says_in_view_what_is_used_and_what_is_left_of_a_limit(long budget, string said)
+    {
+        var cut = Column(true, Counted(1_200, budget));
+
+        var line = string.Join(' ', cut.Find(".plan-budget p > span").TextContent.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Equal(said, line);
+        // With no limit there is nothing to measure against.
+        Assert.Equal(budget > 0 ? 1 : 0, cut.FindAll(".plan-budget .meter").Count);
+    }
+
+    [Fact]
+    public async Task After_an_approval_the_column_gives_the_budget_once_and_counts_no_steps()
+    {
+        PlanStepView[] steps = [new() { Letter = "a", Text = "One." }, new() { Letter = "b", Text = "Land.", After = ["a"] }];
+        var cut = Column(true, Unapproved(7_000) with { Steps = steps });
+        _moves.Held = new TaskCompletionSource<CommandOutcome>();
+        Press(cut, Bar, "Approve");
+
+        // What a real approval leaves: a plan that runs, and an answer with a verdict and no parts.
+        _feed.Plans = [new RepositoryPlan(FakeFeed.Demo, Running() with { Steps = steps, Territory = ["src/**"], Spent = new PlanSpent(0, 1_000, 7_000) })];
+        await cut.InvokeAsync(() => Session.Show(WorldView.Of([new(FakeFeed.Demo)], [], _feed.Plans)));
+        _moves.Held.SetResult(new CommandOutcome(true, "TST-PL-1 approved: 2 steps, 7,000 weighted tokens.") { Plan = new PlanResult("Approved", PlanStanding.Done) });
+        cut.Render();
+
+        cut.WaitForAssertion(() => Assert.Equal("Approved", cut.Find(".plan-answer").TextContent.Trim()));
+        var column = string.Concat(cut.Nodes.Select(node => node.TextContent));
+        Assert.Single(Regex.Matches(column, "7,000"));
+        Assert.DoesNotContain("2 steps", column);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_approved_plan_gives_its_territory_folded_and_its_branch_with_or_without_a_budget(bool landed)
+    {
+        var plan = landed
+            ? new PlanView { Address = First, Title = "T", Finished = true, Landed = true }
+            : Running();
+        var cut = Column(true, plan with { Territory = ["src/**"] });
+
+        Assert.Contains("src/**", cut.Find(".plan-territory:not([open])").TextContent);
+        Assert.Contains("tst/pl-1", cut.Find(".plan-branch").TextContent);
+        Assert.Empty(cut.FindAll(".plan-budget"));
     }
 
     [Fact]
@@ -1233,44 +1436,23 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_long_approval_is_fields_below_the_toolbar_with_long_territory_folded_and_short_calculation_open_and_is_there_on_coming_back()
+    public async Task A_landings_answer_is_fields_below_the_toolbar_and_is_there_on_coming_back()
     {
-        string[] territory = [.. Enumerable.Range(1, 40).Select(n => $"src/Part{n}/**")];
-        var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
+        var cut = Answered(Resulting(new PlanResult("Landed", PlanStanding.Done)
         {
-            Facts = [new("Steps", "4"), new("Budget", "50,000", "Weighted tokens"), new("Branch", "tst/pl-1")],
-            Details = [new("Territory", territory), new("Budget calculation", ["a: 600", "b: 800"])],
+            Facts = [new("Gate", "d"), new("Branch", "main"), new("Commit", "4f2a9c1d7e3b")],
         }));
 
         var moves = cut.Find(".plan-moves").Children.ToList();
         Assert.True(moves.FindIndex(e => e.ClassList.Contains("plan-answer")) > moves.FindIndex(e => e.ClassList.Contains("toolbar")));
-        Assert.Equal(["Steps", "Budget", "Branch"], cut.FindAll(".plan-answer dt").Select(t => t.TextContent));
-        Assert.Equal(["4", "50,000", "tst/pl-1"], cut.FindAll(".plan-answer dd").Select(d => d.TextContent));
-        var details = cut.FindAll(".plan-answer details");
-        Assert.False(details[0].HasAttribute("open"));
-        Assert.Equal("40", details[0].QuerySelector("summary .count")!.TextContent);
-        Assert.True(details[1].HasAttribute("open"));
-        Assert.Equal("2", details[1].QuerySelector("summary .count")!.TextContent);
-        Assert.Contains("src/Part40/**", details[0].TextContent);
+        Assert.Equal(["Gate", "Branch", "Commit"], cut.FindAll(".plan-answer dt").Select(t => t.TextContent));
+        Assert.Equal(["d", "main", "4f2a9c1d7e3b"], cut.FindAll(".plan-answer dd").Select(d => d.TextContent));
         Assert.DoesNotContain("The whole message.", cut.Find(".plan-answer").TextContent);
 
         await Select(cut, Second);
         Assert.Empty(cut.FindAll(".plan-answer"));
         await Select(cut, First);
-        Assert.Equal("Approved", cut.Find(".plan-verdict").TextContent);
-    }
-
-    [Fact]
-    public void An_answer_detail_of_five_lines_or_fewer_is_open_and_a_longer_one_is_closed_with_its_count()
-    {
-        var cut = Answered(Resulting(new PlanResult("Approved", PlanStanding.Done)
-        {
-            Details = [new("Short", ["a", "b"]), new("Five", ["a", "b", "c", "d", "e"]), new("Long", [.. Enumerable.Range(1, 8).Select(n => $"line {n}")])],
-        }));
-
-        var details = cut.FindAll(".plan-answer details");
-        Assert.Equal([true, true, false], details.Select(d => d.HasAttribute("open")));
-        Assert.Equal(["2", "5", "8"], details.Select(d => d.QuerySelector("summary .count")!.TextContent));
+        Assert.Equal("Landed", cut.Find(".plan-verdict").TextContent);
     }
 
     [Theory]
@@ -1715,7 +1897,7 @@ public class PlanColumnTests : PlaneContext
         };
         var cut = Column(false, plan);
 
-        Assert.Equal(["b", "c"], cut.FindAll(".step-marks .step-mark").Select(b => b.TextContent));
+        Assert.Equal(["b", "c"], Listed(cut));
 
         await cut.InvokeAsync(() => Session.Select(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b")));
         cut.Render();
@@ -1766,11 +1948,11 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
-    public void A_landing_names_its_gate_by_letter_and_title()
+    public void A_landing_names_its_gate_by_letter_alone_since_the_list_holds_its_title()
     {
         var cut = Column(true, Running() with { Landing = Waiting with { Text = "**The moves.** The moves land." } });
 
-        Assert.Equal("Landing at gate d The moves", cut.Find(".plan-landing h3").TextContent);
+        Assert.Equal("Landing at gate d", cut.Find(".plan-landing h3").TextContent);
         Assert.Equal("The moves land.", cut.Find(".plan-landing p").TextContent);
     }
 

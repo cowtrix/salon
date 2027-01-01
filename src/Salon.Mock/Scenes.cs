@@ -221,11 +221,11 @@ public static class Scenes
                 },
                 new PlanStepView
                 {
-                    Letter = "e", Text = "**Check the exports.** Each kind of export is checked.", State = PlanStepState.Waiting, After = ["a"],
+                    Letter = "e", Text = "**Check the exports.** Each kind of export is checked.", State = PlanStepState.Waiting, After = ["a"], Human = true,
                     Parts =
                     [
-                        new PlanStepView { Letter = "e.1", Text = "**As text.** The page is saved as text.", State = PlanStepState.Done },
-                        new PlanStepView { Letter = "e.2", Text = "**As a picture.** The person saves the page as a picture and looks at it.", State = PlanStepState.Waiting },
+                        new PlanStepView { Letter = "e.1", Text = "**As text.** The page is saved as text.", State = PlanStepState.Done, Human = true },
+                        new PlanStepView { Letter = "e.2", Text = "**As a picture.** The person saves the page as a picture and looks at it.", State = PlanStepState.Waiting, Human = true },
                     ],
                 });
             world.LeftToYou("b", "c", "d", "e.2");
@@ -301,6 +301,8 @@ public static class Scenes
         (new("plan-toolbar", "a plan for each set of acts: not approved, at a gate with a choice unanswered, out of budget, running with a choice asked, approved and not merged with a change waiting, and with a failed check and a step that is the person's", false), PlanToolbars),
         (new("change-refused", "a plan that runs, whose waiting change can no longer be approved: one step it alters has been done since and a task is doing another", false), ChangeRefused),
         (new("plan-results", "a plan to approve with a long territory, one whose approval is refused, a landing that waits for the server to merge it and one that merges at once", false), PlanResults),
+        (new("plan-budget", "plans whose columns give a budget: three to approve, with the document's budget, a worked one and none, one running, one out of budget, one at a gate and one landed", false), PlanBudgets),
+        (new("plan-steps", "a plan of 20 steps under three gates, the first landed, with a choice waited on, a step that spends, the person's steps, one failed, and one after the last gate, beside a plan of 3 steps", false), PlanSteps),
         (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
         (new("long-recipient", "long-names, with a missing repository and an agent with a long name that may be sent a message", false), LongRecipient),
         (new("plan-groups", "plans with long titles in each group of the list: one that waits on you, two that run, one finished and one declined", false), PlanGroups),
@@ -1363,6 +1365,47 @@ public static class Scenes
         world.AddPlan("demo", "The page shows exports", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
         world.AddPlan("demo", "Webhooks are retried", finished: false, budget: (1_200, 20_000), Two(PlanStepState.Done, PlanStepState.AtGate));
         world.LandingAtOnce();
+        // A task of no plan, under way, so that the scene moves.
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
+    }
+
+    private static void PlanBudgets(MockWorld world)
+    {
+        static PlanStepView[] Three(PlanStepState first, PlanStepState second, PlanStepState landing) =>
+        [
+            Step("a", "**Exports record progress.** An export records how far it got.", first),
+            Step("b", "**Resume an export.** A broken export goes on from its record.", second) with { After = ["a"] },
+            Step("c", "**The landing.** The export lands.", landing, gate: true) with { After = ["b"] },
+        ];
+        static PlanBudget Worked(params long[] past)
+        {
+            var document = Salon.Core.Plans.Read(new Address("DEM", Addresses.Plan, 1), "- [ ] [[a]] One.\n- [ ] [[b]] {after a} Two.\n- [ ] [[c]] {after b; gate} Land.\n");
+            return PlanBudget.Of(document, [document], [.. past.Select(tokens => new PastTask(PlanBudget.Workflow, tokens, default, []))]);
+        }
+
+        string[] territory = ["src/Salon.Exports/Resume/**", "src/Salon.Exports/Progress/**", "tests/Salon.Exports.Tests/**", "docs/exports/**"];
+
+        void Unapproved(string title, long? budget, PlanBudget worked)
+        {
+            world.AddPlan("demo", title, finished: false, budget: null, Three(PlanStepState.Waiting, PlanStepState.Waiting, PlanStepState.Waiting));
+            world.ShownAs(plan => plan with { Runs = false, Unapproved = true, Budget = budget, WorkedOut = worked, Territory = territory });
+        }
+
+        void Approved(string title, long used, PlanStepView[] steps)
+        {
+            world.AddPlan("demo", title, finished: false, budget: (used, 20_000_000), steps);
+            world.ShownAs(plan => plan with { Territory = territory });
+        }
+
+        world.AddRepository("demo");
+        Unapproved("The export may be resumed", 20_000_000, Worked(4_100_000, 6_200_000, 8_300_000));
+        Unapproved("Reports are kept", null, Worked(4_100_000, 6_200_000, 8_300_000));
+        Unapproved("The importer reads dates", null, Worked());
+        Approved("Webhooks are retried", 6_350_000, Three(PlanStepState.Done, PlanStepState.Ready, PlanStepState.Waiting));
+        Approved("The page shows exports", 21_400_000, Three(PlanStepState.Done, PlanStepState.Ready, PlanStepState.Waiting));
+        Approved("The settings form is tidied", 11_800_000, Three(PlanStepState.Done, PlanStepState.Done, PlanStepState.AtGate));
+        world.AddPlan("demo", "The start page greets", finished: true, budget: null, Three(PlanStepState.Done, PlanStepState.Done, PlanStepState.Done));
+        world.ShownAs(plan => plan with { Landed = true, Territory = territory });
         // A task of no plan, under way, so that the scene moves.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
     }
@@ -3468,6 +3511,52 @@ public static class Scenes
             Step("f", "**Last landing.** The rest lands.", PlanStepState.Waiting, gate: true) with { After = ["d", "e"] });
         // A task of no plan, under way, so that the scene moves.
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(3)));
+    }
+
+    /// <summary>A running plan of 20 steps, its first gate landed and its choice m asked, beside one of 3 steps.</summary>
+    private static void PlanSteps(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 4, Minutes(6));
+        var failure = new StepFailure("u", "The export stops half way on a phone.", "Alex", "page", 41, MockWorld.Start.AddHours(1));
+        PlanStepView Work(string letter, string title, PlanStepState state, params string[] after) =>
+            Step(letter, $"**{title}.** {title}, and what reads it is changed with it.", state) with { After = after };
+        PlanStepView Gate(string letter, string title, PlanStepState state, params string[] after) => Work(letter, title, state, after) with { Gate = true };
+
+        world.AddPlan("demo", "Exports take one shape", finished: false, budget: (1_200, 200_000),
+            Work("a", "Exports record progress", PlanStepState.Done),
+            Work("b", "The record is kept beside the export", PlanStepState.Done, "a"),
+            Gate("c", "The record lands", PlanStepState.Done, "b"),
+            Work("d", "Broken exports resume", PlanStepState.Running, "c") with { TaskIds = [export.TaskId] },
+            Work("e", "Resuming is tried against a real provider", PlanStepState.Ready, "c") with { Spends = true },
+            Work("f", "Records are cleared", PlanStepState.Waiting, "d", "e", "m") with { AfterChoices = ["m"] },
+            Work("g", "Try it on a phone", PlanStepState.Waiting, "c") with { Human = true, YourTurn = true, MayMark = true },
+            Work("h", "A statement of many months, each of them long enough to break on its own, is taken up at the month where it stopped and not from the first of them", PlanStepState.Waiting, "d"),
+            Work("i", "The page says how far an export got", PlanStepState.Waiting, "f", "g", "h"),
+            Gate("j", "Resuming lands", PlanStepState.Waiting, "i"),
+            Work("k", "Reports are resumed too", PlanStepState.Waiting, "j") with { AfterElsewhere = [StepOfPlan(2, "a")] },
+            Work("l", "Uploads are resumed too", PlanStepState.Waiting, "j") with { AfterWhole = [new Address("DEM", Addresses.Plan, 2)] },
+            Work("n", "Webhooks are retried", PlanStepState.Waiting, "k"),
+            Work("o", "The manual says how", PlanStepState.Waiting, "l"),
+            Work("p", "The cache is bounded", PlanStepState.Dropped, "j") with { Dropped = true },
+            Work("q", "Old records are read", PlanStepState.Waiting, "n"),
+            Gate("r", "The rest lands", PlanStepState.Waiting, "o", "p", "q"),
+            Work("s", "Read the manual's new page", PlanStepState.Waiting, "r") with { Human = true },
+            Work("t", "Say which exports to keep", PlanStepState.Waiting) with { Human = true },
+            Work("u", "Resume an export by hand", PlanStepState.Failed, "c") with { Human = true, MayMark = true, Standing = failure, Failures = [failure] });
+        world.Asking(new GateChoice("m", "How long is a record kept?",
+        [
+            new("a", true, "A week", "Older records are cleared each night", "A setting"),
+            new("b", false, "For ever", "Nothing is cleared", "A clean-up to write"),
+        ])
+        {
+            Text = "**How long is a record kept?**",
+        }, "f");
+        world.AddPlan("demo", "The page shows exports", finished: false, budget: (300, 10_000),
+            Step("a", "**Exports are listed.** The page lists each export.", PlanStepState.Done, false, Merged(world, 10, 130)),
+            Step("b", "**Progress is shown.** The list shows how far each export got.", PlanStepState.Ready) with { After = ["a"] },
+            Step("c", "**The page lands.** The list lands.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
+        world.Play(export);
     }
 
     /// <summary>

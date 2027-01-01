@@ -1,0 +1,138 @@
+---
+task: 20270101-1343-reviewed
+address: SAL-TK-1265
+workflow: reviewed
+steps: SAL-PL-112d
+stopped: reviewed
+started: 2027-01-01T02:43:50Z
+ended: 2027-01-01T03:51:48Z
+branch: sal/tk-1265
+base: 3b02fda3e3b368f2e7bea8cf30b07c08f7e4ad6c
+tokens: 1585431
+by-model: claude-opus-5-6=374434, claude-sonnet-5-6=836563
+budget: 0
+---
+
+# Task 20270101-1343-reviewed
+
+## Task
+
+> Read the plan's "Decided" and "The author's choices" first: they settle the form of the list. The rest below is what the code holds today, read on the plan's branch after SAL-PL-112c merged.
+>
+> ## Where to start
+>
+> - `src/Salon.Core/PlanView.cs`. `PlanStepView` holds `After` (letters of this plan) and `AfterElsewhere` (steps of other plans). `PlanView.Of` builds each step in its inner `View(step, parts)`; waits on a task and on a whole plan are dropped there now. `OfUnapproved` goes through `Of`. `PlanStepView.Same` resets its list members and compares each by sequence, so a new list member has to be added in both places of it.
+> - `src/Salon.Core/Plans.cs`: `GateCarrying`, and `WaitsOn`, `Reaches` and `ComesAfter` for the order of rows and for the last gate a step waits on.
+> - `src/Salon.Core/WorldView.cs`, where a plan's step nodes are made, and `WorldSession.StateName(WorldNode)` with `Format.Css(WorldNode)` in `src/Salon.UI`: they give a step its words and class for its state. Use them, not `PlanStepView.State`.
+> - `src/Salon.UI/World/WorldColumn.razor`: `StepMarks(plan)` and its one call in the plan's case, which is where the list goes. It reads nodes only, so a row has to join its node to the plan's `PlanStepView` by letter. `TaskRow` is the nearest example of a row with a state badge and "waiting inside". `PlaneIcons.Sign` and `PlaneIcons.Stalled` (`src/Salon.UI/Plane`) give the plane's icons for a state.
+> - `src/Salon.UI/Components/PlanCommands.razor`: the sections `plan-left`, `plan-failed`, `plan-over` and `dl.plan-out`.
+> - `src/Salon.UI/wwwroot/salon.css`: `.step-marks` and `.step-mark` go with the row of letters, once nothing uses them.
+>
+> ## What to know before you build
+>
+> - Whether a group has landed is read from `PlanView.LandedGates`. A gate's step can be `Done` while its landing is still to come.
+> - A choice has a letter and can be in `After`, but is no step. `PlanView.Choices` holds only the choices that are asked, so it cannot tell you which waits are on choices. Let the view model say it.
+> - `GateCarrying` is null for a step no gate lands, for example a `human` step after the last gate.
+> - A choice is not a row, and a split step's parts stay in the step's own view. A part that waits on the person or has failed still keeps its step's group open.
+> - On a landed plan, `WorldView` does not give a step's node the state `AwaitingHuman` (see the comment there). Read what such a row then says, and make sure a landed plan's open `human` step neither reads as settled nor is folded away.
+> - "Landed, waiting on you" is built from `plan.LeftToYou`, which is filled for a landed plan only. For a running plan, find the steps and parts that wait on the person or have failed from `plan.Steps`. "Landed" is not true of a running plan, so its heading has to fit. Both sections are also drawn only where `full` is true; keep what waits visible in the states where it applies.
+> - `PlanCommands` has no way to select a step today. It needs a callback from `WorldColumn`, which selects `WorldView.PlanStepNodeId(repository, plan address, letter)`. A letter for a part selects its step, since a part has no node.
+> - A row is a button, so nothing that takes focus may stand inside it, `TokenCount` and focusable tips included. The same holds for the letter buttons: on an "Over estimate" line the amount stands beside the button. The title, state and waits are text in the row, not in a tip, and a long title wraps.
+> - "Left to do" and "Kept" lose their letters and keep the counts. SAL-PL-112c left the letters in.
+> - The budget block with its territory and branch is SAL-PL-112c's work. Change nothing else in it.
+>
+> ## Mock and scenes
+>
+> `src/Salon.Mock/Scenes.cs` makes most `PlanStepView`s by hand, through the helper `Step(...)` near its end, so they do not pass through `PlanView.Of`. They need the new gate and waits too, or every scene shows its steps as landed by no gate. Scenes to look at as they are: `plan-tree`, `external-links` (waits on another plan), `waiting-inside`, `held-by-gate`, `plan-toolbar`, `plan-waits-on-you` (landed), `plan-budget` and `over-estimate`. Add what the step's line asks for where no scene has it, with a landed group, a choice waited on, a step that spends, and a step after the last gate among the 20.
+>
+> ## Tests
+>
+> - In `tests/Salon.UI.Tests/PlanColumnTests.cs`, the test the line names stands beside `A_dropped_step_is_a_mark_that_reads_dropped_and_not_waiting`, which reads the marks too. `A_plan_out_of_budget_shows_its_meter_and_what_is_left_and_kept_by_name` asserts the letters of "Left to do" and "Kept", so its name and its expected text change.
+> - Others that read `.step-marks`: `ColumnOrderTests.cs`, `PlanOwnerTests.cs`, `StructuredTipTests.cs` (`ColumnTipTests`) and `WaitsInsideTests.cs`. Search for the class to find any more. `tests/Salon.Engine.Tests/StepMarksTests.cs` only shares the name.
+> - The gate, the waits and `Same` are tested in `tests/Salon.Core.Tests/PlanViewTests.cs`. `PlanTests.cs` has plans whose `GateCarrying` is already asserted.
+> - Test also that a letter button in `PlanCommands` selects its step, on a running plan and on a landed one.
+>
+> ## Docs
+>
+> - `docs/salon/styles/layout.md`, "The right-hand column": the one-home rule and the line on "Over estimate" are there.
+> - `docs/salon/manual/page.md`, the item "The column leads with the person": "A plan's steps are a row of small marks" is the passage to replace. The same item says that "Over estimate" gives a title and that what is left and kept is "counts and step letters"; both change.
+>
+> ## Your account
+>
+> The gate SAL-PL-112e is judged from it. Say for each scene which themes and widths you looked at and what you saw, and name any you did not look at. Say what a landed plan's column now shows of its open `human` steps: the plan's "Open" section asks it. Say whether any fact of a plan still stands twice in the column.
+>
+> The step's line, as the user approved it: **Steps listed by gate.** In `WorldColumn.razor`, a list replaces the row of letters `StepMarks`, in the same place in every state of a plan. Each row is a button that selects its step, and holds the letter, the whole title, the state in words with an icon, and every wait the document gives, as "after b, c"; a wait on a choice reads "choice m". The state is that of the step's node in `WorldView`, so that waiting on you, next, waiting inside, stalled, paused and held by a gate read as on the plane. A `human` step says "yours" before its turn too, and a step that spends says "spends". Rows are grouped under the gate that lands them, headed "Lands at gate d", the gate's own row among them. `PlanView.Of` gives each `PlanStepView` that gate from `PlanDocument.GateCarrying` and the waits on tasks and whole plans, and `PlanStepView.Same` compares both. No row stands above a row of its group that it waits on, and rows otherwise keep the document's order. A step that no gate carries stands in a group "After gate d", below the last gate that the step waits on, or in a last group where it waits on none. A group whose gate has landed is one fold, left open where a row of it waits on the person or has failed. In `PlanCommands.razor`, "Landed, waiting on you" and "Failed" name each step by its letter as a button that selects the step, for a plan that runs as for a landed one, as far as SAL-PL-111 leaves them; "Left to do" and "Kept" give counts alone; "Over estimate" gives letter and amount without the title. In `docs/salon/styles/layout.md`, "The right-hand column", the list becomes the home of a plan's steps and "Over estimate" the home of its overruns, and the line on "Over estimate" changes to agree. `docs/salon/manual/page.md` says the same, in place of its lines on the row of marks. Scenes show a plan of 3 steps and one of 20 with two gates or more; the author looks at them in light and dark, at desk width, widened and 390 pixels. Tests copy `A_plans_steps_are_marks_named_by_letter_and_state_and_a_choice_is_not_one_of_them` in `tests/Salon.UI.Tests/PlanColumnTests.cs`, and catch a step missing from the list, a title or state only in a tip, a step under a gate that does not land it, and a waiting row hidden in a fold. `ColumnOrder.Figures` in `ColumnOrderTests.cs` and the other tests that read `.step-marks` read the list.
+>
+> This is step SAL-PL-112d of the plan in docs/salon/plans/SAL-PL-112-plan-column-shows-each-fact-once.md.
+
+## Steps
+
+| Step | Attempt | Model | Result | Weighted tokens | Commit |
+|---|---|---|---|---|---|
+| implement | 1 | claude-sonnet-5-6 (high) | passed: SAL-PL-112d is built and ticked. The plan's column now lists steps grouped by the gate that lands them, in place of the row of letters. The last build passed, and the last test selection passed (351 UI tests, 0 failed). I did not run the whole suite, and the project's filter left out the process, slow, live and flaky tiers.  **What changed** - Each row is a button that selects its step. It shows the letter, whole title, state with an icon, waits, and "yours" or "spends". - A landed gate's group folds, and stays open if a row in it waits on you or has failed. - "Waiting on you" and "Failed" name steps as letter buttons. "Left to do" and "Kept" give counts only, and "Over estimate" gives letter and amount. - `layout.md`, the manual, the mock, the scenes and the tests agree with this.  **Beyond the step's line** - `src/Salon.Core/PlanStepGroup.cs` is new and not among the plan's listed files. It holds the grouping and row order, so they can be tested apart from the page. - The landing heading now reads "Landing at gate b" without the gate's title, because the list holds that title. - In `plan-waits-on-you`, step e of DEM-PL-3 and its parts are now `human`. Without this the mock put e under a gate that real salon could not have given it. - I removed the test for the tips on the old letter marks, since rows have no tip.  **Scenes looked at**  Desk width is 1440 pixels.  \| Scene \| Looked at \| What I saw \| \|---\|---\|---\| \| `plan-steps` (new; 20 steps and 3 steps) \| light and dark, each at desk width, widened and 390 \| Gate headings, a closed landed fold, long titles wrapping, dropped steps struck through, waiting and failed rows marked at the left edge \| \| `plan-tree` \| light, desk \| List drew \| \| `external-links` \| dark, desk \| List drew \| \| `waiting-inside` \| dark, desk \| Row b says "waiting inside" \| \| `held-by-gate` \| light, desk \| Rows say "held by a gate" and "at a gate"; the landing heading names the letter only \| \| `plan-toolbar` \| light, 390 \| Unapproved plan shows the list \| \| `plan-waits-on-you` \| light, desk \| Finished and landed plans (see below) \| \| `plan-budget` \| dark, 390 \| List drew \| \| `over-estimate` \| light, 390 \| Letter buttons with amounts, no titles \|  **Not looked at** - For every scene except `plan-steps`, the other theme, the other widths and the widened column. - A landed fold standing open: no scene shows one now, though tests cover it. - Keyboard, hover, focus and clicking in a browser. Tests cover that the buttons select their step.  **A landed plan's open `human` steps** (DEM-PL-3) - Above the list, "Landed, waiting on you" has buttons b, d and e.2, and "Failed" has c. - In the list, b, c, d and e sit under "After gate a", which is not folded. Each reads "waiting" (or "failed"), then "yours" and "after a". - The rows do not read "waiting on you", because the step's node does not have that state on a landed plan.  **Facts that still stand twice** - A landed plan's head badge ("your steps: b, d, e.2 · failed steps: c") repeats the letters on the buttons just below it. This is worth judging at SAL-PL-112e. - A waiting or failed step is named above by letter and again in its row, which the plan allows. - "Landed" appears in the head badge, the section heading and the fold badge. The last one refers to one gate only. | 586695 | ef992bae |
+| check | 1 | driver | failed: check failed: test: 1 test failed: `Salon.UI.Tests.SkinSeamTests.Only_the_plane_page_outside_th…` | 0 |  |
+| implement | 2 | claude-sonnet-5-6 (high) | passed: `SAL-PL-112d` is built and ticked: the plan's column now lists steps grouped by the gate that lands them, in place of the row of letters. The build passes, and the UI (5212), Core (3107) and Host (806) tests pass. I did not run the process, slow, live or flaky tiers.  **What changed** - Each row is a button that selects its step. It shows the letter, whole title, state with an icon, waits, and "yours" or "spends". - A landed gate's group folds, and stays open if a row in it waits on you or has failed. - The sections above the list ("Waiting on you" or "Landed, waiting on you", and "Failed") name steps as letter buttons. - "Left to do" and "Kept" give counts only, and "Over estimate" gives letter and amount. - `layout.md`, the manual, the mock, the scenes and the tests agree with this.  **Fixed since the last attempt** - The failed check was mine: `WorldColumn.razor` named the plane's namespace. The icons now come through `src/Salon.UI/Plane/StepSigns.cs`, as `PlanDoingSigns.cs` already does for another component. - Group headings were shown in capitals, so gate `c` read as "GATE C" beside rows saying "after c". They now read "Lands at gate c".  **Beyond the step's line** - `src/Salon.Core/PlanStepGroup.cs` is new and not among the plan's listed files. It holds the grouping and row order, so they can be tested apart from the page. - The landing heading now reads "Landing at gate b" without the gate's title, because the list holds that title. - In `plan-waits-on-you`, step e of `DEM-PL-3` and its parts are now `human`. Without this the mock put e under a gate that real salon could not have given it. - I removed the test for the tips on the old letter marks, since rows have no tip.  **Scenes looked at** (desk is 1440 pixels)  \| Scene \| Looked at \| What I saw \| \|---\|---\|---\| \| `plan-steps` (new; 20 steps and 3 steps) \| both plans, light and dark, desk, widened and 390 \| Gate headings, a closed landed fold, long titles wrapping, a dropped step struck through, waiting and failed rows marked at the left edge. The 3-step plan is one group. \| \| `plan-steps`, fold clicked \| light, desk \| The landed group opens to rows a, b and c \| \| `plan-tree` \| light, desk \| List drew \| \| `external-links` \| dark, desk \| List drew \| \| `waiting-inside` \| dark, desk \| Row b says "waiting inside" \| \| `held-by-gate` \| light, desk \| Rows say "held by a gate" and "at a gate"; the landing heading names the letter only \| \| `plan-toolbar` \| light, 390 \| The unapproved plan shows the list \| \| `plan-waits-on-you` \| light, desk \| Finished and landed plans (see below) \| \| `plan-budget` \| dark, 390 \| List drew \| \| `over-estimate` \| light, 390 \| Letter buttons with amounts, no titles \|  **Not looked at** - For every scene except `plan-steps`, the other theme, the other widths and the widened column. - Those other scenes were seen before the heading capitals were removed, and I did not look again. - Keyboard, hover and focus in a browser. Tests cover that the buttons select their step.  **A landed plan's open `human` steps** (`DEM-PL-3`) - Above the list, "Landed, waiting on you" has buttons b, d and e.2, and "Failed" has c. - In the list, b, c, d and e sit under "After gate a", which is not folded. Each reads "waiting" (c reads "failed"), then "yours" and "after a". - The rows do not read "waiting on you", because a step's node does not have that state on a landed plan.  **Facts that still stand twice** - A landed plan's head badge ("your steps: b, d, e.2 · failed steps: c") repeats the letters on the buttons just below it. This is worth judging at `SAL-PL-112e`. - A waiting or failed step is named above by letter and again in its row, which the plan allows. On a running plan, the head badge "Waiting on you" also repeats that section's heading. - "Landed" appears in the head badge, the section heading and the fold badge. The fold badge refers to one gate only. | 96960 | df383bc0 |
+| check | 2 | driver | passed: checks passed | 0 |  |
+| review | 1 | claude-opus-5-6 (high) | failed: - to fix: Plan column can throw when a plan gains a step   Found by reading, not reproduced. `StepList` in `src/Salon.UI/World/WorldColumn.razor` takes its steps from `Tasks.Plans`, the live task feed, and its nodes from `Session.World`, the snapshot the session last showed. It then reads `nodes[step.Letter]`, in the row and for `KeptOpen`. Where the plan has just gained a step that `Session.World` does not hold yet, this throws `KeyNotFoundException` while drawing, which ends the page's circuit. The row of marks it replaces read nodes only and could not.      How it is reached: `/r/{Repository}` with the plan selected. `RepositoryPage` is a `FeedComponent`, so it listens to the task feed before its child `WorldFrame` listens to the world feed. Its redraw also redraws `WorldFrame` and `WorldColumn`, since both take parameters that always count as changed. On a server without a data folder the world feed is `TaskWorldFeed`, which passes on the task feed's own event, so the page is redrawn before `WorldFrame` calls `Session.Show`. With a data folder `DeskFeed` listens first, so only a redraw between the replaced snapshot and `Session.Show` is hit: a short window.      Fix: leave out a step that has no node yet (the next draw has it), or draw from one snapshot. Add a test in `PlanColumnTests` in which the feed's plan has a step more than the session's world. - to fix: Row order drops a wait that goes through a choice   Found by reading, not reproduced. In `src/Salon.Core/PlanStepGroup.cs`, `Waits` looks each letter of `After` up among steps and parts. A choice is neither, so a wait on one is dropped. A step written `{after m}`, where choice `m` is `{after y}` and `y` is written further down, is listed above `y` in the same group, though it cannot start before it. The order of the groups has the same gap: a step after a choice written at gate k waits on k, and `GatesBefore` does not see it.      The task, `docs/salon/styles/layout.md` and the summary of `PlanStepGroup.Of` all say that no row stands above a row of its group that it waits on. `PlanDocument.ComesAfter` does follow choices, and `GateFollowed` already uses it. The view holds nothing of what a choice waits on, so `PlanView.Of` has to give it.      The present test cannot see this: in `GatedText` only the gate waits on the choice, and the gate stands last anyway. Add a step that waits on a choice whose own wait is written below it. - follow-up: Doc comment sits on the wrong member   In `tests/Salon.UI.Tests/PlanOwnerTests.cs` the summary that ends "in which the nodes named may be talked to" now stands on the new `Plan` property. That half describes `World(params string[] talkable)`, which has no summary now. - follow-up: No test of the plan's Over estimate buttons   I found no test that the plan's "Over estimate" list gives a letter button and an amount with no title, or that the button selects the step. The scene `over-estimate` shows the list right (a 16,400 tokens, b 36,400 tokens); I did not press its buttons. | 515546 |  |
+| implement | 3 | claude-sonnet-5-6 (high) | passed: `SAL-PL-112d` is built and stays ticked: the plan's column lists steps grouped by the gate that lands them, in place of the row of letters. The build passes, and the UI (5215) and Core (3108) tests pass.  **What the column does** - Each row is a button that selects its step. It shows the letter, whole title, state with an icon, every wait, and "yours" or "spends". - A landed gate's group folds, and stays open if a row in it waits on you or has failed. - The sections above the list ("Waiting on you" or "Landed, waiting on you", and "Failed") name steps as letter buttons. - "Left to do" and "Kept" give counts only, and "Over estimate" gives letter and amount. - `layout.md`, the manual, the mock, the scenes and the tests agree with this.  **Fixed since the review** - **Crash when a plan gains a step:** a step the shown world doesn't hold yet is now left out until the next draw. - **Row order through a choice:** rows now follow what a choice waits on, and the gate it's written at. `PlanView.Of` gives this as a new `AfterThroughChoices`, which orders rows but isn't shown. - **A letter used twice:** while fixing the crash I found that such a draft could also have crashed the list. It now lists the first of that letter. - **Follow-ups:** the doc comment in `PlanOwnerTests.cs` is on the right member, and the "Over estimate" buttons now have a test.  I didn't run the new tests against the old code to see them fail.  **Beyond the step's line** - `src/Salon.Core/PlanStepGroup.cs` isn't among the plan's listed files. It holds the grouping and row order, so they can be tested apart from the page. - The landing heading reads "Landing at gate b" without the gate's title, because the list holds that title. - In `plan-waits-on-you`, step e of `DEM-PL-3` and its parts are now `human`. Without this the mock put e under a gate real salon couldn't have given it. - I removed the test for the tips on the old letter marks, since rows have no tip.  **Scenes looked at** (desk is 1440 pixels)  \| Scene \| Looked at \| What I saw \| \|---\|---\|---\| \| `plan-steps` (new; 20 steps and 3 steps) \| both plans, light and dark, desk, widened and 390 \| Gate headings, a closed landed fold, long titles wrapping, a dropped step struck through, waiting and failed rows marked at the left edge. The 3-step plan is one group. \| \| `plan-steps`, fold clicked \| light, desk \| The landed group opens to rows a, b and c \| \| `plan-waits-on-you` \| light and dark, desk \| Finished and landed plans (see below) \| \| `plan-tree` \| light, desk \| List drew \| \| `external-links` \| dark, desk \| List drew \| \| `waiting-inside` \| dark, desk \| Row b says "waiting inside" \| \| `held-by-gate` \| light, desk \| Rows say "held by a gate" and "at a gate"; the landing heading names the letter only \| \| `plan-toolbar` \| light, 390 \| The unapproved plan shows the list \| \| `plan-budget` \| dark, 390 \| List drew \| \| `over-estimate` \| light, 390 \| Letter buttons with amounts, no titles \|  **Not looked at** - Apart from `plan-steps`, each scene was seen only in the themes and widths in the table, and none widened. - After the last fixes I looked again only at `plan-steps` (light at desk, dark at 390) and `DEM-PL-3` (dark). The other scenes were last seen before the group headings stopped being capitals. - I didn't try keyboard, hover or focus in a browser. - The process, slow, live and flaky test tiers weren't run. I didn't rerun the Host, Engine or CLI tests after the last fixes; the `check` step runs their first tier.  **A landed plan's open `human` steps** (`DEM-PL-3`) - Above the list, "Landed, waiting on you" has buttons b, d and e.2, and "Failed" has c. - In the list, b, c, d and e sit under "After gate a", which isn't folded. Each reads "waiting" (c reads "failed"), then "yours" and "after a". - The rows don't read "waiting on you", because a step's node doesn't have that state on a landed plan.  **Facts that still stand twice** - A landed plan's head badge ("your steps: b, d, e.2 · failed steps: c") repeats the letters on the buttons below it. This is worth judging at `SAL-PL-112e`. - A waiting or failed step is named above by letter and again in its row, which the plan allows. On a running plan, the head badge "Waiting on you" also repeats that section's heading. - "Landed" appears in the head badge, the section heading and the fold badge. The fold badge refers to one gate only. | 152908 | 55cd3adf |
+| check | 3 | driver | passed: checks passed | 0 |  |
+| review | 2 | claude-opus-5-6 (high) | passed: - follow-up: NodeTips.Of keeps a tasks count nothing passes   The row of letters was the only caller that gave `tasks:` to `NodeTips.Of` in `src/Salon.UI/NodeTips.cs`. With `StepMarks` gone, the callers left are `PlaneMark.razor`, `TaskRow`'s list in `WorldColumn.razor` and two tests, and none passes it. The parameter, its `<paramref name="tasks"/>` sentence and the "Tasks" row at lines 44 to 47 can no longer be reached and may be removed. Nothing a person sees is wrong. | 233322 |  |
+
+## Texts that judged
+
+- review attempt 2: role `32AC211DC710CBE4`, templates `ACF917A978FD6256`
+
+## Checks
+
+- check attempt 1: `build` exited 0: passed
+- check attempt 1: `test` exited 1: 1 test failed: `Salon.UI.Tests.SkinSeamTests.Only_the_plane_page_outside_th…`. It was run twice: Salon.UI.Tests.SkinSeamTests.Only_the_plane_page_outside_the_plane_names_its_namespace alone did not pass when run again.
+- check attempt 2: `build` exited 0: passed
+- check attempt 2: `test` exited 0: 13,833 tests passed
+- check attempt 3: `build` exited 0: passed
+- check attempt 3: `test` exited 0: 13,837 tests passed
+
+## Tool calls
+
+- implement attempt 1: `read_file` 83, `search_files` 58, `list_files` 1, `build` 5, `look` 19, `test` 6, `plan_step` 1
+- implement attempt 2: `search_files` 8, `read_file` 19, `list_files` 1, `build` 2, `test` 2, `look` 11
+- review attempt 1: `read_file` 31, `build` 1, `search_files` 32, `look` 6, `test` 1, 1 refused
+- implement attempt 3: `read_file` 10, `search_files` 25, `build` 1, `test` 1, `look` 3
+- review attempt 2: `read_file` 18, `build` 1, `search_files` 8, `test` 1, `look` 6, 1 refused
+
+## Session compressions
+
+- implement attempt 1: 3
+- review attempt 1: 1
+
+## Loops
+
+- check back to implement, iteration 1
+- review back to implement, iteration 1
+
+## Friction
+
+- compressed: implement attempt 1: session compressed 3 times; tokens before each: 175795, 167328, 167523
+- waited: 9 min in all to start or for the machine's resources
+- refused: review attempt 1: `read_file` refused once: "Give offset from 0 to 64458 at a character boundary."
+- refused: review attempt 2: `read_file` refused once: "This file has 5 part(s). Give part from 1."
+- review finding: review attempt 2: passed with findings: "- follow-up: NodeTips.Of keeps a tasks count nothing passes   The row of letters was the only caller that gave `tasks:` to `NodeTips.Of` in `src/Salon.UI/NodeTips.cs`. With `StepMarks` gone, the callers left are `PlaneMark.razor`, `TaskRow`'s list in `WorldColumn.razor` and two tests, and none passes it. The parameter, its `<paramref name="tasks"/>` sentence and the "Tasks" row at lines 44 to 47 can no longer be reached and may be removed. Nothing a person sees is wrong."
+
+## Files reported changed
+
+- `docs/salon/manual/page.md`
+- `docs/salon/styles/layout.md`
+- `src/Salon.Core/PlanStepGroup.cs`
+- `src/Salon.Core/PlanView.cs`
+- `src/Salon.Mock/MockWorld.cs`
+- `src/Salon.Mock/Scenes.cs`
+- `src/Salon.UI/Components/PlanCommands.razor`
+- `src/Salon.UI/Plane/StepSigns.cs`
+- `src/Salon.UI/World/WorldColumn.razor`
+- `src/Salon.UI/wwwroot/salon.css`
+- `tests/Salon.Core.Tests/PlanViewTests.cs`
+- `tests/Salon.UI.Tests/ColumnOrderTests.cs`
+- `tests/Salon.UI.Tests/PlanColumnTests.cs`
+- `tests/Salon.UI.Tests/PlanOwnerTests.cs`
+- `tests/Salon.UI.Tests/Samples.cs`
+- `tests/Salon.UI.Tests/StructuredTipTests.cs`
+- `tests/Salon.UI.Tests/WaitsInsideTests.cs`

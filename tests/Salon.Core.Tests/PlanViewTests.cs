@@ -37,6 +37,10 @@ public class PlanViewTests
     private static PlanStepView Step(PlanView view, string letter) => view.Steps.Single(s => s.Letter == letter);
 
     [Fact]
+    public void An_approved_plan_gives_the_paths_its_tasks_may_write() =>
+        Assert.Equal(["src/**"], PlanView.Of(Read(Text), Approved(Text), "").Territory);
+
+    [Fact]
     public void A_landing_waits_only_at_the_branchs_tip_and_an_approved_one_says_so()
     {
         var landing = new PlanLanding("c", "abc");
@@ -377,6 +381,74 @@ public class PlanViewTests
         Assert.Empty(Step(view, "a").AfterElsewhere);
         Assert.True(b.Same(b with { AfterElsewhere = [.. b.AfterElsewhere] }));
         Assert.False(b.Same(b with { AfterElsewhere = [b.AfterElsewhere[0]] }));
+        Assert.Equal([new Address("TST", Addresses.Plan, 4), new Address("TST", "TK", 7)], b.AfterWhole);
+        Assert.True(b.Same(b with { AfterWhole = [.. b.AfterWhole] }));
+        Assert.False(b.Same(b with { AfterWhole = [b.AfterWhole[0]] }));
+    }
+
+    private const string GatedText = """
+        - [ ] [[a]] One.
+        - [ ] [[b]] {after c} Two.
+        - [ ] [[c]] Three.
+        - [ ] [[m]] {after a; choice} Which?
+          - a) (recommended) Files | Each is a file | A day
+          - b) Rows | Each is a row | A week
+          - Why: Files can be read.
+        - [ ] [[d]] {after b, m; gate} Land.
+        - [ ] [[e]] {after d; human} Look.
+        - [ ] [[f]] {human} Think.
+        """;
+
+    [Fact]
+    public void Each_step_has_the_gate_that_lands_it_or_the_one_it_follows_and_says_which_of_its_waits_are_choices()
+    {
+        var view = PlanView.Of(Read(GatedText), Approved(GatedText), "");
+
+        Assert.Equal(["d", "d", "d", "d", null, null], view.Steps.Select(s => s.LandsAt));
+        Assert.Equal("d", Step(view, "e").Follows);
+        Assert.Null(Step(view, "f").Follows);
+        var gate = Step(view, "d");
+        Assert.Equal(["b", "m"], gate.After);
+        Assert.Equal(["m"], gate.AfterChoices);
+        Assert.False(gate.Same(gate with { AfterChoices = [] }));
+        Assert.False(gate.Same(gate with { LandsAt = null }));
+    }
+
+    [Fact]
+    public void Steps_are_grouped_by_gate_with_none_above_one_it_waits_on_and_those_no_gate_lands_last()
+    {
+        var groups = PlanStepGroup.Of(PlanView.Of(Read(GatedText), Approved(GatedText), "").Steps);
+
+        Assert.Equal(
+            [("d", false, "a c b d"), ("d", true, "e"), (null, false, "f")],
+            groups.Select(g => (g.Gate, g.After, string.Join(' ', g.Rows.Select(s => s.Letter)))));
+    }
+
+    [Fact]
+    public void A_row_waits_through_a_choice_on_what_the_choice_waits_on_and_on_the_gate_it_is_written_at()
+    {
+        const string text = """
+            - [ ] [[a]] {after m} One.
+            - [ ] [[b]] {after n} Two.
+            - [ ] [[y]] Three.
+            - [ ] [[m]] {after y; choice} Which?
+              - a) (recommended) Files | Each is a file | A day
+              - b) Rows | Each is a row | A week
+              - Why: Files can be read.
+            - [ ] [[d]] {after a, b; gate} Land.
+            - [ ] [[k]] {gate} First.
+            - [ ] [[n]] {at k; choice} Which too?
+              - a) (recommended) Files | Each is a file | A day
+              - b) Rows | Each is a row | A week
+              - Why: Files can be read.
+            - [ ] [[z]] {after d; gate} Land the rest.
+            """;
+
+        var view = PlanView.Of(Read(text), Approved(text), "");
+
+        Assert.Equal("y a k b d", string.Join(' ', PlanStepGroup.Of(view.Steps)[0].Rows.Select(s => s.Letter)));
+        var a = Step(view, "a");
+        Assert.False(a.Same(a with { AfterThroughChoices = [] }));
     }
 
     [Fact]

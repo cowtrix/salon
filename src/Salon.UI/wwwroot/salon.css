@@ -1138,7 +1138,6 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .column .desk-facts { gap: 0.15rem 1.2rem; margin: 0 0 0.6rem; }
 .column .desk-facts dt, .column .desk-facts dd { display: inline; }
 .column .desk-facts dt { margin-right: 0.4rem; }
-.column .desk-facts time { margin-left: 0.4rem; }
 /* The entry takes the rest of the row; a long one clips to its first line, so the column does not widen. */
 .column .desk-notes .notes-list > li, .column .specialist-notes > li { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; }
 .column .desk-notes .notes-list > li > .long-text, .column .desk-notes .notes-list > li > .markdown, .column .specialist-notes > li > .long-text, .column .specialist-notes > li > .markdown { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; unicode-bidi: isolate; }
@@ -1177,11 +1176,14 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .plan-landing .finding-title .muted { white-space: nowrap; }
 .column .doing { margin: 0 0 0.8rem; }
 .column .plan-moves .difference { max-height: 24rem; overflow: auto; white-space: pre-wrap; }
-.column .plan-moves .plan-budget { margin-top: 1.4rem; }
+.column .plan-moves .plan-budget { margin: 1.4rem 0 0.8rem; }
+.column .plan-moves .plan-budget p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.6rem; margin: 0 0 0.4rem; }
 .column .plan-moves .plan-over h3 { color: var(--escalated); }
-.column .plan-moves .plan-over ul { margin: 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.column .plan-moves .plan-over ul { display: flex; flex-direction: column; gap: 0.35rem; list-style: none; margin: 0; overflow-wrap: anywhere; padding: 0; }
+.column .plan-moves .step-letters { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 0 0 0.6rem; padding: 0; }
+.column .plan-moves .step-go { background: var(--soft); font-weight: 700; min-height: 1.9rem; min-width: 1.9rem; }
 .column .plan-moves .plan-over + .plan-budget { margin-top: 0.8rem; }
-.column .plan-moves .plan-out { margin: 0.4rem 0 1rem; }
+.column .plan-moves .plan-out { margin: 0.4rem 0 0; }
 .column .step-build.missing, .widget.offer .step-build.missing { color: var(--awaiting); }
 .column .step-failures h3, .widget.offer .step-failures h3 { color: var(--failed); }
 .column .step-failures h3.mended, .widget.offer .step-failures h3.mended { color: var(--awaiting); }
@@ -1191,18 +1193,28 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .step-failures .step-mend { overflow-wrap: anywhere; }
 .column .step-failures .failure-note { overflow-wrap: anywhere; white-space: pre-wrap; }
 .column .step-failures li .failure-note, .column .step-failures li .muted { display: block; }
-.column .step-marks { display: flex; flex-wrap: wrap; gap: 0.35rem; list-style: none; margin: 1rem 0; padding: 0; }
-.column .step-mark { align-items: center; background: transparent; border: 2px solid var(--status, var(--waiting)); border-radius: 50%; color: var(--status, var(--waiting)); cursor: pointer; display: inline-flex; font-size: 0.8rem; font-weight: 700; height: 1.9rem; justify-content: center; padding: 0; width: 1.9rem; }
-.column .step-mark.passed { background: var(--status); color: var(--bg, #fff); }
-.column .step-mark.dropped { opacity: 0.6; text-decoration: line-through; }
-.column .step-mark.inside { outline: 2px dotted var(--awaiting); outline-offset: 2px; }
-.column .plan-moves .plan-budget .meter { flex: 1 1 8rem; }
+.column .plan-steps { margin: 1rem 0; }
+.column .plan-steps h3 { margin: 1rem 0 0.4rem; text-transform: none; }
+.column .plan-steps summary { cursor: pointer; margin: 1rem 0 0.4rem; }
+.column .plan-steps summary h3 { display: inline; margin-right: 0.5rem; }
+.column .plan-steps ul { display: flex; flex-direction: column; gap: 0.25rem; list-style: none; margin: 0; padding: 0; }
+.column .step-row { align-items: baseline; background: transparent; border-left: 3px solid var(--status, var(--waiting)); display: flex; gap: 0.5rem; padding: 0.35rem 0.5rem; text-align: left; width: 100%; }
+.column .step-row:hover { background: var(--soft); }
+.column .step-said { display: flex; flex: 1; flex-direction: column; gap: 0.1rem; min-width: 0; }
+.column .step-row .step-title { overflow-wrap: anywhere; }
+.column .step-row.dropped .step-title { color: var(--muted); text-decoration: line-through; }
+.column .step-facts { display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0 0.7rem; overflow-wrap: anywhere; }
+.column .step-state { font-weight: 600; white-space: nowrap; }
+.column .step-state svg { height: 0.95em; vertical-align: -0.12em; width: 0.95em; }
+.column .step-state .sign-back { fill: var(--status, var(--waiting)); }
+.column .step-state .sign-shape { fill: none; stroke: var(--panel); stroke-linecap: round; stroke-width: 1.6; }
+.column .step-inside { color: var(--awaiting); }
+.column .step-yours, .column .step-spends, .column .step-after { color: var(--muted); }
 .column .plan-moves .plan-refusals { color: var(--failed); margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
 .column .plan-moves p.problem { display: inline-block; margin: 0 0 0.4rem; }
 .column .plan-moves :is(.plan-carried, .plan-skipped) { margin: 0 0 0.8rem; padding-left: 1.2rem; overflow-wrap: anywhere; }
-.column .plan-moves .plan-asks { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.8rem; margin: 0 0 0.8rem; }
-.column .plan-moves .plan-asks dd { margin: 0; overflow-wrap: anywhere; }
-.column .plan-moves .plan-account ul { margin: 0.3rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.column .plan-moves :is(.plan-account, .plan-territory) ul { margin: 0.3rem 0 0; padding-left: 1.2rem; overflow-wrap: anywhere; }
+.column .plan-moves .plan-branch { margin: 0 0 0.8rem; }
 /* The status colour is the verdict's alone, and the edge of an answer that has no verdict. */
 .column .plan-moves .plan-answer, .bar-answer .plan-answer, .widget.offer .plan-answer { border: 1px solid var(--line); border-radius: 8px; margin: 0.8rem 0; overflow-wrap: anywhere; padding: 0.6rem 0.9rem; }
 .column .plan-moves .plan-answer.plain, .bar-answer .plan-answer.plain, .widget.offer .plan-answer.plain { border-left: 4px solid var(--status); white-space: pre-wrap; }
@@ -1210,8 +1222,6 @@ code.address { background: var(--soft); border-radius: 4px; color: var(--muted);
 .column .plan-moves .plan-answer-facts dt, .bar-answer .plan-answer-facts dt, .widget.offer .plan-answer-facts dt { color: var(--muted); }
 .column .plan-moves .plan-answer-facts dd, .bar-answer .plan-answer-facts dd, .widget.offer .plan-answer-facts dd { margin: 0; unicode-bidi: isolate; }
 .column .plan-moves .plan-answer ul, .bar-answer .plan-answer ul, .widget.offer .plan-answer ul { margin: 0.5rem 0 0; padding-left: 1.2rem; }
-.column .plan-moves .plan-answer details.about, .bar-answer .plan-answer details.about, .widget.offer .plan-answer details.about { margin: 0.5rem 0 0; }
-.column .plan-moves .plan-answer details li, .bar-answer .plan-answer details li, .widget.offer .plan-answer details li { white-space: pre-wrap; }
 /* It does not shrink: the conversation beneath gives way, however long it is. */
 .bar-answer { flex: none; max-height: 35vh; max-height: 35dvh; overflow-y: auto; }
 .bar-answer-head { align-items: center; display: flex; gap: 0.5rem; justify-content: space-between; }

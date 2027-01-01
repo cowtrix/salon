@@ -9,10 +9,11 @@
     var address = plan.Address;
     var runs = plan.Runs;
     var whole = Step is null;
-    // Without moves only the landing is drawn, with its evidence: nothing else here reads or sends a command.
+    // Without moves only the landing, with its evidence, and the letters of the steps that wait or failed are drawn:
+    // nothing else here reads or sends a command.
     var moving = Moves is not null;
     var full = whole && moving;
-    var shownLanding = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
+    var shownLanding = runs && plan.Landing is { } shown && (whole || shown.Gate == Step) ? shown : null;
     var asksAgain = plan.AsksAgain is { } withdrawn && (whole || withdrawn.Gate == Step) ? withdrawn : null;
     var checks = moving && runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
     var doing = moving && (whole || checks?.UnderWay is not null) ? (Held ? plan.Doing?.UnderPause() : plan.Doing) : null;
@@ -26,12 +27,15 @@
     var tried = here.Where(one => one.Failures.Count > 0).ToList();
     // So is whether the running build holds what is to be tried.
     var built = here.Where(one => one.Build is not null).ToList();
-    var unmarked = plan.Steps.SelectMany(one => one.Parts.Prepend(one)).Where(one => plan.LeftToYou.Contains(one.Letter)).ToList();
-    var leftFailed = plan.LeftFailed;
+    // Of a landed plan, what is left to the person; of one that runs, the turns that have come and what has failed.
+    var marks = whole && (runs || plan.Landed) ? plan.Steps.SelectMany(one => one.Parts.Prepend(one)).ToList() : [];
+    var waiting = marks.Where(one => plan.Landed ? plan.LeftToYou.Contains(one.Letter) && !one.Failed : one.YourTurn && one.Parts.Count == 0).ToList();
+    var failing = marks.Where(one => one.Failed && (!plan.Landed || plan.LeftToYou.Contains(one.Letter))).ToList();
+    var spent = runs ? plan.Spent : null;
     var busy = State.Busy;
 }
 
-@if (full || shownLanding is not null || asksAgain is not null || checks is not null || latest is not null || answered is not null || yours || tried.Count > 0 || built.Count > 0 || (moving && Message is not null))
+@if (full || waiting.Count > 0 || failing.Count > 0 || shownLanding is not null || asksAgain is not null || checks is not null || latest is not null || answered is not null || yours || tried.Count > 0 || built.Count > 0 || (moving && Message is not null))
 {
 <div class="plan-moves">
     @if (moving)
@@ -93,71 +97,41 @@
         </section>
     }
 
-    @if (full && unmarked.Count > leftFailed.Count)
+    @if (waiting.Count > 0)
     {
         <section class="plan-left" aria-label="Waiting on you">
-            <h3>Landed, waiting on you</h3>
-            <ul>
-                @foreach (var step in unmarked.Where(one => !leftFailed.Contains(one.Letter)))
+            <h3>@(plan.Landed ? "Landed, waiting on you" : "Waiting on you")</h3>
+            <ul class="step-letters">
+                @foreach (var step in waiting)
                 {
-                    <li><b>@step.Letter</b> @step.Title</li>
+                    <li @key="step.Letter">@LetterButton(step.Letter)</li>
                 }
             </ul>
         </section>
     }
 
-    @if (full && leftFailed.Count > 0)
+    @if (failing.Count > 0)
     {
         <section class="plan-left plan-failed" aria-label="Failed">
             <h3>Failed</h3>
-            <ul>
-                @foreach (var step in unmarked.Where(one => leftFailed.Contains(one.Letter)))
+            <ul class="step-letters">
+                @foreach (var step in failing)
                 {
-                    <li><b>@step.Letter</b> @step.Title</li>
+                    <li @key="step.Letter">@LetterButton(step.Letter)</li>
                 }
             </ul>
         </section>
     }
 
-    @if (full && plan.Unapproved)
+    @if (full && plan.Unapproved && plan.Refusals.Count > 0)
     {
         <section class="plan-approval" aria-label="Approval">
-            @if (plan.Refusals.Count > 0)
-            {
-                <ul class="plan-refusals" aria-label="Refused for">
-                    @foreach (var refusal in plan.Refusals)
-                    {
-                        <li>@refusal</li>
-                    }
-                </ul>
-            }
-
-            <dl class="plan-asks">
-                <dt>Territory</dt>
-                <dd>@(plan.Territory.Count > 0 ? string.Join(", ", plan.Territory) : "None")</dd>
-                @if (plan.Budget is { } budget)
+            <ul class="plan-refusals" aria-label="Refused for">
+                @foreach (var refusal in plan.Refusals)
                 {
-                    <dt>Budget</dt>
-                    <dd tabindex="0" @attributes="Tip.On(Format.TokensTip(budget, WeightedTip))">@Format.ShortTokens(budget)</dd>
+                    <li>@refusal</li>
                 }
-                @if (plan.WorkedOut is { } worked)
-                {
-                    <dt>Worked out</dt>
-                    <dd tabindex="0" @attributes="Tip.On(worked.Total is { } figure ? Format.TokensTip(figure, WeightedTip) : WeightedTip)">@(worked.Total is { } total ? Format.ShortTokens(total) : "None")</dd>
-                }
-            </dl>
-            @if (plan.WorkedOut is { } reckoned)
-            {
-                <details class="about plan-account" open="@(reckoned.Total is null && plan.Budget is null)">
-                    <summary @attributes="Tip.On(reckoned.Total is { } figured ? Format.TokensTip(figured) : null)">How it is worked out <span class="count">@(reckoned.Total is { } sum ? Format.ShortTokens(sum) : "None")</span></summary>
-                    <ul>
-                        @foreach (var line in reckoned.Account())
-                        {
-                            <li>@line</li>
-                        }
-                    </ul>
-                </details>
-            }
+            </ul>
         </section>
     }
 
@@ -171,7 +145,7 @@
         <section class="plan-landing" aria-label="Landing" data-landing="@repository @address @landing.Gate">
             @if (whole)
             {
-                <h3>Landing at gate @landing.Gate @StepTitles.Of(landing.Text)</h3>
+                <h3>Landing at gate @landing.Gate</h3>
                 @if (StepTitles.Beneath(landing.Text) is { Length: > 0 } beneath)
                 {
                     <LongText @key="(address, landing.Gate, landing.Commit)" Title="Landing" Text="@beneath" Repository="@Plan.Repository" />
@@ -281,26 +255,91 @@
             <ul>
                 @foreach (var over in Over)
                 {
-                    <li @key="over.Letter"><b>@over.Letter</b> @over.Title · <span @attributes="Tip.On(WeightedTip)"><TokenCount Count="over.OverEstimate ?? 0" Note="@WeightedTip" /> tokens</span></li>
+                    <li @key="over.Letter">@LetterButton(over.Letter) <span @attributes="Tip.On(WeightedTip)"><TokenCount Count="over.OverEstimate ?? 0" Note="@WeightedTip" /> tokens</span></li>
                 }
             </ul>
         </section>
     }
 
-    @if (full && runs && plan.Spent is { } spent)
+    @* The budget, and under it the territory and branch, stand here alone and last, so that the plan's steps follow. *@
+    @if (full && (plan.Unapproved || spent is not null))
     {
-        <div class="commands plan-budget" role="group" aria-label="Budget">
-            <b tabindex="0" @attributes="Tip.On(WeightedTip)">Budget</b>
-            <UsageMeter Used="spent.Used" Limit="spent.Budget" Label="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" Tip="@BudgetTip(spent)" />
+        <div class="plan-budget" role="group" aria-label="Budget">
+            <p>
+                <b tabindex="0" @attributes="Tip.On(WeightedTip)">Budget</b>
+                @if (spent is not null)
+                {
+                    <span>
+                        <TokenCount Count="spent.Used" Note="@WeightedTip" /> tokens used
+                        @if (spent.Budget > 0)
+                        {
+                            <span>of <TokenCount Count="spent.Budget" Note="@WeightedTip" /> · <TokenCount Count="spent.Left" Note="@WeightedTip" /> left</span>
+                        }
+                    </span>
+                }
+                else if ((plan.Budget ?? plan.WorkedOut?.Total) is { } asked)
+                {
+                    <span><TokenCount Count="asked" Note="@WeightedTip" /> tokens</span>
+                }
+                else
+                {
+                    <span>None</span>
+                }
+            </p>
+            @if (spent is not null)
+            {
+                @if (spent.Budget > 0)
+                {
+                    <UsageMeter Used="spent.Used" Limit="spent.Budget" Label="@($"{Number(spent.Used)} of {Number(spent.Budget)} tokens used")" Tip="@BudgetTip(spent)" />
+                }
+                @if (spent.Out)
+                {
+                    <dl class="facts plan-out" aria-label="Out of budget">
+                        <div><dt>Left to do</dt><dd>@plan.Steps.Count(one => one.State is not (PlanStepState.Done or PlanStepState.Dropped))</dd></div>
+                        <div><dt>Kept</dt><dd>@plan.Steps.Count(one => one.State == PlanStepState.Done)</dd></div>
+                    </dl>
+                }
+            }
+            else if (plan.WorkedOut is { } worked)
+            {
+                @* The steps' total stands beside a budget the document names; without one it is the budget itself, above. *@
+                var beside = plan.Budget is null ? null : worked.Total;
+                <details class="about plan-account" open="@(plan.Budget is null && worked.Total is null)">
+                    <summary @attributes="beside is { } exact ? Tip.On(Format.TokensTip(exact, WeightedTip)) : null">@(plan.Budget is null ? "How it is worked out" : "What its steps come to")@(beside is { } total ? $": {Format.ShortTokens(total)} tokens" : "")</summary>
+                    <ul>
+                        @* An account closes with its total, which is not repeated, or with why there is none, which is said. *@
+                        @foreach (var line in worked.Total is null ? worked.Account() : worked.Account().SkipLast(1))
+                        {
+                            <li>@line</li>
+                        }
+                    </ul>
+                </details>
+            }
         </div>
-        @if (spent.Out)
+    }
+
+    @if (full)
+    {
+        @if (plan.Territory.Count > 0)
         {
-            var left = plan.Steps.Where(one => one.State is not (PlanStepState.Done or PlanStepState.Dropped)).Select(one => one.Letter).ToList();
-            var kept = plan.Steps.Where(one => one.State == PlanStepState.Done).Select(one => one.Letter).ToList();
-            <dl class="facts plan-out" aria-label="Out of budget">
-                <div><dt>Left to do</dt><dd>@left.Count@(left.Count > 0 ? $" · {string.Join(", ", left)}" : "")</dd></div>
-                <div><dt>Kept</dt><dd>@kept.Count@(kept.Count > 0 ? $" · {string.Join(", ", kept)}" : "")</dd></div>
-            </dl>
+            <details class="about plan-territory" open="@plan.Unapproved">
+                <summary>Territory</summary>
+                <ul>
+                    @foreach (var path in plan.Territory)
+                    {
+                        <li><code>@path</code></li>
+                    }
+                </ul>
+            </details>
+        }
+        else if (plan.Unapproved)
+        {
+            <dl class="facts"><div><dt>Territory</dt><dd>None</dd></div></dl>
+        }
+
+        @if (!plan.Unapproved)
+        {
+            <dl class="facts plan-branch"><div><dt>Branch</dt><dd><code>@address.Branch</code></dd></div></dl>
         }
     }
 </div>
@@ -332,6 +371,10 @@
 
     [Parameter, EditorRequired]
     public PlanMoveState State { get; set; } = default!;
+
+    /// <summary>Selects a step by its letter, where a letter drawn for the plan is pressed.</summary>
+    [Parameter]
+    public EventCallback<string> OnStep { get; set; }
 
     /// <summary>What a task of a mend is shown as, from its id: its address where the page holds the task.</summary>
     [Parameter]
@@ -373,6 +416,12 @@
 
     private void OnMoved() => _ = InvokeAsync(StateHasChanged);
 
+    /// <summary>A step's letter, which selects the step; a part's selects the step it is of, as a part has no node.</summary>
+    private RenderFragment LetterButton(string letter) => __builder =>
+    {
+        <button type="button" class="step-letter step-go" aria-label="@($"Step {letter}")" @onclick="() => OnStep.InvokeAsync(letter.Split('.')[0])">@letter</button>
+    };
+
     private static string WhoWhen(StepFailure failure) => failure.By.Length > 0 ? $"{failure.By} · {Format.Day(failure.At)}" : Format.Day(failure.At);
 
     /// <summary>Evidence needs no Desk and no command, so it is offered wherever a landing waits.</summary>
@@ -393,9 +442,8 @@
         _ => "for the landing",
     };
 
-    private static Tip BudgetTip(PlanSpent spent) => spent.Budget > 0
-        ? Tip.Titled(WeightedTip, new TipRow("Used", Number(spent.Used)), new TipRow("Limit", Number(spent.Budget)), new TipRow("Left", Number(spent.Left)))
-        : Tip.Titled(WeightedTip, new TipRow("Used", Number(spent.Used)));
+    private static Tip BudgetTip(PlanSpent spent) =>
+        Tip.Titled(WeightedTip, new TipRow("Used", Number(spent.Used)), new TipRow("Limit", Number(spent.Budget)), new TipRow("Left", Number(spent.Left)));
 
     private static string Number(long tokens) => tokens.ToString("N0", System.Globalization.CultureInfo.InvariantCulture);
 }

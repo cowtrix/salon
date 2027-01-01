@@ -50,17 +50,18 @@ public class PlanResultTests
     private static string Fact(PlanResult result, string name) => Assert.Single(result.Facts, f => f.Name == name).Value;
 
     [Fact]
-    public async Task An_approval_gives_steps_budget_and_branch_apart_from_territory_and_calculation_and_a_refusal_gives_why()
+    public async Task An_approval_answers_with_a_verdict_alone_and_keeps_its_parts_in_its_message_and_a_refusal_gives_why()
     {
         using var repo = Committed("Territory: src/**, tests/**\n\n" + Text);
 
-        var approved = (await Moves(repo).ApprovePlanAsync("repo", One, 50_000)).Plan!;
+        var outcome = await Moves(repo).ApprovePlanAsync("repo", One, 50_000);
+        var approved = outcome.Plan!;
 
         Assert.Equal(("Approved", PlanStanding.Done), (approved.Verdict, approved.Standing));
-        Assert.Equal(("4", "50,000", "tst/pl-1"), (Fact(approved, "Steps"), Fact(approved, "Budget"), Fact(approved, "Branch")));
-        Assert.Equal(["src/**", "tests/**"], approved.Details.Single(d => d.Title == "Territory").Lines);
-        Assert.NotEmpty(approved.Details.Single(d => d.Title == "Budget calculation").Lines);
+        Assert.Empty(approved.Facts);
         Assert.Empty(approved.Warnings);
+        Assert.Contains("4 steps, 50000 weighted tokens, on branch tst/pl-1.", outcome.Message);
+        Assert.Contains("src/**, tests/**", outcome.Message);
 
         var again = await Moves(repo).ApprovePlanAsync("repo", One, 50_000);
         Assert.Equal(PlanStanding.Failed, again.Plan!.Standing);

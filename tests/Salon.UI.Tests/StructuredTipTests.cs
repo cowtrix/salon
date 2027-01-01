@@ -96,30 +96,6 @@ public class ColumnTipTests : PlaneContext
         JsonSerializer.Deserialize<string[][]>(element.GetAttribute("data-tip-rows") ?? "[]")!.Select(r => (r[0], r[1]));
 
     [Fact]
-    public void The_steps_of_a_plan_are_each_titled_by_address_with_state_and_what_they_wait_on()
-    {
-        Open("plan-tree");
-        var plan = World.World.Nodes.First(n => n.Kind == NodeKind.Plan);
-        Session.Select(plan.Id);
-
-        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
-
-        var steps = World.World.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep).ToList();
-        var items = column.FindAll(".step-marks li > button");
-        Assert.Equal(steps.Count, items.Count);
-        foreach (var (step, item) in steps.Zip(items))
-        {
-            Assert.Equal(step.Address, item.GetAttribute("data-tip"));
-            Assert.Equal("State", Rows(item).First().Name);
-            Assert.Equal(WorldSession.StateName(step), Rows(item).First().Value);
-            Assert.Equal(NodeTips.After(World.World, step), Rows(item).Where(r => r.Name == "Waits on").Select(r => r.Value).FirstOrDefault());
-            Assert.Equal(
-                World.World.Children(step.Id).Count(n => n.Kind == NodeKind.Task) is > 0 and var tasks ? tasks.ToString() : null,
-                Rows(item).Where(r => r.Name == "Tasks").Select(r => r.Value).FirstOrDefault());
-        }
-    }
-
-    [Fact]
     public void The_tasks_of_a_step_are_each_titled_by_address_with_their_state()
     {
         Open("plan-tree");

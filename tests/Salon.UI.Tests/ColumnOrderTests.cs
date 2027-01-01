@@ -12,7 +12,7 @@ public static class ColumnOrder
     public const string Waiting = ".banner, .escalations, .plan-landing, .plan-left, .gate-quote, .widget.choose, .talk button.waits";
 
     /// <summary>Figures and findings: what comes after what waits.</summary>
-    public const string Figures = ".tabs, .step-marks, .plan-budget, .graph-frame";
+    public const string Figures = ".tabs, .plan-steps, .plan-budget, .graph-frame";
 
     /// <summary>The marks of an element that is the person's to answer must not sit in a fold, and a fold must have a summary that opens it.</summary>
     public static void Holds(IRenderedComponent<WorldColumn> cut)

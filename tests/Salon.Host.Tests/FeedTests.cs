@@ -525,6 +525,31 @@ public class FolderTaskFeedTests
     }
 
     [Fact]
+    public void A_territory_an_approved_change_gives_a_running_plan_replaces_the_one_shown()
+    {
+        using var repo = new SimulatedTestRepo();
+        const string Document = "# First\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n";
+        repo.Write("docs/salon/plans/TST-PL-1-first.md", Document);
+        repo.Commit("A plan");
+        var plan = new Address("TST", "PL", 1);
+        PlanApprovals.Approve(repo.Root, repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
+        var feed = Feed(repo);
+        feed.Open();
+
+        // The same steps and no budget added, so that the territory is all that moves.
+        new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new ChangeApproved
+        {
+            Change = 1,
+            Steps = [.. Plans.Read(plan, Document).Steps.Select(ApprovedStep.Of)],
+            Territory = ["docs/**"],
+            Commit = repo.Head(),
+        });
+        feed.Refresh();
+
+        Assert.Equal(["docs/**"], Assert.Single(feed.Plans).Plan.Territory);
+    }
+
+    [Fact]
     public async Task A_held_step_comes_to_say_no_turn_is_coming_with_nothing_of_the_plan_or_the_forks_standing_moved()
     {
         using var repo = new SimulatedTestRepo();

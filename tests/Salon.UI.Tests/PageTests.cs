@@ -205,9 +205,10 @@ public class TaskPageTests : BunitContext
         Assert.Equal("reviewed", facts["Workflow"]);
         Assert.Equal("salon/20261125-0900-reviewed", facts["Branch"]);
         Assert.Equal("aaaaaaaa to dddddddd", facts["Commits"]);
-        Assert.Matches(@"^800\s+of 1,000$", facts["Tokens"]);
         Assert.StartsWith("29 ", facts["Events"]);
         Assert.Contains("salon decide 20261125-0900-reviewed approve", page.Find(".commands").TextContent);
+        Tab(page, "Budget");
+        Assert.Matches(@"800\s+tokens used\s+of 1,000", page.Find(".panel p").TextContent);
     }
 
     [Fact]

@@ -12,6 +12,8 @@ internal sealed class FakeFeed : ITaskFeed
 
     public const string DemoPath = @"C:\work\demo";
 
+    public IReadOnlyList<RepositoryPlan> Plans { get; set; } = [];
+
     public IReadOnlyList<RepositoryView> Repositories { get; set; } = [new(Demo, DemoPath)];
 
     public string? Problem { get; set; }

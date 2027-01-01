@@ -84,11 +84,8 @@ public sealed class PlanMoves(
             $"{approved.Plan} approved: {steps} {(steps == 1 ? "step" : "steps")}, {approved.Budget} weighted tokens, on branch {approved.Branch}. Its tasks may write: {string.Join(", ", approved.Territory)}",
             .. account]))
         {
-            Plan = new PlanResult("Approved", PlanStanding.Done)
-            {
-                Facts = [new("Steps", Number(steps)), new("Budget", Number(approved.Budget), "Weighted tokens"), new("Branch", approved.Branch)],
-                Details = [new("Territory", approved.Territory), new("Budget calculation", account)],
-            },
+            // The column shows the plan's steps, budget, territory and branch, so the answer repeats none of them.
+            Plan = new PlanResult("Approved", PlanStanding.Done),
         };
     });
 

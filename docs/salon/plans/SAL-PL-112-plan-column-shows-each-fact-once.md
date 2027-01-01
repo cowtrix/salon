@@ -111,7 +111,7 @@ Specialist: friction
   draft plan that would clash with a running plan over a file is refused, and whether the long list
   is gone from the column and the command line.
   - Read: account of SAL-PL-112a
-- [ ] [[c]] {after b, SAL-PL-111c; large} **Budget, territory, branch shown once.** In
+- [x] [[c]] {after b, SAL-PL-111c; by SAL-TK-1261; large} **Budget, territory, branch shown once.** In
   `PlanCommands.razor`, the budget is drawn in one block in one place, as "The author's choices"
   says, with figures in view through `TokenCount`, which keeps exact figures reachable. Before
   approval the budget is the document's where the document names one, else the worked total; the
@@ -139,7 +139,7 @@ Specialist: friction
   approval and a budget with no figure in view.
   - Files: `src/Salon.Core/PlanView.cs`, `src/Salon.UI/**`, `src/Salon.Host/FolderTaskFeed.cs`, `src/Salon.Host/PlanMoves.cs`, `src/Salon.Mock/**`, `tests/**`, `docs/salon/styles/layout.md`, `docs/salon/manual/page.md`
   - Same file: open steps of other plans edit other parts of these files; a conflict is merged by hand.
-- [ ] [[d]] {after c; large} **Steps listed by gate.** In `WorldColumn.razor`, a list replaces the
+- [x] [[d]] {after c; by SAL-TK-1265; large} **Steps listed by gate.** In `WorldColumn.razor`, a list replaces the
   row of letters `StepMarks`, in the same place in every state of a plan. Each row is a button that
   selects its step, and holds the letter, the whole title, the state in words with an icon, and
   every wait the document gives, as "after b, c"; a wait on a choice reads "choice m". The state is
@@ -167,11 +167,13 @@ Specialist: friction
   read the list.
   - Files: `src/Salon.Core/PlanView.cs`, `src/Salon.UI/**`, `src/Salon.Mock/**`, `tests/**`, `docs/salon/styles/layout.md`, `docs/salon/manual/page.md`
   - Same file: open steps of other plans edit other parts of these files; a conflict is merged by hand.
-- [ ] [[e]] {after d; gate} **Land the step list and single budget.** Judge from the two accounts whether every
-  step is in the list with its title and state, whether each fact of a plan and a task has one
-  home, and whether the author looked at the column at desk width and on a phone.
+- [x] [[g]] {after d; by SAL-TK-1271; small} **Steps' total beside a named budget.** In `PlanCommands.razor`, where a plan not approved names its own budget and a total is worked out from its steps, the fold "What its steps come to" gives that total, the owner's share included, in view in its summary, so that the person need not add two lines to compare it with the budget asked. Where the budget is the worked total itself, the fold does not repeat it, as now. No move's answer gives details any more, so `PlanResult.Details` and `PlanDetail` are removed from `src/Salon.UI/ITaskCommands.cs`, with the fold that draws them in `PlanAnswer.razor` and its styles in `salon.css`; facts, warnings and the next step stay. `docs/salon/manual/page.md` loses its sentence on when a detail is open, and it and `docs/salon/styles/layout.md` say that the fold gives the steps' total beside a budget the document names. Tests in `tests/Salon.UI.Tests/PlanColumnTests.cs` catch the total missing beside a named budget and the total shown twice where it is the budget.
+  - Files: `src/Salon.UI/Components/PlanCommands.razor`, `src/Salon.UI/Components/PlanAnswer.razor`, `src/Salon.UI/ITaskCommands.cs`, `src/Salon.UI/wwwroot/salon.css`, `tests/Salon.UI.Tests/PlanColumnTests.cs`, `tests/Salon.Host.Tests/PlanResultTests.cs`, `docs/salon/manual/page.md`, `docs/salon/styles/layout.md`
+  - Same file: open steps of other plans edit other parts of these files; a conflict is merged by hand.
+- [x] [[e]] {after d, g; gate} **Land the step list and single budget.** Judge from the three accounts whether every step is in the list with its title and state, whether each fact of a plan and a task has one home, whether a budget the document names stands beside what its steps come to, and whether the author looked at the column at desk width and on a phone.
   - Read: account of SAL-PL-112c
   - Read: account of SAL-PL-112d
+  - Read: account of SAL-PL-112g
 - [ ] [[f]] {after e; human} **Read three plans in the column.** On the installed build, open on the
   computer and on a phone a plan that waits for approval, a running plan and a plan at a gate. Say
   whether the steps and the order of work can be read, and name any fact that stands twice.

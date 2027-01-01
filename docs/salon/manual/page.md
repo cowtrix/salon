@@ -680,15 +680,15 @@
   Resume owner, where the owner is paused or held, and under "More", Pause owner and Abort owner.
 - **A plan's move is answered below the toolbar,** on the plan and on the step it was made
   from, and the answer stays with the plan while something else is selected. A verdict
-  alone takes the status's colour. Approving gives the steps, the weighted budget and the
-  branch as fields, with each detail (`Territory`, `Budget calculation`) open where it has
-  five lines or fewer and otherwise folded with its line count. A landing says whether it
-  landed, waits for the server to merge it, or was not merged. Warnings and what to do next
-  are never folded. Where a landing, a step marked done or a change approved leaves the plan
-  finished and salon cannot move it to `docs/salon/plans/done/`, the answer says why as a
-  warning. Any other answer is its whole message, with its line breaks. The answer to a change
-  decided in the bar is shown in the bar, above the conversation and under the plan's address,
-  and stays there when the approval finishes the plan, until it is closed.
+  alone takes the status's colour. Approving gives its verdict, warnings and what to do next,
+  and no fields, since the column holds the steps, the budget, the territory and the
+  branch. A landing says whether it landed, waits for the server to merge it, or was not
+  merged. Warnings and what to do next are never folded. Where a landing, a step marked done
+  or a change approved leaves the plan finished and salon cannot move it to
+  `docs/salon/plans/done/`, the answer says why as a warning. Any other answer is its whole
+  message, with its line breaks. The answer to a change decided in the bar is shown in the bar,
+  above the conversation and under the plan's address, and stays there when the approval
+  finishes the plan, until it is closed.
 - **A proposal's card shows its `PR` address** (`SAL-PR-n`) as a small label beside its
   name, open, approved or declined. A proposal in an older log, whose id is a `TK` id or
   `P1`, shows none.
@@ -712,7 +712,7 @@
   shows it on the heading. The `long-history` scene shows it.
 - **A Desk's column** draws, from the top: the Desk's own problem, a failed read of its notes,
   a failed read of the merge queues, what the Desk is doing, and the counts that are not zero:
-  finished tasks, Specialists and boards, with the latest commit. Below are its lists, each in a
+  finished tasks, Specialists and boards. Below are its lists, each in a
   tab: Waiting on you, Tasks, Merge queue, Plans, Notes and Commits. What is above the tabs is
   drawn whichever tab is shown. A tab says how many entries it holds, and one with none is left
   out; with none at all there are no tabs. Where nothing has been chosen the first tab is
@@ -753,8 +753,8 @@
   facts in one line, what waits on the person, then figures and findings, then what is folded
   away. The line has the workflow, branch, for a task waiting in a merge queue its place and the
   branch it merges into, and start time, a long branch cut short with an ellipsis (the line of a
-  waiting task wraps), and opens in place into the facts grouped as repository, timing and usage.
-  Open, the line is only "Task facts" with the collapse control (named "Collapse task facts"),
+  waiting task wraps), and opens in place into the facts grouped as repository and timing, with
+  usage only for a task that sent a search. Open, the line is only "Task facts" with the collapse control (named "Collapse task facts"),
   and each value is shown once, the branch whole, wrapping, and selected whole by one click for
   copying. A task, its steps and its attempts show it once,
   and it stays open while one of them is selected. A plan step with only one task has no view
@@ -767,12 +767,36 @@
   column. A server that takes no commands draws the `.waits` button for a change alone. Folded,
   each opened by its summary: a task's facts and a Desk's notes and commits. A Desk's column is
   ordered as above. The note left for a plan's owner opens in a dialog from a `Notes for the
-  owner` button; a note that cannot be read shows why in its place. A plan's steps are a row of
-  small marks, each a letter named, as a tip and to a screen reader, with its state in words;
-  a choice is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
-  and what is kept, as counts and step letters. Directly above the meter, or where it would
-  stand in a plan with none, "Over estimate" lists each step over its estimate with its letter,
-  title and how many weighted tokens over; it is never folded. A step's amount is the most that
+  owner` button; a note that cannot be read shows why in its place. A plan's steps are one
+  list below its budget, in every state of the plan. A row is a button that selects its step,
+  and holds the letter, the whole title, the state in words with an icon, "waiting inside",
+  "yours" on a `human` step and "spends" on a step that spends, and every wait the document
+  gives, as "after b, c", a wait on a choice reading "choice m". Rows stand under "Lands at
+  gate d", the gate's own row among them, none above a row of its group that it waits on. A
+  step that no gate lands is under "After gate d", below the last gate it waits on, or under
+  "No gate". A group whose gate has landed is one fold, open where a row of it waits on the
+  person or has failed. A choice is not a row, and a split step's parts are in the step's own
+  view. What waits in the steps also stands above the figures: "Waiting on you", or "Landed,
+  waiting on you" once the plan has landed, and "Failed", each step or part named by its
+  letter as a button that selects the step.
+  A fact is shown once and has one home. What may stand twice is a figure that says why work
+  stopped, a count on a tab, a letter that points at a step's row, and a tip or spoken label
+  that repeats what is drawn. A plan's budget, territory and branch are one block above its
+  steps, below what waits, the checks and "Over estimate", on the plan's view and no step's.
+  Before approval the budget is the one the document names, or else the one worked out from the
+  steps, and its working is folded. The fold is "How it is worked out", and leaves out the
+  total, which is the budget. Where the document names the figure, the fold is "What its steps
+  come to", and its line gives the steps' total, the owner's share included, closed or open,
+  with the exact figure of a shortened one in the line's tip. Where there is neither figure, the
+  fold says why and is open. Running, the block gives the tokens used, the limit and what
+  is left, with a bar, or with no limit only what is used, and out of budget what is left to do
+  and what is kept, as counts. A finished or declined plan shows no budget.
+  Territory is a fold under the budget,
+  open before approval and closed after, and the branch shows from approval on. A task's tokens
+  and budget are in its Budget tab, and a Desk's latest commit in its Commits tab. Directly above
+  the budget, or where it would stand in a plan with none, "Over estimate" lists each step over
+  its estimate with its letter, as a button that selects the step, and how many weighted
+  tokens over; it is never folded. A step's amount is the most that
   any one of its tasks is past its expected cost, a part's tasks counting for the split step.
   A step with a view of its own says "Over estimate" and the amount above its "Tasks" heading.
 - **A task's body is in tabs**, the same for a task, a step and an attempt. Above them are
@@ -887,7 +911,7 @@
   passed once merged, waits on you where the merge is held, and has failed where the task
   was declined or rejected.
 - **A plan never approved is on the page** where it has an address and is in the checkout. It
-  waits on you, with its steps, territory, budget and what approval would be refused for.
+  waits on you, with its steps, budget, territory and what approval would be refused for.
   Approve does what `salon plan approve` does. It is off while anything is refused, and
   while there is no budget to go by; Other budget gives one.
 - **A plan's choices are answered in the plan owner's conversation in the bar,** at a gate
@@ -1091,6 +1115,7 @@
   - `paused`
   - `plan-among-finished`
   - `plan-approval` (a planning task waiting at its gate with a long plan)
+  - `plan-budget` (plans to approve, running, out of budget, at a gate and landed, by their budget)
   - `plan-groups`
   - `plan-mend`
   - `plan-pair`
