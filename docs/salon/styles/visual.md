@@ -1,27 +1,61 @@
 # Visual style of salon's page
 
-**Draft, 2026-11-28.** Rules under "Holds today" describe `src/Salon.UI/wwwroot/salon.css`
-as it is. Rules under "Proposed" are the author's and wait for the person; the author has
-read the stylesheet and has not seen the page.
+Every rule here is in force for whatever a change adds or touches in
+`src/Salon.UI/wwwroot/salon.css` or the markup. Older styles that break one are no precedent:
+do not copy them.
 
-## Holds today
+## Choose a variable, never write a value
+
+The `:root` of `salon.css` holds every value a rule may choose from. A rule names a variable
+and never writes a value of its own:
+
+| What | Variables | Rule |
+|---|---|---|
+| colour | `--text`, `--muted`, `--accent`, the states and the rest | 1 |
+| family | `--sans`, `--mono` | 5 |
+| weight | `--weight-plain`, `--weight-strong`, `--weight-heavy` | 6 |
+| size of type | `--size-…` | 9 |
+| line height | `--leading`, `--leading-tight`, `--leading-none` | |
+| letter spacing | `--tracking-caps`, for uppercase only | |
+| space | `--space-1` to `--space-6` | 10 |
+| corner | `--corner-…` | 11 |
+| shadow | `--shadow-…` | 12 |
+
+- Right: `.note { color: var(--muted); font-size: var(--size-small); padding: var(--space-2); }`
+- Wrong: `.note { color: #667; font-size: 0.83rem; padding: 0.35rem; }`
+- `0`, `auto`, `inherit`, `none`, `transparent` and `currentColor` may be written. So may a
+  `calc` or a `color-mix` of variables.
+- **Where no variable fits, take the nearest.** A new one is a change to this guide: it goes in
+  `:root` and in the table of its rule here, and the task's account says why none would do. A
+  rule may set a variable for what is inside it, as a layer sets `--panel` and a state
+  `--status`, but only to another variable.
+- A value used for layout is not held to this: a width, a height, a grid's columns, a position.
+  Nor is a line's thickness, which rule 4 gives.
+
+`StyleVariableTests` holds this, and its failure names each line and the variables to choose
+from. The older declarations that still write a value are listed in
+`tests/Salon.UI.Tests/older-styles.txt`. A change that gives one of them variables deletes its
+line. No line is added.
+
+## Foundations
 
 1. **Colour is by name.** Every colour is a variable set once for light and once for dark
    in `:root`: `--bg`, `--panel`, `--text`, `--muted`, `--line`, `--soft`, `--accent`, and
    one for each state (`--waiting`, `--running`, `--awaiting`, `--passed`, `--failed`,
-   `--escalated`, `--paused`). A tint is made with `color-mix` from a variable.
+   `--escalated`, `--paused`). Text on a state's fill is `--on-state`, and on a repository's
+   hue `--on-hue`. Behind a dialog is `--scrim`. A tint is made with `color-mix` from a variable.
    - Right: `border: 1px solid color-mix(in srgb, var(--status) 45%, transparent)`
    - Wrong: `color: #b02323`
-   - Broken today: `#fff` four times, and shadows in `rgba(0, 0, 0, ...)`.
 2. **A state has one colour everywhere**: on a badge, a mark on the plane, a border.
 3. **One stylesheet.** No component has styles of its own and no element a `style`
    attribute for anything but a computed value: a meter's width, a place on the plane, a
    repository's own hue.
 4. **Lines are `1px solid var(--line)`.** A heavier line (3px or 4px, in the state's
    colour) marks state on the edge of a block.
-5. **Two type families.** The system sans for everything; `var(--mono)` for what is
+5. **Two type families.** `var(--sans)` for everything; `var(--mono)` for what is
    typed or copied: ids, addresses, paths, commands, code, diffs.
-6. **Weights are 600 and 700**, and regular.
+6. **Three weights**: `--weight-plain` (400), `--weight-strong` (600) for a name or a head,
+   `--weight-heavy` (700) for a badge, a mark or an uppercase head.
 7. **Motion is optional**: every animation and transition is off under
    `prefers-reduced-motion: reduce`.
 8. **A hint is `data-tip`**, never `title`. A test holds this.
@@ -76,28 +110,30 @@ as the agent's own. A stale one is `--muted` words with no icon. The shape of th
 words tell the two apart without colour. Neither has a border or a fill, which would read as a
 button.
 
-## Proposed
+## Scale and form
 
-9. **Six sizes of type**, where there are 31 today (`0.65rem` to `1.45rem`, and nine in
-   `px`):
+9. **Seven sizes of type.**
 
-   | Name | Size | For |
+   | Variable | Size | For |
    |---|---|---|
-   | title | 1.45rem | the page's one `h1` |
-   | heading | 1.05rem | `h2`, a panel's head |
-   | body | 1rem | prose, messages, inputs |
-   | small | 0.85rem | tables, lists, controls in a row |
-   | label | 0.8rem | a field's label, a badge |
-   | caption | 0.72rem | uppercase section heads, counts |
+   | `--size-title` | 1.45rem | the page's one `h1` |
+   | `--size-heading` | 1.05rem | `h2`, a panel's head |
+   | `--size-body` | 1rem | prose, messages, inputs |
+   | `--size-small` | 0.85rem | tables, lists, controls in a row |
+   | `--size-label` | 0.8rem | a field's label, a badge |
+   | `--size-caption` | 0.72rem | uppercase section heads, counts |
+   | `--size-inline` | 0.87em | code within a line, which follows the text it stands in |
 
-   Set as variables (`--size-small`), so a rule names a size and never a number.
-10. **Six steps of space**, where there are 15 gaps and 65 paddings today: `0.2`, `0.4`,
-    `0.6`, `0.8`, `1.2`, `1.6rem`, as `--space-1` to `--space-6`. Every gap, padding and
-    margin is one of them or zero.
-11. **Four corners**, where there are eight today: `4px` for a mark inside text (code, a
-    key), `6px` for a control, `10px` for a panel, `999px` for a pill.
-12. **Three shadows at most**, by what floats: a hint, a dropped panel, a dialog. There
-    are five today.
+   The plane's and the graph's drawn text is in units of the drawing. Those sizes get
+   variables of their own when a change first touches them.
+10. **Six steps of space**: `--space-1` to `--space-6`, which are `0.2`, `0.4`, `0.6`, `0.8`,
+    `1.2` and `1.6rem`. Every gap, padding and margin is made of them, `0` and `auto`.
+11. **Four corners**: `--corner-mark` (4px) for a mark inside text, such as code or a key,
+    `--corner-control` (6px), `--corner-panel` (10px), and `--corner-pill` (999px) for a pill
+    or a circle.
+12. **Three shadows**, by what floats: `--shadow-hint`, `--shadow-panel` for a dropped panel
+    or drawer, `--shadow-dialog`. A ring that marks focus or selection is no shadow: it is
+    `0 0 0 2px` and a colour variable.
 13. **A field is a label above its control**, the label in `label` size and `--muted`,
     `--space-1` between them and `--space-4` between fields. A read-only pair is the same
     label above its value, or label left and value right in a list of many; one form in
@@ -108,6 +144,15 @@ button.
 15. **Uppercase is for section heads only** (`h3`), never a button or a field's label.
 16. **A panel holds one subject**: head, then body, with nothing nested inside it but a
     disclosure that passes rule 17. A panel with several subjects is split into tabs.
+
+21. **Space shows grouping.** The space inside a group is smaller than the space between
+    groups. Rows of one list have one height and one gap.
+22. **Colour is for state. The accent is for the main act, the selection, focus and links.**
+    A label, a kind or a heading is never in the accent.
+23. **A loop means work is under way.** Nothing else moves without end. Any other motion
+    happens once, and explains a change.
+24. **Row states are told apart.** Hover, selection, keyboard focus and a waiting state each
+    look different, also when two fall on one row.
 
 ## LongText previews and foldouts
 

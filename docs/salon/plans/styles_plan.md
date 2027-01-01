@@ -33,6 +33,20 @@ first to stick.
 - **Icons.** "There are also many places where icons would be a better option, which lends
   credence to importing an icon pack to use." Which pack is open point 9.
 
+2027-01-01:
+
+- **The guides' rules are in force.** The human: "There's no point half-stating rules as
+  "proposed" - an agent might ignore them". `visual.md` and `audit.md` are no longer drafts, and
+  `AGENTS.md` names the guides. V4 brings the older styles to them. Rules 21 to 24 of
+  `visual.md`, 27 of `language.md` and 14 of `audit.md` come from
+  `research_notes/UX audit/unslop.md`.
+- **Every styled value is a variable.** The human: "things like font size, color, text-family,
+  all that stuff must be a set of css variables, i.e. you can't write css that just declares
+  something like an in-line color, there is a set of css variables which are colors which you
+  have to choose from. This would then apply to not just font-size, but our css variables in
+  general." `visual.md` lists the sets, `:root` has them, and `StyleVariableTests` fails a new
+  value written in a rule.
+
 ## What the code shows
 
 - **One place carries standing knowledge to an agent.** `contextFiles` in `salon.json`
@@ -179,8 +193,10 @@ Colour and form:
   dark and a second light scheme exist to prove a scheme is only its variables.
 - [ ] **V3** No colour is written outside a scheme: the four `#fff` and the shadows' `rgba`
   become variables.
-- [ ] **V4** Type sizes, spaces and corners are variables, and every rule uses one
-  (`styles/visual.md`, rules 9 to 11).
+- [ ] **V4** Type sizes, weights, line heights, letter spacing, spaces and corners are
+  variables, and every rule uses one (`styles/visual.md`, "Choose a variable, never write a
+  value"). The variables are in `:root`. Left: the 818 older declarations of
+  `tests/Salon.UI.Tests/older-styles.txt`, until that list is empty.
 - [ ] **V5** An icon pack is in the repository with its licence, an `Icon` component draws
   one by name, and the symbols typed as text today (« » × ↵ ← ↑ + ▾ ▸) are icons, each with
   a hint and a spoken name.

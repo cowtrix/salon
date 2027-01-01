@@ -1,8 +1,9 @@
 # Language style of salon
 
 Part 1 is what the page says. Part 2 is what the documents say. Part 3 is what salon tells its
-agents. Parts 1 and 2 are different styles, and part 2 must not reach the page. Rules marked
-**(holds)** described the page when this was written; the rest are what the page is to be brought to.
+agents. Parts 1 and 2 are different styles, and part 2 must not reach the page. Every
+rule is in force for whatever a change adds or touches. Rules marked **(holds)** described the
+whole page when this was written; older words that break another rule are no precedent.
 The person, 2026-11-28, of the rules and the terms: "the L3 language pass all looks good."
 Drawn from an inventory of about 565 strings in `src/Salon.UI` and the labels `Salon.Core`
 gives it.
@@ -128,6 +129,8 @@ the toolbar.
     "5 minutes ago", "1 hour ago", "2 days ago", cut and not rounded. From seven days on it
     is `yyyy-MM-dd HH:mm`. A message's exact date and time, with seconds, is in the tip.
 26. **No value is "–"**; facts on one line are separated by " · ". (holds)
+27. **A change or a comparison names what it is against**: "12k over estimate", never "+12k"
+    alone. Figures in a column use tabular numerals.
 
 ### Terms
 

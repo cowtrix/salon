@@ -234,7 +234,8 @@ public partial class LayerTests
         Assert.True(style.Success);
         var saturation = double.Parse(style.Groups[1].Value, CultureInfo.InvariantCulture) / 100;
         var lightness = double.Parse(style.Groups[2].Value, CultureInfo.InvariantCulture) / 100;
-        var ink = Declared(Body(".repo-icon"), "color");
+        Assert.Equal("var(--on-hue)", Declared(Body(".repo-icon"), "color"));
+        var ink = Declared(Body(":root"), "--on-hue");
         Assert.Matches(HexPattern(), ink);
 
         for (var hue = 0; hue < 360; hue++)

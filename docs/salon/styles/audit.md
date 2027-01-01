@@ -1,8 +1,8 @@
 # Auditing salon's page
 
-**Draft, 2026-12-08.** How a view of the page is reviewed against `visual.md` and
-`language.md`. Taken from LobeHub's ux-audit skill, read that day; the reading is
-`research_notes/UX audit/lobehub_ux_audit.md`. None of it is yet the person's.
+How a view of the page is reviewed against `visual.md`, `language.md` and `layout.md`. Drawn
+from LobeHub's ux-audit skill and from unslop by Damir Sokolovsky (@heydamir); the readings are
+in `research_notes/UX audit/`.
 
 ## Three ways of looking
 
@@ -32,8 +32,23 @@
    retry and stop beside a failure, the line that failed. Something the view should have and
    does not is a finding, though no code points to it.
 
+## Signs
+
+Look for these first. Each has been found in salon's page or its stylesheet.
+
+| Sign | Fix | Rule |
+|---|---|---|
+| A colour, size, weight, space, corner or shadow written as a value | The nearest variable of `:root` | `visual.md`, "Choose a variable, never write a value" |
+| Uppercase on a field's label or a kind | Sentence case | `visual.md` 15 |
+| A label or a kind in the accent | `--muted` | `visual.md` 22 |
+| A foldout headed only by a title | A count, a state or the first line; or no foldout | `visual.md` 17 |
+| A name or a state said twice | Once | `language.md` 0 |
+| A sentence that explains | A hint, or nothing | `language.md` 1 |
+
 ## Findings
 
+14. **How much to change is decided first.** A view that breaks no rule is left as it is. Few
+    findings are mended alone, with no new direction for the view.
 8. **Three severities.**
    - **Misleads**: a state shown wrongly, a failure shown as empty or passed, a decision or a
      typed note lost, an act that fails with no word.

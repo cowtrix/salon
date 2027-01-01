@@ -14,6 +14,8 @@
     --escalated: #8a32a8;
     --paused: #0b5f59;
     --on-state: #ffffff;
+    --on-hue: #ffffff;
+    --scrim: rgba(10, 14, 20, 0.55);
     --plane: #d8dce4;
     --plane-line: #c9ced8;
     --add-bg: #e3f6e7;
@@ -25,6 +27,34 @@
     --layer-2: #f3f5f8;
     --layer-3: #ffffff;
     --mono: ui-monospace, "Cascadia Mono", "SF Mono", Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --size-title: 1.45rem;
+    --size-heading: 1.05rem;
+    --size-body: 1rem;
+    --size-small: 0.85rem;
+    --size-label: 0.8rem;
+    --size-caption: 0.72rem;
+    --size-inline: 0.87em;
+    --weight-plain: 400;
+    --weight-strong: 600;
+    --weight-heavy: 700;
+    --leading: 1.45;
+    --leading-tight: 1.25;
+    --leading-none: 1;
+    --tracking-caps: 0.05em;
+    --space-1: 0.2rem;
+    --space-2: 0.4rem;
+    --space-3: 0.6rem;
+    --space-4: 0.8rem;
+    --space-5: 1.2rem;
+    --space-6: 1.6rem;
+    --corner-mark: 4px;
+    --corner-control: 6px;
+    --corner-panel: 10px;
+    --corner-pill: 999px;
+    --shadow-hint: 0 6px 18px rgba(0, 0, 0, 0.25);
+    --shadow-panel: 0 12px 32px rgba(0, 0, 0, 0.22);
+    --shadow-dialog: 0 18px 50px rgba(0, 0, 0, 0.35);
     /* With the column's width, leaves a skin at least half of a window 1280 pixels wide. */
     --side-width: clamp(11rem, 15vw, 17rem);
 }
@@ -62,7 +92,7 @@ body {
     margin: 0;
     background: var(--layer-0);
     color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--sans);
     line-height: 1.45;
 }
 
@@ -168,7 +198,7 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
     .bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: calc(9rem + var(--details-room, 0rem)); }
 }
 /* The panel opens over the stand-in, its box where the stand-in was. */
-.bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); max-height: min(85dvh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
+.bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-panel); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); max-height: min(85dvh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
 .bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
 .bar-panel-head { align-items: center; border-bottom: 1px solid var(--line); display: flex; flex: none; font-size: 0.85rem; gap: 0.5rem; margin: 0 -0.7rem; padding: 0 0.7rem 0.5rem; }
 .bar-target { flex: 1 1 auto; min-width: 0; overflow: hidden; }
@@ -267,7 +297,7 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .repo-icon {
     align-items: center;
     border-radius: 50%;
-    color: #ffffff;
+    color: var(--on-hue);
     display: inline-flex;
     flex: none;
     font-size: 0.8rem;
@@ -315,7 +345,7 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .machine-meter { align-items: center; display: grid; font-size: 0.68rem; gap: 0.4rem; grid-template-columns: 3.9rem 4rem; line-height: 1.2; }
 /* Above the command bar's panel, so that a press there closes this one too; below the tooltip. */
 .machine-backdrop { inset: 0; position: fixed; z-index: 21; }
-.machine-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); max-height: min(70vh, 40rem); max-height: min(70dvh, 40rem); outline: none; overflow-y: auto; padding: 0.6rem 0.7rem; position: absolute; right: 0; top: calc(100% + 0.4rem); width: 22rem; z-index: 22; }
+.machine-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-panel); max-height: min(70vh, 40rem); max-height: min(70dvh, 40rem); outline: none; overflow-y: auto; padding: 0.6rem 0.7rem; position: absolute; right: 0; top: calc(100% + 0.4rem); width: 22rem; z-index: 22; }
 .machine-panel .problem { display: block; margin: 0 0 0.5rem; overflow-wrap: anywhere; white-space: normal; }
 /* Where the command bar leaves too little room beside it, the machine goes under the name, and the bar stays as it is. */
 @media (min-width: 641px) and (max-width: 1359px) {
@@ -356,14 +386,14 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 /* Dialogs */
 
 /* The notice of a lost connection: a modal dialog, so it is in the top layer, over everything else. */
-.lost { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.3); color: inherit; max-width: calc(100vw - 2rem); padding: 0.4rem 1.6rem; text-align: center; }
-.lost::backdrop { background: rgba(10, 14, 20, 0.55); }
-.modal-backdrop { align-items: center; background: rgba(10, 14, 20, 0.55); display: flex; inset: 0; justify-content: center; position: fixed; z-index: 20; }
+.lost { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow-dialog); color: inherit; max-width: calc(100vw - 2rem); padding: 0.4rem 1.6rem; text-align: center; }
+.lost::backdrop { background: var(--scrim); }
+.modal-backdrop { align-items: center; background: var(--scrim); display: flex; inset: 0; justify-content: center; position: fixed; z-index: 20; }
 .modal {
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 12px;
-    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.35);
+    box-shadow: var(--shadow-dialog);
     display: flex;
     flex-direction: column;
     gap: 0.8rem;
@@ -478,7 +508,7 @@ html[data-measuring] * { pointer-events: auto !important; }
 .long-preview .first-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; white-space: nowrap; }
 .long-preview .icon { align-self: center; color: var(--muted); flex: none; height: 1em; margin-left: auto; width: 1em; }
 .long-preview:hover .icon { color: var(--text); }
-.modal.text-modal { color: var(--text); cursor: auto; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1rem; font-style: normal; font-weight: 400; text-align: left; white-space: normal; width: min(52rem, 94vw); }
+.modal.text-modal { color: var(--text); cursor: auto; font-family: var(--sans); font-size: 1rem; font-style: normal; font-weight: 400; text-align: left; white-space: normal; width: min(52rem, 94vw); }
 .text-modal-body { min-height: 0; overflow: auto; overscroll-behavior: contain; unicode-bidi: isolate; }
 .modal.text-modal .markdown p, .modal.text-modal .markdown ul, .modal.text-modal .markdown ol, .modal.text-modal .markdown pre { margin: 0.6rem 0 0; }
 .modal.text-modal .markdown > :first-child { margin-top: 0; }
@@ -522,7 +552,7 @@ section > h2 { margin-bottom: 0.7rem; }
 #blazor-error-ui {
     background: var(--failed);
     bottom: 0;
-    color: #fff;
+    color: var(--on-state);
     display: none;
     left: 0;
     padding: 0.6rem 1.5rem;
@@ -531,7 +561,7 @@ section > h2 { margin-bottom: 0.7rem; }
     z-index: 10;
 }
 
-#blazor-error-ui a { color: #fff; text-decoration: underline; }
+#blazor-error-ui a { color: var(--on-state); text-decoration: underline; }
 
 /* Status colours: an element with one of these classes sets --status for what is inside it. */
 
@@ -812,7 +842,7 @@ button.link:hover { text-decoration: underline; }
 
 .files { list-style: none; margin: 0; padding: 0; }
 .files li { padding: 0.12rem 0; }
-.change-kind { border-radius: 3px; display: inline-block; font-family: ui-monospace, monospace; font-weight: 700; margin-right: 0.4rem; text-align: center; width: 1.2rem; }
+.change-kind { border-radius: 3px; display: inline-block; font-family: var(--mono); font-weight: 700; margin-right: 0.4rem; text-align: center; width: 1.2rem; }
 .change-kind.added { background: var(--add-bg); color: var(--passed); }
 .change-kind.deleted { background: var(--del-bg); color: var(--failed); }
 .change-kind.edited, .change-kind.renamed, .change-kind.copied { color: var(--accent); }
@@ -926,8 +956,8 @@ button.link:hover { text-decoration: underline; }
 .picture-thumb .picture-none { display: block; font-size: 0.75rem; line-height: 1.3; max-height: 100%; overflow: hidden; padding: 0.25rem 0.4rem; }
 /* It may be drawn inside a call's line, whose small muted text is not its own. The box in it is what is seen: the
    dialog itself stays without a display of its own, so that it is hidden until it is shown. */
-.picture-dialog { background: none; border: 0; color: var(--text); cursor: auto; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 1rem; max-height: 100vh; max-height: 100dvh; max-width: 100vw; overflow: visible; padding: 0; text-align: left; white-space: normal; }
-.picture-dialog::backdrop { background: rgba(10, 14, 20, 0.55); }
+.picture-dialog { background: none; border: 0; color: var(--text); cursor: auto; font-family: var(--sans); font-size: 1rem; max-height: 100vh; max-height: 100dvh; max-width: 100vw; overflow: visible; padding: 0; text-align: left; white-space: normal; }
+.picture-dialog::backdrop { background: var(--scrim); }
 .modal.picture-box { gap: 0.6rem; max-height: 94vh; max-height: 94dvh; overflow: auto; padding: 1rem; width: min(72rem, 96vw); }
 /* One height for every picture, so that the buttons under it stay where they are. */
 .picture-view { align-items: center; display: flex; height: 70vh; height: 70dvh; justify-content: center; }
@@ -975,7 +1005,7 @@ button.link:hover { text-decoration: underline; }
 .friction-head { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0.2rem 0.7rem; }
 .friction-kind { font-weight: 600; }
 .friction-head time { font-size: 0.85rem; font-variant-numeric: tabular-nums; margin-left: auto; }
-.friction-step { font-family: var(--mono, monospace); font-size: 0.85rem; unicode-bidi: isolate; }
+.friction-step { font-family: var(--mono); font-size: 0.85rem; unicode-bidi: isolate; }
 .friction-what { margin-top: 0.15rem; }
 .friction-tests { list-style: none; margin: 0.25rem 0 0; padding: 0 0 0 0.9rem; }
 .friction-quote { border-left: 3px solid var(--line); color: var(--muted); font-style: italic; margin: 0.35rem 0 0; max-height: 9rem; overflow: auto; overflow-wrap: anywhere; padding: 0.1rem 0 0.1rem 0.75rem; unicode-bidi: plaintext; white-space: pre-wrap; }
@@ -1017,7 +1047,7 @@ button.link:hover { text-decoration: underline; }
 @media (max-width: 640px) {
     .frame { flex-direction: column; }
     /* The sidebar is a drawer over the page. */
-    .side { bottom: 0; box-shadow: 0 0 32px rgba(0, 0, 0, 0.3); left: 0; overflow-y: auto; position: fixed; top: 0; width: min(19rem, 85vw); z-index: 30; }
+    .side { bottom: 0; box-shadow: var(--shadow-panel); left: 0; overflow-y: auto; position: fixed; top: 0; width: min(19rem, 85vw); z-index: 30; }
     /* Shut, it has no box, and shows only the dialog opened from it. */
     .side:not([data-open]) { display: contents; }
     .side:not([data-open]) > :not(.modal-backdrop) { display: none; }
@@ -1026,7 +1056,7 @@ button.link:hover { text-decoration: underline; }
     .side-nav, .side-add { flex: none; }
     .side-link, .side-add, .side-notices > button, .side-notices summary { min-height: 2.75rem; }
     .side-notices { flex: none; }
-    .side[data-open] + .side-backdrop { background: rgba(10, 14, 20, 0.55); display: block; inset: 0; position: fixed; z-index: 29; }
+    .side[data-open] + .side-backdrop { background: var(--scrim); display: block; inset: 0; position: fixed; z-index: 29; }
     .menu.icon-button { align-items: center; align-self: center; display: inline-flex; gap: 0.2rem; min-height: 2.5rem; min-width: 2.5rem; justify-content: center; }
     .menu .count { margin: 0; }
     /* One thing over the page at a time: a panel held open gives way to the drawer, its dialog, the machine, the View switch, the Archive dialog and a picture's dialog. */
@@ -1093,7 +1123,7 @@ main:has(> .world) { display: flex; flex-direction: column; margin: 0; max-width
 .skins summary::-webkit-details-marker { display: none; }
 .skins summary::after { content: " \25BE"; }
 .skins summary b { color: var(--text); }
-.skins ul { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); list-style: none; margin: 0.25rem 0 0; min-width: 100%; padding: 0.25rem; position: absolute; right: 0; }
+.skins ul { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-panel); list-style: none; margin: 0.25rem 0 0; min-width: 100%; padding: 0.25rem; position: absolute; right: 0; }
 .skins a { border-radius: 6px; color: var(--text); display: block; padding: 0.25rem 0.7rem; white-space: nowrap; }
 .skins a:hover { background: var(--soft); text-decoration: none; }
 .skins a.active { font-weight: 700; }
@@ -1448,7 +1478,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .outline .row .what { flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere; }
 .outline .row.ended { opacity: 0.55; }
 .outline .row.ended .what { font-style: italic; }
-.outline .row .letter { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 700; margin-right: 0.35em; }
+.outline .row .letter { font-family: var(--mono); font-weight: 700; margin-right: 0.35em; }
 .outline .row .step-title { font-weight: 600; margin-right: 0.35em; }
 .outline .row .open { flex: none; font-size: 0.85rem; }
 .outline .group-name { color: var(--muted); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; margin: 0.7rem 0 0.2rem 0.5rem; text-transform: uppercase; }
@@ -1661,7 +1691,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 @keyframes plane-flow { to { stroke-dashoffset: -20; } }
 
 /* Hints: one element, placed by tooltip.js beside whatever has a data-tip. It never catches a pointer. */
-.tooltip { background: var(--text); border-radius: 6px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25); color: var(--bg); font-size: 0.8rem; line-height: 1.35; max-width: min(22rem, calc(100vw - 12px)); padding: 0.3rem 0.55rem; pointer-events: none; position: fixed; z-index: 100; }
+.tooltip { background: var(--text); border-radius: 6px; box-shadow: var(--shadow-hint); color: var(--bg); font-size: 0.8rem; line-height: 1.35; max-width: min(22rem, calc(100vw - 12px)); padding: 0.3rem 0.55rem; pointer-events: none; position: fixed; z-index: 100; }
 .tooltip[hidden] { display: none; }
 .tooltip-title { font-weight: 600; }
 .tooltip-row { display: flex; gap: 0.8rem; justify-content: space-between; }
