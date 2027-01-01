@@ -129,4 +129,19 @@ public class PlanOutlineTests : PlaneContext
             Assert.Contains(word, cut.Find(".row.is-fold").TextContent, StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    [Fact]
+    public void A_landed_plan_reads_as_ended_only_once_its_mend_has_ended()
+    {
+        var plan = new PlanView { Address = PlanAddress, Title = "T", Landed = true, Finished = true };
+
+        IEnumerable<string?> RowClasses(TaskView mend)
+        {
+            var world = WorldWith(plan, mend with { Repository = FakeFeed.Demo, Plan = "TST-PL-1" });
+            return Listed(world).Find($"[id='{RowId(world.Nodes.Single(n => n.Kind == NodeKind.Plan))}']").ClassList;
+        }
+
+        Assert.DoesNotContain("ended", RowClasses(Samples.Running() with { DrivenBy = 4242 }));
+        Assert.Contains("ended", RowClasses(MergeSamples.Merged()));
+    }
 }

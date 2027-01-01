@@ -1582,6 +1582,18 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .archive .label { fill: var(--muted); font-size: 40px; font-weight: 400; paint-order: stroke; stroke: var(--plane); stroke-width: 8; text-anchor: middle; }
 .plane:focus-visible:not(.pointed) .archive.focused .body { stroke: var(--accent); stroke-dasharray: 28 14; stroke-width: 16; }
 
+.followups { cursor: pointer; }
+.followups .body { fill: var(--panel); stroke: var(--muted); stroke-width: 6; }
+.followups:hover .body { stroke: var(--text); }
+.followups.awaiting .body { fill: var(--awaiting); stroke: var(--awaiting); }
+.followups.selected .body { stroke: var(--accent); stroke-width: 16; }
+.followups .glyph { fill: none; pointer-events: none; stroke: var(--text); stroke-linecap: round; stroke-linejoin: round; stroke-width: 2; }
+.followups .count { dominant-baseline: central; fill: var(--on-state); font-weight: 700; pointer-events: none; text-anchor: middle; }
+.plane:focus-visible:not(.pointed) .followups.focused .body { stroke: var(--accent); stroke-dasharray: 28 14; stroke-width: 16; }
+.followup-group h3 { margin: 0.4rem 0 0.2rem; }
+.followup-group ul { list-style: none; margin: 0; padding: 0; }
+.followup-group li { display: flex; }
+
 .link { cursor: pointer; fill: none; stroke: var(--muted); stroke-width: 2.2; transition: d 0.6s ease; }
 .link.waiting { stroke-dasharray: 3 4; opacity: 0.6; }
 .link.live { stroke: var(--running); stroke-width: 3; }

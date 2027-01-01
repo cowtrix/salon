@@ -28,10 +28,11 @@ public sealed record Bound(string Id, Box Box, bool Square);
 public sealed record Proxy(string Key, string Of, Mark Mark);
 
 /// <summary>
-/// A repository's cell, drawn as the circle that fits it and holds every mark of the repository, and its Archive
-/// control, which stands for the finished work that has no mark.
+/// A repository's cell, drawn as the circle that fits it and holds every mark of the repository, its Archive
+/// control, which stands for the finished work that has no mark, and the control of its follow-ups, which is the mark
+/// of that node and stands over the circle, outside it.
 /// </summary>
-public sealed record Region(string Repository, Box Box, Mark Archive);
+public sealed record Region(string Repository, Box Box, Mark Archive, Mark FollowUps);
 
 /// <summary>
 /// A part of the doughnut round a Desk, about (<paramref name="X"/>, <paramref name="Y"/>): a Specialist's, or that of
@@ -363,14 +364,23 @@ public sealed class PlaneLayout
         ? new Box(box.X - BoundMargin, box.Y - BoundMargin - NameHeader, box.Width + (2 * BoundMargin), box.Height + (2 * BoundMargin) + NameHeader)
         : _regions.Count == 0
         ? new Box(0, 0, SmallestRegion, SmallestRegion)
-        : Headed(_regions.Max(r => r.Box.X + r.Box.Width), _regions.Max(r => r.Box.Y + r.Box.Height));
+        : Headed(_regions.Max(r => r.Box.X + r.Box.Width), _regions.Max(r => r.Box.Y + r.Box.Height), _regions.Max(r => r.Box.Width));
 
     /// <summary>The names over the circles are larger the wider the picture that must be fitted, and the room kept for them with it.</summary>
     internal static double Headroom(double width) => Math.Ceiling(width / 24);
 
-    private static Box Headed(double width, double height)
+    /// <summary>The clear room below the control of the follow-ups, and above it up to the repository's name.</summary>
+    internal const double ControlGap = 24;
+
+    /// <summary>At least 24 screen pixels where a region of this width is fitted to a window 390 wide.</summary>
+    internal static double ControlSize(double width) => Math.Max(160, Math.Ceiling(width / 14));
+
+    /// <summary>What the control of the follow-ups takes between a region's circle and its name.</summary>
+    internal static double ControlRoom(double width) => ControlSize(width) + (2 * ControlGap);
+
+    private static Box Headed(double width, double height, double region)
     {
-        var header = Math.Max(NameHeader, Headroom(width));
+        var header = Math.Max(NameHeader, Headroom(width)) + ControlRoom(region);
         return new Box(0, -header, width, header + height);
     }
 
@@ -426,7 +436,7 @@ public sealed class PlaneLayout
             .ToList();
         // With every repository in view the names are as large as the widest row makes them, over a lower row too.
         var widest = rows.Select(row => row.Sum(cell => 2 * cell.Local.Half) + (RegionGap * (row.Length - 1))).DefaultIfEmpty().Max();
-        var gap = Math.Max(RegionGap, Headroom(widest));
+        var gap = Math.Max(RegionGap, Headroom(widest)) + ControlRoom(rows.SelectMany(row => row).Select(cell => 2 * cell.Local.Half).DefaultIfEmpty().Max());
         var y = 0d;
         foreach (var row in rows)
         {
@@ -440,7 +450,8 @@ public sealed class PlaneLayout
                     layout._marks[mark.Id] = Moved(mark, cx, cy);
                 }
 
-                layout._regions.Add(new Region(repository, new Box(x, y, size, size), Moved(local.Archive, cx, cy)));
+                var control = new Mark(WorldView.FollowUpsNodeId(repository), cx, y - ControlGap - (ControlSize(size) / 2), ControlSize(size) / 2);
+                layout._regions.Add(new Region(repository, new Box(x, y, size, size), Moved(local.Archive, cx, cy), control));
                 layout._inner[repository] = new Mark(repository, cx, cy, local.Segments[0].Outer + Clearance(local.Half));
                 foreach (var segment in local.Segments)
                 {
@@ -1148,7 +1159,7 @@ public sealed class PlaneLayout
             disc = null;
         }
 
-        var marks = _marks.Values.Concat(_regions.Select(r => r.Archive))
+        var marks = _marks.Values.Concat(_regions.SelectMany(r => new[] { r.Archive, r.FollowUps }))
             .Where(m => m.Id != from.Id && m.Id != to.Id && (disc is null || !_segments.ContainsKey(m.Id))).ToList();
         var words = Words(from.Id, to.Id);
         var least = Math.Min(length * 0.1, BowMost);
@@ -1416,7 +1427,7 @@ public sealed class PlaneLayout
         var stop = turn;
         if (other is null)
         {
-            var marks = _marks.Values.Concat(_regions.Select(r => r.Archive)).Where(m => m.Id != near.Id && m.Id != far.Id && !_segments.ContainsKey(m.Id)).ToList();
+            var marks = _marks.Values.Concat(_regions.SelectMany(r => new[] { r.Archive, r.FollowUps })).Where(m => m.Id != near.Id && m.Id != far.Id && !_segments.ContainsKey(m.Id)).ToList();
             var words = Words(near.Id, far.Id);
             var cost = (Hit: int.MaxValue, Named: int.MaxValue, Turn: double.MaxValue);
             for (var step = -63; step <= 63; step++)

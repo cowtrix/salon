@@ -15,11 +15,11 @@ public class WorldViewTests
         Assert.Single(world.Links, l => l.Kind == kind && l.From == $"demo/r/{from}" && l.To == $"demo/r/{to}");
 
     [Fact]
-    public void With_no_tasks_there_is_a_node_for_each_repository_and_its_desk_and_nothing_else()
+    public void With_no_tasks_there_is_a_node_for_each_repository_its_desk_and_its_follow_ups_and_nothing_else()
     {
         var world = World();
 
-        Assert.Equal(["demo", "demo/@desk", "gone", "gone/@desk"], world.Nodes.Select(n => n.Id));
+        Assert.Equal(["demo", "demo/@desk", "demo/@followups", "gone", "gone/@desk", "gone/@followups"], world.Nodes.Select(n => n.Id));
         Assert.Equal([NodeKind.Repository, NodeKind.Repository], world.Children(null).Select(n => n.Kind));
         Assert.Equal([NodeState.Waiting, NodeState.Failed], world.Children(null).Select(n => n.State));
         Assert.Empty(world.Links);
@@ -46,7 +46,7 @@ public class WorldViewTests
     {
         var world = WorldView.Of([new("gone", Missing: true)], [In("elsewhere", "at the gate")]);
 
-        Assert.Equal(["gone", "gone/@desk"], world.Nodes.Select(n => n.Id));
+        Assert.Equal(["gone", "gone/@desk", "gone/@followups"], world.Nodes.Select(n => n.Id));
         Assert.Equal(NodeKind.Desk, world.Find("gone/@desk")!.Kind);
         Assert.Null(world.Find("elsewhere/@desk"));
     }
@@ -65,7 +65,7 @@ public class WorldViewTests
         Assert.Equal(["author", "build", "verify", "", ""], world.Children("demo/r").Select(n => n.Role));
         Assert.Equal(["r/implement", "r/check", "r/review", "r/approve", "r/merge"], world.Children("demo/r").Select(n => n.Address));
         Assert.All(world.Children("demo/r").Where(n => n.Kind != NodeKind.Merge), n => Assert.Equal(("demo", "r", n.Label), (n.Repository, n.TaskId, n.StepId)));
-        Assert.DoesNotContain(world.Children("gone"), n => n.Kind != NodeKind.Desk);
+        Assert.DoesNotContain(world.Children("gone"), n => n.Kind is not (NodeKind.Desk or NodeKind.FollowUps));
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public class WorldViewTests
     {
         var world = World(In("elsewhere", "at the gate"));
 
-        Assert.Equal(4, world.Nodes.Count);
+        Assert.Equal(6, world.Nodes.Count);
         Assert.DoesNotContain(world.Nodes, n => n.Repository == "elsewhere");
     }
 
@@ -525,6 +525,76 @@ public class WorldViewTests
         Assert.Equal(plan.Id, world.Find("demo/r")!.Parent);
         Assert.Equal([NodeState.Passed, NodeState.Running], world.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep).Select(n => n.State));
         Assert.True(plan.WaitsInside);
+    }
+
+    private static PlanStepView Left(string letter, bool turn = true) =>
+        PStep(letter, PlanStepState.Waiting) with { Human = true, YourTurn = turn, MayMark = turn };
+
+    private static PlanView ALanded(params PlanStepView[] steps) =>
+        APlan(runs: false, steps: steps) with
+        {
+            Landed = true,
+            LeftToYou = [.. steps.SelectMany(s => s.Parts.Count > 0 ? s.Parts : [s]).Where(s => s.Human && s.State != PlanStepState.Done).Select(s => s.Letter)],
+        };
+
+    [Fact]
+    public void A_landed_plan_with_only_steps_left_to_the_person_leaves_and_each_is_a_follow_up()
+    {
+        var mended = Left("e") with { Failures = [new("e", "It did not open.", "Sam", "page", 1, default)], Mend = new StepMended { Step = "e", Failure = 1, Task = "m", Commit = "3b9c41d0" } };
+        var split = PStep("d", PlanStepState.Running) with { Parts = [PStep("d.1", PlanStepState.Done) with { Human = true }, Left("d.2")] };
+        var landed = ALanded(Left("b"), Left("c", turn: false) with { After = ["b"] }, split, mended);
+        var other = APlan(steps: [PStep("a", PlanStepState.Waiting) with { AfterElsewhere = [new StepAddress(PlanAddress, "b")] }]) with { Address = PlanAddress with { Number = 2 } };
+
+        var world = WorldView.Of(Listed, [], [new RepositoryPlan("demo", landed), new RepositoryPlan("demo", other)]);
+
+        var followUps = world.Children(WorldView.FollowUpsNodeId("demo"));
+        Assert.Equal(
+            [
+                ("TST-PL-1b", FollowUpState.Ready, null, true),
+                ("TST-PL-1c", FollowUpState.NotYetDue, null, false),
+                ("TST-PL-1d.2", FollowUpState.Ready, null, true),
+                ("TST-PL-1e", FollowUpState.Ready, "Mended, try again", true),
+            ],
+            followUps.Select(n => (n.Address!, n.FollowUp!.State, n.FollowUp.Said, n.WaitsOnHuman)));
+        var plan = world.Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+        Assert.False(world.Stays(plan));
+        Assert.Equal(followUps.Where(n => n.WaitsOnHuman).Select(n => n.Id), Waits(world));
+        Assert.DoesNotContain(plan.Id, Inside(world));
+        // Another plan's wait for one of those steps stands as it did.
+        Assert.Contains((StepId("b"), StepId("a", 2), LinkState.Waiting), Before(world));
+    }
+
+    [Theory]
+    [InlineData(Escalations.User)]
+    [InlineData(Escalations.Desk)]
+    public void A_failed_step_of_a_landed_plan_is_counted_once_at_its_follow_up(string with)
+    {
+        var failed = Up("failed-b", with, step: "b") with { Key = "failed:b:3" };
+        var failure = new StepFailure("b", "It did not open.", "Sam", "page", 3, default);
+        var step = Left("b") with { State = PlanStepState.Failed, YourTurn = false, Standing = failure, Failures = [failure] };
+
+        var world = WithPlan(ALanded(step) with { Escalations = [failed] });
+
+        var followUp = world.Find(WorldView.FollowUpNodeId("demo", "TST-PL-1b"))!;
+        Assert.Equal((FollowUpState.Failed, NodeState.Failed), (followUp.FollowUp!.State, followUp.State));
+        Assert.Equal([followUp.Id], Waits(world));
+        var plan = world.Find(WorldView.PlanNodeId("demo", PlanAddress))!;
+        Assert.False(world.Stays(plan));
+        // The escalation is still read on the plan and its step.
+        Assert.Equal([failed], plan.Escalations);
+        Assert.Equal([failed], world.Find(StepId("b"))!.Escalations);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_landed_plan_stays_while_a_mend_of_it_runs_or_waits(bool waits)
+    {
+        var mend = waits ? StoppedTask(TaskOutcome.Escalated) with { Plan = PlanAddress.ToString() } : In("demo", "mid-step") with { Plan = PlanAddress.ToString() };
+
+        var world = WithPlan(ALanded(Left("b")), mend);
+
+        Assert.True(world.Stays(world.Find(WorldView.PlanNodeId("demo", PlanAddress))!));
     }
 
     private static PlanStepView PGate(string letter, PlanStepState state) => PStep(letter, state) with { Gate = true };

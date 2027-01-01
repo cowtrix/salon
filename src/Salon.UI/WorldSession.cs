@@ -90,6 +90,15 @@ public sealed class WorldSession
 
             (string Id, bool Heading) row = (focus, OnHistory is not null);
             var at = World.Find(focus);
+
+            // A list has no row for follow-ups where there are none: it stands on the Desk beside them, or on the
+            // repository where the Desk is all it shows there, so that the arrows still lead somewhere.
+            if (at is { Kind: NodeKind.FollowUps, Parent: { } repository } && !World.Children(focus).Any())
+            {
+                var desk = !_folded.Contains(repository) && Listed(repository) is [{ Kind: NodeKind.Desk } first, _, ..] ? first.Id : null;
+                row = (desk ?? repository, false);
+            }
+
             for (var steps = 0; at is not null && steps <= World.Nodes.Count; steps++, at = Parent(at.Id))
             {
                 if (GroupOf(at) == PlanGroup.History && at.Parent is { } holder && _historyFolded.Contains(holder))
@@ -427,7 +436,7 @@ public sealed class WorldSession
         _historyFolded.RemoveWhere(id => world.Find(id) is null);
 
         // What holds a plan is opened once, when the plan is first seen, and may be closed after.
-        foreach (var plan in world.Nodes.Where(n => n is { Kind: NodeKind.Plan, Parent: not null }))
+        foreach (var plan in world.Nodes.Where(n => n is { Kind: NodeKind.Plan or NodeKind.FollowUp, Parent: not null }))
         {
             if (_plansSeen.Add(plan.Id))
             {
@@ -680,8 +689,13 @@ public sealed class WorldSession
     /// <summary>The group a plan is listed in: null for what is no plan. A plan that asks for something is never history.</summary>
     public PlanGroup? GroupOf(WorldNode node) => node.Kind != NodeKind.Plan ? null
         : NeedsAttention(node) ? PlanGroup.Attention
-        : node.Live ? PlanGroup.Active
+        : UnderWay(node) ? PlanGroup.Active
         : PlanGroup.History;
+
+    /// <summary>Whether a plan is under way: a live one, or a landed one whose mend has not ended.</summary>
+    public bool UnderWay(WorldNode plan) =>
+        // A finished plan has landed too, though its node is no longer marked Landed once nothing is left to the person.
+        plan.Live || ((plan.Landed || plan.State == NodeState.Passed) && World.Children(plan.Id).Any(n => n is { Kind: NodeKind.Task, Live: true }));
 
     /// <summary>Whether a task or a step anywhere inside a node has stalled.</summary>
     public bool StalledInside(WorldNode node) => World.Children(node.Id).Any(n => n.Stalled || StalledInside(n));
@@ -690,7 +704,9 @@ public sealed class WorldSession
         node.WaitsOnHuman || node.WaitsInside || node.Stalled || World.Children(node.Id).Any(NeedsAttention);
 
     /// <summary>As <see cref="Children"/>, in the order the list shows them: sibling plans by their group.</summary>
-    public IReadOnlyList<WorldNode> Listed(string? id) => [.. Children(id).OrderBy(n => GroupOf(n))];
+    public IReadOnlyList<WorldNode> Listed(string? id) =>
+        // A list has no row for follow-ups where there are none.
+        [.. Children(id).Where(n => n.Kind != NodeKind.FollowUps || World.Children(n.Id).Any()).OrderBy(n => GroupOf(n))];
 
     public bool HistoryShown(string id) => _history.Contains(id);
 
@@ -725,9 +741,9 @@ public sealed class WorldSession
     public bool PressListed(string key)
     {
         // The list's keys go from the row it shows the keyboard on.
-        if (ListRow is { Heading: true } shown)
+        if (ListRow is { } shown && (shown.Heading || shown.Id != Focus))
         {
-            (Focus, OnHistory) = (shown.Id, shown.Id);
+            (Focus, OnHistory) = (shown.Id, shown.Heading ? shown.Id : null);
         }
 
         switch (key)
@@ -874,8 +890,9 @@ public sealed class WorldSession
 
     /// <summary>
     /// What sits directly inside a node; null gives the repositories. A repository's Desk comes first, then its
-    /// boards, then tasks that wait on the human, other live tasks and finished ones. A task's parts keep the
-    /// workflow's order, with its boards after them. Within each of those the world's own order is kept.
+    /// boards, its follow-ups, tasks that wait on the human, other live tasks and finished ones. Follow-ups are
+    /// ready, then not yet due, then failed. A task's parts keep the workflow's order, with its boards after
+    /// them. Within each of those the world's own order is kept.
     /// </summary>
     public IReadOnlyList<WorldNode> Children(string? id) => [.. World.Children(id).OrderBy(Rank)];
 
@@ -894,6 +911,11 @@ public sealed class WorldSession
     public static string SpokenName(WorldNode node, WorldView? world)
     {
         var name = SpokenTitle(node, world);
+        if (node.Kind == NodeKind.FollowUps)
+        {
+            return name;
+        }
+
         if (node.Kind == NodeKind.Repository)
         {
             return node.State == NodeState.Failed ? $"{name}, folder missing"
@@ -946,6 +968,7 @@ public sealed class WorldSession
     public static string SpokenTitle(WorldNode node, WorldView? world) => node.Kind == NodeKind.Desk
         ? $"{KindName(node.Kind)} of {DeskRepositoryName(node, world)}".TrimEnd()
         : node.Kind == NodeKind.Merge ? $"Merge {node.Role}".TrimEnd()
+        : node.Kind == NodeKind.FollowUps ? KindName(node.Kind)
         : $"{KindName(node.Kind)} {node.Label}".TrimEnd();
 
     private static string DeskRepositoryName(WorldNode desk, WorldView? world)
@@ -979,7 +1002,13 @@ public sealed class WorldSession
     /// <summary>What is said beside the state of a plan or a step where <see cref="WorldNode.WaitsInside"/> is set.</summary>
     public const string WaitingInside = "waiting inside";
 
-    public static string KindName(NodeKind kind) => kind == NodeKind.PlanStep ? "Step" : kind.ToString();
+    public static string KindName(NodeKind kind) => kind switch
+    {
+        NodeKind.PlanStep => "Step",
+        NodeKind.FollowUp => "Follow-up",
+        NodeKind.FollowUps => "Follow-ups",
+        _ => kind.ToString(),
+    };
 
     public static string KindName(LinkKind kind) => kind switch
     {
@@ -993,6 +1022,8 @@ public sealed class WorldSession
     };
 
     public static string StateName(WorldNode node) => node.GivenUp ? "declined"
+        : node.FollowUp is { State: FollowUpState.NotYetDue } ? "not yet due"
+        : node.FollowUp is { } left ? left.State == FollowUpState.Failed ? "failed" : left.Said is { } said ? Lower(said) : "ready"
         : node.State is NodeState.Paused or NodeState.Pausing ? StateName(node.State)
         : node.Kind == NodeKind.Specialist ? SpecialistStateName(node)
         : Idle(node) ? "idle"
@@ -1038,7 +1069,7 @@ public sealed class WorldSession
     };
 
     /// <summary>A Desk with nothing to do, or a board: it has no state worth a badge.</summary>
-    public static bool Idle(WorldNode node) => node is { Kind: NodeKind.Desk or NodeKind.Board, State: NodeState.Waiting };
+    public static bool Idle(WorldNode node) => node is { Kind: NodeKind.Desk or NodeKind.Board or NodeKind.FollowUps, State: NodeState.Waiting };
 
     public static string StateName(LinkState state) => state switch
     {
@@ -1088,8 +1119,11 @@ public sealed class WorldSession
     {
         NodeKind.Desk => 0,
         NodeKind.Board when node.Parent == node.Repository => 1,
-        NodeKind.Task => node.WaitsOnHuman ? 2 : node.Stalled ? 3 : node.State == NodeState.Paused ? 5 : node.Live ? 4 : 6,
-        NodeKind.Board => 7,
+        NodeKind.FollowUps => 2,
+        // As the groups they are listed under.
+        NodeKind.FollowUp => (int?)node.FollowUp?.State ?? 0,
+        NodeKind.Task => node.WaitsOnHuman ? 3 : node.Stalled ? 4 : node.State == NodeState.Paused ? 6 : node.Live ? 5 : 7,
+        NodeKind.Board => 8,
         _ => 0,
     };
 }

@@ -85,9 +85,10 @@ public class PlanColumnTests : PlaneContext
         var step = WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b");
 
         Assert.Single(cut.FindAll(".plan-left"));
-        Assert.True(Session.World.Find(step)!.WaitsOnHuman);
+        // The plan has landed, so what waits is the follow-up and not the step.
+        Assert.True(Session.World.Find(WorldView.FollowUpNodeId(FakeFeed.Demo, $"{First}b"))!.WaitsOnHuman);
+        Assert.False(Session.World.Find(step)!.WaitsOnHuman);
         Assert.False(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!.WaitsOnHuman);
-        Assert.True(Session.World.Find(WorldView.PlanNodeId(FakeFeed.Demo, First))!.Live);
 
         await cut.InvokeAsync(() => Session.Select(step));
         cut.Render();
@@ -168,6 +169,54 @@ public class PlanColumnTests : PlaneContext
     }
 
     [Fact]
+    public async Task A_follow_up_that_is_a_part_offers_only_that_parts_moves_and_each_names_its_plan_and_part()
+    {
+        static PlanStepView Part(string letter) => Persons(letter, "Look.") with
+        {
+            // A part that has been mended may be completed, failed again or dropped.
+            Standing = Latest, Mend = new StepMended { Step = letter, Failure = Latest.Seq, Task = "20310304-0506-reviewed", Commit = "3b9c41d0e7a2" }, Failures = [Latest],
+        };
+        var cut = Column(true, new PlanView
+        {
+            Address = First,
+            Title = "T",
+            Landed = true,
+            LeftToYou = ["c.1", "c.2"],
+            Steps = [new PlanStepView { Letter = "c", Text = "Check.", State = PlanStepState.Waiting, Parts = [Part("c.1"), Part("c.2")] }],
+        });
+
+        await cut.InvokeAsync(() => Session.Select(WorldView.FollowUpNodeId(FakeFeed.Demo, $"{First}c.2")));
+        cut.Render();
+
+        Assert.Equal(["Complete step", "Fail step", "Drop step"], Buttons(cut).Where(label => label.EndsWith(" step", StringComparison.Ordinal)));
+        Complete(cut, "div");
+        Answers(cut, $"Answered: done {First}c.2 ''");
+    }
+
+    [Fact]
+    public void A_Desks_offer_to_complete_a_landed_plans_step_completes_it_and_adds_nothing_to_what_waits()
+    {
+        Column(true, new PlanView
+        {
+            Address = First,
+            Title = "T",
+            Landed = true,
+            LeftToYou = ["a"],
+            Steps = [Persons("a", "Look.")],
+        });
+        var counted = Session.World.Nodes.Count(WaitRule.Counted);
+        var cut = Draw(Offer(new PassedOffer(First, "a", null)));
+
+        Assert.Equal(["Complete step"], Offered(cut));
+        cut.Find(".toolbar button").Click();
+        cut.Find(".toolbar button.primary").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal([$"done {First}a ''"], _moves.Asked));
+        Assert.Equal(1, counted);
+        Assert.Equal(counted, Session.World.Nodes.Count(WaitRule.Counted));
+    }
+
+    [Fact]
     public async Task Dropping_a_failed_step_asks_again_needs_a_note_keeps_it_where_refused_and_closes_once_dropped()
     {
         var cut = Column(true, Tried(Latest));
@@ -203,7 +252,7 @@ public class PlanColumnTests : PlaneContext
 
         await SelectStep(cut, "b");
 
-        Assert.Equal("waiting on you", WorldSession.StateName(Session.World.Find(WorldView.PlanStepNodeId(FakeFeed.Demo, First, "b"))!));
+        Assert.True(Session.World.Find(WorldView.FollowUpNodeId(FakeFeed.Demo, $"{First}b"))!.WaitsOnHuman);
         var mend = cut.Find(".step-failures > .step-mend").TextContent;
         Assert.Contains("20261227-0900-reviewed", mend);
         Assert.Contains("3b9c41d0e7a2", mend);

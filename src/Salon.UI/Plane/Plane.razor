@@ -48,6 +48,23 @@
                                 <PlaneText Class="@(word?.Size is null ? "label" : "label sized")" Along="@doorArc" Style="@($"font-size: {PlaneIcons.N(word?.Size ?? SegmentText)}px")" Text="@(word?.Text ?? ArchiveWord)" />
                             }
                         </g>
+                        @{
+                            var control = region.FollowUps;
+                            var waits = world.Children(control.Id).Count(n => n.WaitsOnHuman);
+                        }
+                        <g class="followups @(waits > 0 ? "awaiting" : "") @(Holds(control.Id, Session.Selected) ? "selected" : "") @(Holds(control.Id, Focus) && Returned() is null ? "focused" : "")" id="@PlaneMark.ElementId(control.Id)" style="transform: translate(@(PlaneIcons.N(control.X))px, @(PlaneIcons.N(control.Y))px)"
+                           role="button" aria-haspopup="dialog" aria-label="@($"Follow-ups of {region.Repository}{(waits > 0 ? $", {waits} waiting on you" : "")}")" @onclick="() => OpenFollowUps(region.Repository)" @onclick:stopPropagation="true">
+                            <title>Follow-ups</title>
+                            <circle class="body" r="@PlaneIcons.N(control.R)" />
+                            @if (waits > 0)
+                            {
+                                <PlaneText Class="count" Hidden="true" Style="@($"font-size: {PlaneIcons.N(control.R * 1.1)}px")" Text="@waits.ToString()" />
+                            }
+                            else
+                            {
+                                <use class="glyph" href="@($"{Assets[IconSheet]}#list-checks")" x="@PlaneIcons.N(-control.R * 0.6)" y="@PlaneIcons.N(-control.R * 0.6)" width="@PlaneIcons.N(control.R * 1.2)" height="@PlaneIcons.N(control.R * 1.2)" aria-hidden="true" />
+                            }
+                        </g>
                     </g>
                 }
 
@@ -142,6 +159,10 @@
 {
     <ArchiveDialog World="World" Session="Session" Repository="@shelf" OnClosed="ArchiveClosed" />
 }
+@if (_followUps is { } left)
+{
+    <FollowUpsDialog Session="Session" Repository="@left" OnClosed="FollowUpsClosed" />
+}
 
 @code {
     /// <summary>A Desk's mark opens the bar to talk to it; any other mark selects its node.</summary>
@@ -185,6 +206,9 @@
 
     // The repository whose Archive dialog is open.
     private string? _archive;
+
+    // The repository whose follow-ups dialog is open.
+    private string? _followUps;
 
     // The Archive control the dialog was closed onto, and the focus and selection at that time: the control keeps the
     // focus until either changes, as the session has no id for it to hold.
@@ -437,7 +461,7 @@
             return wanted;
         }
 
-        if (_topView is { } top && (Session.Focus is not { } focus || (_layout.Find(focus) ?? ArchiveFor(_layout, focus)?.Archive) is not { } mark || top.Holds(mark.X, mark.Y)))
+        if (_topView is { } top && (Session.Focus is not { } focus || (_layout.Find(focus) ?? ControlFor(_layout, focus)) is not { } mark || top.Holds(mark.X, mark.Y)))
         {
             return top;
         }
@@ -470,6 +494,7 @@
         var shown = new HashSet<string>(StringComparer.Ordinal);
         foreach (var node in world.Nodes)
         {
+            // The follow-ups' node is drawn by its region, and those in it by no mark.
             if (layout.Find(node.Id) is not null && (node.Kind != NodeKind.Repository || world.Find(WorldView.DeskNodeId(node.Id)) is null))
             {
                 shown.Add(node.Id);
@@ -659,7 +684,7 @@
     /// </summary>
     private Mark? StandIn(PlaneLayout layout, string id)
     {
-        var mark = ArchiveFor(layout, id)?.Archive;
+        var mark = ControlFor(layout, id);
         for (var node = World.Find(id); mark is null && node is { Kind: not (NodeKind.Repository or NodeKind.Desk) }; node = node.Parent is { } parent ? World.Find(parent) : null)
         {
             mark = layout.Find(node.Id);
@@ -672,6 +697,15 @@
     private string? Archived() => Returned() ?? (Session.Focus is { } focus ? ArchiveFor(_layout, focus)?.Repository : null);
 
     internal static string ArchiveId(string repository) => $"archive:{repository}";
+
+    /// <summary>The region whose follow-ups control stands at the top of a layout for that node and what is in it; null for any other.</summary>
+    private Region? FollowUpsFor(PlaneLayout layout, string id) =>
+        layout.Bound is null && World.Find(id) is { Kind: NodeKind.FollowUps or NodeKind.FollowUp, Repository: { } repository } ? layout.RegionOf(repository) : null;
+
+    /// <summary>The control that stands for a thing with no mark of its own, if one does.</summary>
+    private Mark? ControlFor(PlaneLayout layout, string id) => ArchiveFor(layout, id)?.Archive ?? FollowUpsFor(layout, id)?.FollowUps;
+
+    private bool Holds(string control, string? id) => id is not null && (id == control || World.Find(id)?.Parent == control);
 
     /// <summary>The nearest thing drawn that is a node or holds it; null when nothing drawn does.</summary>
     private static string? Stand(WorldView world, HashSet<string> shown, string id)
@@ -794,7 +828,7 @@
     /// <summary>The room a name takes along its arc, a box to a letter, so that the room follows the curve.</summary>
     internal static IEnumerable<Box> NameRoom(Box box, string text, double size)
     {
-        var r = (box.Width / 2) + GapUnder(size);
+        var r = (box.Width / 2) + PlaneLayout.ControlRoom(box.Width) + GapUnder(size);
         var letter = PlaneLabels.BoxOf(new Mark("", 0, 0, 0), "x", size, 0).Width;
         for (var i = 0; i < text.Length; i++)
         {
@@ -807,17 +841,17 @@
         }
     }
 
-    /// <summary>A region with the room over its circle that its name is set in, which a view put on it must hold.</summary>
+    /// <summary>A region with the room over its circle for its follow-ups control and its name, which a view put on it must hold.</summary>
     internal static Box Headed(Box region)
     {
-        var head = PlaneLayout.Headroom(region.Width);
+        var head = PlaneLayout.Headroom(region.Width) + PlaneLayout.ControlRoom(region.Width);
         return new Box(region.X, region.Y - head, region.Width, region.Height + head);
     }
 
     /// <summary>A half circle over the top of a region's circle, left to right, a little larger than it.</summary>
     internal static string NameArc(Box box, double size = 40)
     {
-        var r = (box.Width / 2) + GapUnder(size);
+        var r = (box.Width / 2) + PlaneLayout.ControlRoom(box.Width) + GapUnder(size);
         return $"M{PlaneIcons.N(box.CentreX - r)} {PlaneIcons.N(box.CentreY)} A{PlaneIcons.N(r)} {PlaneIcons.N(r)} 0 0 1 {PlaneIcons.N(box.CentreX + r)} {PlaneIcons.N(box.CentreY)}";
     }
 
@@ -914,6 +948,8 @@
             var (key, door) = (ArchiveId(region.Repository), layout.SegmentOf(region.Archive.Id)!);
             taken.AddRange(door.Cover().Select(box => ((string?)key, box)));
             along.Add((key, door, ArchiveWord, LabelRank.Specialist));
+            var control = region.FollowUps;
+            taken.Add((PlaneMark.ElementId(control.Id), new Box(control.X - control.R, control.Y - control.R, 2 * control.R, 2 * control.R)));
         }
 
         if (_view.Width > 0)
@@ -1027,6 +1063,14 @@
 
     private void OpenArchive(string repository) => (_archive, _returned) = (repository, null);
 
+    private void OpenFollowUps(string repository)
+    {
+        (_followUps, _returned) = (repository, null);
+        Session.FocusOn(WorldView.FollowUpsNodeId(repository));
+    }
+
+    private void FollowUpsClosed(bool toControl) => (_followUps, _takeFocus) = (null, true);
+
     private void ArchiveClosed(bool toControl)
     {
         if (toControl && _archive is { } repository)
@@ -1088,6 +1132,14 @@
     private void OnKey(KeyboardEventArgs e)
     {
         var scope = Session.Scope;
+
+        // A follow-up has no mark: a focus on one is drawn on its control, so these keys go from there.
+        if (scope is null && e.Key is "Enter" or " " or "ArrowRight" or "ArrowDown" or "ArrowLeft" or "ArrowUp" && Returned() is null
+            && Session.Focus is { } held && World.Find(held) is { Kind: NodeKind.FollowUp, Parent: { } control })
+        {
+            Session.FocusOn(control);
+        }
+
         switch (e.Key)
         {
             case "Escape" when scope is not null:
@@ -1095,6 +1147,9 @@
                 break;
             case "Enter" or " " when Archived() is { } behind:
                 OpenArchive(behind);
+                break;
+            case "Enter" or " " when scope is null && Session.Focus is { } on && World.Find(on) is { Kind: NodeKind.FollowUps, Repository: { } left }:
+                OpenFollowUps(left);
                 break;
             case "ArrowRight" or "ArrowDown" when scope is null && PassControl(forward: true):
             case "ArrowLeft" or "ArrowUp" when scope is null && PassControl(forward: false):
@@ -1190,6 +1245,7 @@
 
         return Shown(World, _layout).Contains(focus) ? PlaneMark.ElementId(focus)
             : _layout.Bound is not null ? BoundId
+            : FollowUpsFor(_layout, focus) is { } over ? PlaneMark.ElementId(over.FollowUps.Id)
             : Archived() is { } behind ? ArchiveId(behind)
             : (node.Kind == NodeKind.Repository ? node.Id : node.Repository) is { } repository ? RegionId(repository)
             : null;
@@ -1231,7 +1287,7 @@
     internal static Box Frame(Box box) => new(box.X - 60, box.Y - 60 - PlaneLayout.NameHeader, box.Width + 120, box.Height + 120 + PlaneLayout.NameHeader);
 
     private Task BringIntoViewAsync(string id) =>
-        World.Find(id) is null || (_layout.Find(id) ?? ArchiveFor(_layout, id)?.Archive) is not { } mark || _view.Holds(mark.X, mark.Y) ? Task.CompletedTask : MoveToAsync(id);
+        World.Find(id) is null || (_layout.Find(id) ?? ControlFor(_layout, id)) is not { } mark || _view.Holds(mark.X, mark.Y) ? Task.CompletedTask : MoveToAsync(id);
 
     private async Task MoveToAsync(string id)
     {
@@ -1257,7 +1313,7 @@
             return scene;
         }
 
-        if (!Centre(node) && _layout.Reach(World, id) is { } own)
+        if (!Centre(node) && FollowUpsFor(_layout, id) is null && _layout.Reach(World, id) is { } own)
         {
             return own;
         }

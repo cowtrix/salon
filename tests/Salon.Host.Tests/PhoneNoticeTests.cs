@@ -432,18 +432,40 @@ public sealed class PhoneNoticeTests : IDisposable
         Assert.NotEqual(Assert.Single(Told([Held(1)])).Id, Assert.Single(Told([Held(2)])).Id);
     }
 
-    [Fact]
-    public void A_step_is_told_again_after_its_failure_is_mended()
+    private static PlanView Landed(params PlanStepView[] steps) => Running with
+    {
+        Runs = false,
+        Landed = true,
+        LeftToYou = [.. steps.SelectMany(s => s.Parts.Count > 0 ? s.Parts : [s]).Select(s => s.Letter)],
+        Steps = steps,
+    };
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_step_is_told_again_after_its_failure_is_mended(bool landed)
     {
         var failure = new StepFailure("a", "No.", "you", "", 5, default);
-        var turn = new PlanStepView { Letter = "a", Text = "Do it.", Human = true, YourTurn = true };
+        var turn = new PlanStepView { Letter = "a", Text = "Do it.", Human = true, YourTurn = true, MayMark = true };
         var failed = turn with { YourTurn = false, Standing = failure };
         var mended = turn with { Standing = failure, Mend = new StepMended { Step = "a", Failure = 5, Task = "t", Commit = "abc" } };
         Sent([]);
 
-        int[] sent = [.. new[] { turn, failed, mended, mended }.Select(step => Sent(Told([], Running with { Steps = [step] })))];
+        int[] sent = [.. new[] { turn, failed, mended, mended }.Select(step => Sent(Told([], landed ? Landed(step) : Running with { Steps = [step] })))];
 
         Assert.Equal([1, 0, 1, 0], sent);
+    }
+
+    [Fact]
+    public void A_step_or_part_told_while_its_plan_runs_is_not_told_again_when_the_plan_lands()
+    {
+        var turn = new PlanStepView { Letter = "a", Text = "Do it.", Human = true, YourTurn = true, MayMark = true };
+        var split = new PlanStepView { Letter = "b", Text = "Both.", Parts = [turn with { Letter = "b.1" }] };
+        Sent([]);
+
+        int[] sent = [Sent(Told([], Running with { Steps = [turn, split] })), Sent(Told([], Landed(turn, split)))];
+
+        Assert.Equal([2, 0], sent);
     }
 
     [Fact]

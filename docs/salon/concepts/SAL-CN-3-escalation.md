@@ -152,7 +152,9 @@ owner too. The Desk may propose a task of no plan that mends the fault, naming t
 its turn ending, as other matters do. It is held back while that proposal is open or its task is
 neither merged nor ended, so the person is asked about one thing at a time: the proposal, then
 its task. It reaches the person only where that comes to nothing (declined, withdrawn, dropped,
-ended unmerged, merged elsewhere, or unreadable). The owner, where the plan has one, is told once
+ended unmerged, merged elsewhere, or unreadable). A landed plan is different: its failed step
+waits on the person as a follow-up (SAL-CN-21) from the failure on, also while a mend is
+proposed or under way. The owner, where the plan has one, is told once
 and asked for nothing. A step failed again is a new matter, which an earlier mend neither holds
 nor ends. The matter ends once the failure no longer stands, or once a task that mends it is
 merged into the branch the plan lands into, which salon records as `stepMended`.

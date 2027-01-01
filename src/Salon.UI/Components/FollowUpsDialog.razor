@@ -1,0 +1,63 @@
+@using Microsoft.JSInterop
+
+@* One repository's follow-ups. It takes the Archive dialog's classes, by which it has that dialog's place in the
+   browser's history. The empty spans turn Tab back inside. *@
+<div class="modal-backdrop archive-backdrop followups-backdrop" @onclick="() => CloseAsync(toControl: true)" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
+    <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_close)"></span>
+    <div class="modal archive-modal" role="dialog" aria-modal="true" aria-label="Follow-ups of @Repository" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true">
+        <h2>Follow-ups of @Repository</h2>
+        <div class="archive-body" tabindex="0" @ref="_body">
+            <FollowUpList Session="Session" Repository="@Repository" OnPick="PickAsync" />
+        </div>
+        <div class="modal-foot">
+            <span class="hint"></span>
+            <button type="button" class="archive-close" @ref="_close" @onclick="() => CloseAsync(toControl: true)">Close</button>
+        </div>
+    </div>
+    <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_body)"></span>
+</div>
+
+@code {
+    private ElementReference _dialog;
+    private ElementReference _body;
+    private ElementReference _close;
+
+    [Parameter, EditorRequired]
+    public WorldSession Session { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    /// <summary>Told when the dialog is to go; true where the focus is to return to what opened it.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<bool> OnClosed { get; set; }
+
+    private async Task PickAsync(string id)
+    {
+        await CloseAsync(toControl: false);
+        Session.Select(id, open: true);
+    }
+
+    private Task CloseAsync(bool toControl) => OnClosed.InvokeAsync(toControl);
+
+    private Task OnKeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? CloseAsync(toControl: true) : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await FocusAsync(_dialog);
+        }
+    }
+
+    private static async Task FocusAsync(ElementReference element)
+    {
+        try
+        {
+            await element.FocusAsync();
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or InvalidOperationException)
+        {
+        }
+    }
+}

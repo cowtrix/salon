@@ -364,6 +364,32 @@ public class StatusCommandTests : IDisposable
     }
 
     [Fact]
+    public async Task A_landed_plan_lists_each_step_left_to_the_person_once_as_waiting_on_them()
+    {
+        var plan = new Address("TST", "PL", 1);
+        const string document = "docs/salon/plans/TST-PL-1-one.md";
+        const string text = "# Tidy the house\n\nTerritory: src/**\n\n- [x] [[a]] One.\n- [x] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Try.\n- [ ] [[d]] {after b; human} Look.\n";
+        _repo.ConfigureUserName("test");
+        _repo.Write(document, text);
+        _repo.Commit("Plan");
+        _repo.CreateBranch(plan.Branch);
+        var log = new PlanLog(_repo.Root, plan);
+        log.Append(new HardeningTests.FixedTime(Now), _ => new PlanApproved
+        {
+            Plan = plan.ToString(), Branch = plan.Branch, Document = document, Base = _repo.Head(), Into = _repo.CheckedOutBranch()!,
+            Steps = [.. Plans.Read(plan, text).Steps.Select(ApprovedStep.Of)], Budget = 1000, Territory = ["src/**"],
+        });
+        log.Append(new HardeningTests.FixedTime(Now), _ => new LandingMerged { Gate = "b", Commit = _repo.Head(), From = _repo.Head() });
+        PlanMarksDone.Fail(PlanLandings.Open(_repo.Root, _repo.Source), _repo.Source, plan, "d", PlanMarksDone.ByCommand, "It broke.", TimeProvider.System);
+
+        var (_, output) = await Status();
+
+        var line = LineOf(output, "TST-PL-1  ");
+        Assert.EndsWith(": Your step c is next; Your step d failed", line);
+        Assert.StartsWith("Waiting on you:", output);
+    }
+
+    [Fact]
     public async Task A_task_asked_for_by_address_gives_its_line_and_last_events()
     {
         Task("gate", 4, new GateOpened { StepId = "approve" });

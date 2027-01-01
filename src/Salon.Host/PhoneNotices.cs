@@ -139,7 +139,7 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
         // Tasks first, so that the stopped ones are known when the Desk's escalations are read.
         foreach (var node in world.Nodes.OrderBy(n => n.Kind == NodeKind.Task ? 0 : 1))
         {
-            if (node.Kind is not (NodeKind.Task or NodeKind.Desk or NodeKind.Specialist or NodeKind.Plan or NodeKind.PlanStep))
+            if (node.Kind is not (NodeKind.Task or NodeKind.Desk or NodeKind.Specialist or NodeKind.Plan or NodeKind.PlanStep or NodeKind.FollowUp))
             {
                 continue;
             }
@@ -148,13 +148,16 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
             var source = node.Kind == NodeKind.Specialist ? DeskFeed.SpecialistSource(key) : key;
             var repository = repositories.GetValueOrDefault(key, key);
             var view = views.GetValueOrDefault(node.Id);
-            var planId = node.Kind == NodeKind.PlanStep ? node.Parent : node.Id;
+            var followUp = node.FollowUp;
+            var planId = followUp is not null ? WorldView.PlanNodeId(key, followUp.Follows)
+                : node.Kind == NodeKind.PlanStep ? node.Parent
+                : node.Id;
             var plan = planId is null ? null : plans.GetValueOrDefault(planId);
             var name = node.Kind switch
             {
                 NodeKind.Desk => "Desk",
                 NodeKind.Task => view is null ? node.Label : NameOf(view),
-                NodeKind.Plan or NodeKind.PlanStep when plan is not null => NameOf(plan),
+                NodeKind.Plan or NodeKind.PlanStep or NodeKind.FollowUp when plan is not null => NameOf(plan),
                 _ => node.Label,
             };
 
@@ -166,7 +169,7 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 NodeKind.Plan => [DeskFeed.TalkOf(node.Id), node.Id, FolderTaskFeed.AfterOf(node.Id)],
                 _ => [DeskFeed.TalkOf(node.Id)],
             };
-            var open = node.Kind == NodeKind.PlanStep ? [] : conversation(node.Id)?.OpenWidgets.ToList() ?? [];
+            var open = node.Kind is NodeKind.PlanStep or NodeKind.FollowUp ? [] : conversation(node.Id)?.OpenWidgets.ToList() ?? [];
             foreach (var item in open)
             {
                 var about = name;
@@ -195,14 +198,17 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 continue;
             }
 
-            string[] restsOn = node.Kind == NodeKind.PlanStep ? [planId!] : [node.Id];
+            string[] restsOn = node.Kind is NodeKind.PlanStep or NodeKind.FollowUp ? [planId!] : [node.Id];
             if (plan is { Unapproved: true })
             {
                 restsOn = [.. restsOn, FolderTaskFeed.UnapprovedOf(key)];
             }
 
+            // A follow-up's turn goes by the name of its step's, so that neither a landing nor an upgrade tells it again.
+            var named = followUp is null ? node.Id : WorldView.PlanStepNodeId(key, followUp.Follows, followUp.Letter.Split('.')[0]);
+
             void Add(string id, string kind, params string[] also) =>
-                waiting.Add(new Notice($"{node.Id} {id}", source, [.. restsOn, .. also], kind, repository, name, Address("at", node.Id)));
+                waiting.Add(new Notice($"{named} {id}", source, [.. restsOn, .. also], kind, repository, name, Address("at", node.Id)));
 
             var before = waiting.Count;
             if (node.Kind == NodeKind.Task && view is not null)
@@ -284,6 +290,11 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 {
                     Add($"turn:{part.Letter}", "Your step", FolderTaskFeed.AfterOf(planId!));
                 }
+            }
+            // A failed one sends none of its own.
+            else if (followUp is { State: FollowUpState.Ready })
+            {
+                Add(followUp.Letter.Contains('.') ? $"turn:{followUp.Letter}" : "turn", "Your step", FolderTaskFeed.AfterOf(planId!));
             }
         }
 

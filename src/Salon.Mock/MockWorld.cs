@@ -1125,6 +1125,9 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     internal void LeftToYou(params string[] letters)
     {
         var plan = _plans[^1];
+        PlanStepView Left(PlanStepView s) => letters.Contains(s.Letter)
+            ? s with { Human = true, YourTurn = !s.Failed, MayMark = true }
+            : s with { Parts = [.. s.Parts.Select(Left)] };
         _plans[^1] = plan with
         {
             Plan = plan.Plan with
@@ -1135,7 +1138,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
                 EndedAt = plan.Plan.EndedAt ?? PlanEnd(plan.Plan.Address.Number),
                 LeftToYou = letters,
                 TasksUnderWay = 0,
-                Steps = [.. plan.Plan.Steps.Select(s => letters.Contains(s.Letter) ? s with { Human = true, YourTurn = !s.Failed, MayMark = true } : s)],
+                Steps = [.. plan.Plan.Steps.Select(Left)],
             },
         };
     }

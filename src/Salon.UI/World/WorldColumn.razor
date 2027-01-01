@@ -115,9 +115,9 @@
                 <p class="kind">@kind</p>
             }
 
-            @* A plan's and a plan step's labels hold what the address beside them says, so their headings do not. *@
+            @* The labels of a plan, its steps and a follow-up hold what the address beside them says, so their headings do not. *@
             @{
-                var planTitle = node is { Kind: NodeKind.Plan, Address: { } named } && node.Label.StartsWith(named, StringComparison.Ordinal)
+                var planTitle = node is { Kind: NodeKind.Plan or NodeKind.FollowUp, Address: { } named } && node.Label.StartsWith(named, StringComparison.Ordinal)
                     ? node.Label[named.Length..].Trim()
                     : null;
                 var untitled = planTitle is { Length: 0 };
@@ -279,10 +279,10 @@
             case NodeKind.Desk:
                 // A plan's tasks are beneath its steps, so the Desk counts the whole repository and not only what is directly in it.
                 var held = Session.World.Nodes.Where(n => n.Repository == node.Repository
-                    && (n.Kind is NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Specialist || (n.Kind == NodeKind.Board && n.Parent == node.Repository))).ToList();
+                    && (n.Kind is NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Specialist or NodeKind.FollowUp || (n.Kind == NodeKind.Board && n.Parent == node.Repository))).ToList();
                 var waiting = held.Where(n => n.Kind != NodeKind.Board && n.WaitsOnHuman).ToList();
                 // A plan listed as waiting is not listed again. Of the rest, those that hold something for the person come first.
-                var plans = held.Where(n => n is { Kind: NodeKind.Plan, Live: true } && !waiting.Contains(n))
+                var plans = held.Where(n => n.Kind == NodeKind.Plan && Session.UnderWay(n) && !waiting.Contains(n))
                     .OrderByDescending(n => n.WaitsInside || n.WaitingFor is not null)
                     .ToList();
                 // The tasks under way that do not wait on the person: stalled first, then paused, then running.
@@ -366,13 +366,13 @@
                             @foreach (var one in waiting)
                             {
                                 <li @key="one.Id">
-                                    @if (one.Kind is NodeKind.Plan or NodeKind.PlanStep && one.Address is { } oneAddress)
+                                    @if (one.Kind is NodeKind.Plan or NodeKind.PlanStep or NodeKind.FollowUp && one.Address is { } oneAddress)
                                     {
                                         <AddressBadge Address="@oneAddress" Session="Session" Repository="@(one.Repository ?? "")" />
                                     }
-                                    <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.Plan ? PlanTitle(one) : one.Kind == NodeKind.PlanStep ? StepTitles.Of(one.Text ?? "") : one.Label)</button>
+                                    <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@(one.Kind == NodeKind.Task ? Format.Title(one) : one.Kind == NodeKind.Plan ? PlanTitle(one) : one.Kind == NodeKind.PlanStep ? StepTitles.Of(one.Text ?? "") : one.FollowUp?.Title ?? one.Label)</button>
                                     @* A plan's state is not said by its place here: it may be not approved, or running. *@
-                                    @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan)
+                                    @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan || one.FollowUp?.Said is not null)
                                     {
                                         <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
                                     }
@@ -464,6 +464,16 @@
                 break;
             case NodeKind.Board:
                 @* Its posts are read in the command bar. *@
+                break;
+            case NodeKind.FollowUps:
+                <FollowUpList Session="Session" Repository="@(node.Repository ?? "")" OnPick="id => Session.Select(id)" />
+                break;
+            case NodeKind.FollowUp:
+                @if (node.FollowUp is { } followUp)
+                {
+                    @FollowUpSaid(node, followUp)
+                }
+
                 break;
             case NodeKind.Plan:
                 if (Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
@@ -747,6 +757,39 @@
                     }
                 </ul>
             </section>
+        }
+    };
+
+    /// <summary>What a follow-up follows, its text, and the moves, failures, mend and build line of the step or part it was made from.</summary>
+    private RenderFragment FollowUpSaid(WorldNode node, FollowUp followUp) => __builder =>
+    {
+        var from = Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address == followUp.Follows);
+        var planNode = WorldView.PlanNodeId(node.Repository ?? "", followUp.Follows);
+        <dl class="facts">
+            <div>
+                <dt>Follows</dt>
+                <dd>
+                    @if (Session.World.Find(planNode) is { } followed)
+                    {
+                        <button type="button" class="as-link follows" @onclick="() => Session.Select(planNode)">@PlanTitle(followed)</button>
+                    }
+                    else
+                    {
+                        @followUp.Follows.ToString()
+                    }
+                </dd>
+            </div>
+        </dl>
+
+        @if (StepTitles.Beneath(followUp.Text) is { Length: > 0 } beneath)
+        {
+            <div class="step-text"><LongText @key="node.Id" Title="Follow-up" Text="@beneath" /></div>
+        }
+
+        @if (from is not null)
+        {
+            <PlanCommands @key="@($"follow-up {node.Id}")" Moves="Parts.Moves" Plan="from" Held="Session.World.Find(planNode)?.PausedBy is not null" State="MovesOn(planNode)" Step="@followUp.Letter" From="@node.Id"
+                          TaskName="id => Session.World.Find(WorldView.TaskNodeId(from.Repository, id))?.Address is { Length: > 0 } address ? address : id" />
         }
     };
 

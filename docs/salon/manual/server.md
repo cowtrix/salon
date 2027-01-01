@@ -158,6 +158,10 @@ Notices when something waits:
   ([the page](page.md)), for each thing that comes to wait on you: a question, choice, proposed
   task or escalation in a chat, and a task, plan or plan step that waits. None is sent while
   reach is off.
+- A `human` step or part that a landed plan leaves open is told as a follow-up
+  ([SAL-CN-21](../concepts/SAL-CN-21-follow-up.md)), once: one already told while its plan ran is
+  not told again when the plan lands. One not yet due is not told. A failure sends no notice of
+  its own, and a mend that makes the follow-up ready again sends one.
 - A notice holds the kind of thing, the repository, and the task's or plan's name, and no other
   text of the work. A task with no name is named by its address or id, a Desk by "Desk" and a
   Specialist by its name. It also holds the address in salon that a press opens. It goes through
@@ -347,8 +351,9 @@ what is happening and what to do next.
   person's notes, and gives it a turn, on a plan that has landed too. The plan's owner, where
   there is one, is told once and asked for nothing. The Desk cannot pass or fail the step. When
   its turn ends the failure waits on the person, as an item in the Desk's conversation in the
-  command bar, until the step is marked done or dropped, or mended. A Desk that cannot take the
-  turn is treated as for any other matter passed up to it.
+  command bar, until the step is marked done or dropped, or mended. On a landed plan the step's
+  follow-up waits on the person from the failure on, also during the Desk's turn. A Desk that
+  cannot take the turn is treated as for any other matter passed up to it.
 - The Desk may offer you a press of your own at a step of a plan, told of it or not, by giving
   `pass_up` the step's full address as `about`, such as `SAL-PL-100b`: **approve** for a gate
   whose landing waits for your approval, and **complete step** for a `human` step or part that

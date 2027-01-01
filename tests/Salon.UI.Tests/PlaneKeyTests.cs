@@ -30,7 +30,8 @@ public class PlaneKeyTests : PlaneContext
         // It draws the glyph of every kind of mark that has one, and none for an attempt, which has no mark, or for the Desk or a Specialist, which have the double ring.
         var drawn = cut.FindAll(".plane-key path.glyph").Select(p => p.GetAttribute("d")!).ToList();
 
-        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Attempt or NodeKind.Desk or NodeKind.Specialist)))
+        // The follow-ups have no mark.
+        foreach (var kind in Enum.GetValues<NodeKind>().Where(k => k is not (NodeKind.Task or NodeKind.Repository or NodeKind.Plan or NodeKind.PlanStep or NodeKind.Attempt or NodeKind.Desk or NodeKind.Specialist or NodeKind.FollowUps or NodeKind.FollowUp)))
         {
             var glyph = PlaneIcons.Kind(new WorldNode { Id = "", Kind = kind });
             Assert.Contains(glyph, drawn);

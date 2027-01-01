@@ -1,0 +1,50 @@
+@* A repository's follow-ups by where they stand, a group with none left out. *@
+@{
+    var rows = Session.Listed(WorldView.FollowUpsNodeId(Repository));
+}
+@if (rows.Count == 0)
+{
+    <p class="archive-none">No follow-ups.</p>
+}
+@foreach (var group in rows.Where(n => n.FollowUp is not null).GroupBy(n => n.FollowUp!.State))
+{
+    <section class="followup-group" @key="group.Key" aria-label="@Heading(group.Key)">
+        <h3>@Heading(group.Key) <span class="count">@group.Count()</span></h3>
+        <ul>
+            @foreach (var node in group)
+            {
+                <li @key="node.Id">
+                    <button type="button" class="archive-row" @onclick="() => OnPick.InvokeAsync(node.Id)">
+                        <span class="archive-name">@node.FollowUp!.Title</span>
+                        <span class="archive-facts">
+                            <span>@node.Address</span>
+                            @if (node.FollowUp.Said is not null)
+                            {
+                                <span>@node.FollowUp.Said</span>
+                            }
+                        </span>
+                    </button>
+                </li>
+            }
+        </ul>
+    </section>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public WorldSession Session { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = "";
+
+    /// <summary>Told the id of the node whose row is pressed.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback<string> OnPick { get; set; }
+
+    internal static string Heading(FollowUpState state) => state switch
+    {
+        FollowUpState.Ready => "Ready",
+        FollowUpState.NotYetDue => "Not yet due",
+        _ => "Failed",
+    };
+}

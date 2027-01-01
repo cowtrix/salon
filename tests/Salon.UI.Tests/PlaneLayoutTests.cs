@@ -43,6 +43,7 @@ public class PlaneRegionCircleTests
         }
 
         marks.Add(region.Archive);
+        marks.Add(region.FollowUps);
         return marks;
     }
 
@@ -51,7 +52,8 @@ public class PlaneRegionCircleTests
         foreach (var region in layout.Regions)
         {
             var (cx, cy, radius) = (region.Box.CentreX, region.Box.CentreY, region.Box.Width / 2);
-            var marks = Drawn(world, layout, region);
+            // The follow-ups' control alone stands outside the circle.
+            var marks = Drawn(world, layout, region).Where(m => m.Id != region.FollowUps.Id).ToList();
             Assert.NotEmpty(marks);
             Assert.All(marks, m => Assert.True(
                 Math.Sqrt(Math.Pow(m.X - cx, 2) + Math.Pow(m.Y - cy, 2)) + m.R <= radius + Rounding,
@@ -205,6 +207,8 @@ public class PlanePhoneTests : PlaneContext
     [InlineData("three-repositories", 678, 606)]
     [InlineData("fifty-live", Wide, High)]
     [InlineData("fifty-live", 678, 606)]
+    [InlineData("plan-waits-on-you", Wide, High)]
+    [InlineData("plan-waits-on-you", 678, 606)]
     public async Task A_repository_name_is_12_pixels_or_more_in_view_and_on_no_mark_or_control(string scene, double wide, double high)
     {
         Open(scene);
@@ -219,6 +223,9 @@ public class PlanePhoneTests : PlaneContext
             Assert.True(size * zoom >= 12, $"{region.Repository}: the name is {size * zoom:0.0} pixels");
             Assert.All(Salon.UI.Plane.Plane.NameRoom(region.Box, name.TextContent.Trim(), size), letter =>
                 Assert.True(letter.Y >= view.Y, $"{region.Repository}: the name is above the view"));
+            // The control above the circle takes nothing off the name, and the view holds them both.
+            Assert.Equal(Format.Cut(region.Repository, 16), name.TextContent.Trim());
+            Assert.True(region.FollowUps.Y - region.FollowUps.R >= view.Y, $"{region.Repository}: the follow-ups control is above the view");
             AssertRepositoryNamesAreClear(cut, view, zoom);
         }
     }
@@ -273,7 +280,7 @@ public class PlanePhoneTests : PlaneContext
     private void AssertRepositoryNamesAreClear(IRenderedComponent<Salon.UI.Plane.Plane> cut, Box view, double zoom)
     {
         var layout = cut.Instance.Layout;
-        var things = layout.Marks.Concat(layout.Regions.Select(r => r.Archive))
+        var things = layout.Marks.Concat(layout.Regions.SelectMany(r => new[] { r.Archive, r.FollowUps }))
             .Select(m => new Box(m.X - m.R, m.Y - m.R, 2 * m.R, 2 * m.R))
             .Concat(PlaneLabels.Controls(view, zoom))
             .Concat(layout.Marks.Select(m => layout.SegmentOf(m.Id)).OfType<Segment>().SelectMany(s => s.Cover()))
@@ -378,6 +385,19 @@ public class PlanePhoneTests : PlaneContext
         });
     }
 
+    [Theory]
+    [MemberData(nameof(PlaneRegionCircleTests.SceneNames), MemberType = typeof(PlaneRegionCircleTests))]
+    public void No_link_runs_under_a_follow_ups_control(string scene)
+    {
+        Open(scene);
+        var cut = RenderPlane();
+        var controls = cut.Instance.Layout.Regions.Select(r => r.FollowUps).ToList();
+
+        Assert.All(cut.FindAll("path.link").Select(p => p.GetAttribute("d")!), d => Assert.All(PlaneChevrons.Flatten(d), p =>
+            Assert.All(controls, c => Assert.False(
+                Math.Sqrt(Math.Pow(p.X - c.X, 2) + Math.Pow(p.Y - c.Y, 2)) < c.R, $"a link runs under {c.Id} at {p.X:0}, {p.Y:0}"))));
+    }
+
     private (IRenderedComponent<Salon.UI.Plane.Plane> Cut, Region Region) Draw(WorldView world)
     {
         Open("quiet-task", show: false);
@@ -394,7 +414,7 @@ public class PlanePhoneTests : PlaneContext
     private static void AssertNamesAreClear(IRenderedComponent<Salon.UI.Plane.Plane> cut, WorldView world, Box view, double zoom)
     {
         var layout = cut.Instance.Layout;
-        var things = layout.Marks.Concat(layout.Regions.Select(r => r.Archive))
+        var things = layout.Marks.Concat(layout.Regions.SelectMany(r => new[] { r.Archive, r.FollowUps }))
             .Select(m => (Of: m.Id, Box: new Box(m.X - m.R, m.Y - m.R, 2 * m.R, 2 * m.R)))
             .Concat(PlaneLabels.Controls(view, zoom).Select(box => (Of: "a control", Box: box)))
             .Concat(layout.Marks.Select(m => layout.SegmentOf(m.Id)).Append(layout.SegmentOf(layout.Regions[0].Archive.Id))
@@ -445,6 +465,7 @@ public class PlanePhoneTests : PlaneContext
             var things = World.World.Nodes.Where(n => n.Kind is NodeKind.Specialist or NodeKind.Board && n.Repository == region.Repository)
                 .Select(n => (Id: n.Id, Element: PlaneMark.ElementId(n.Id)))
                 .Append((Id: region.Archive.Id, Element: Salon.UI.Plane.Plane.ArchiveId(region.Repository)));
+            Assert.True(2 * region.FollowUps.R * zoom >= 24, $"{scene}: the follow-ups control of {region.Repository} is {2 * region.FollowUps.R * zoom:0.0} pixels across");
             Assert.All(things, thing =>
             {
                 var segment = layout.SegmentOf(thing.Id)!;
@@ -545,7 +566,7 @@ public class PlaneLayoutTests
         _ => $"L{live - 1:00}",
     });
 
-    /// <summary>Every mark a region draws, and its Archive control; the repository's own mark left out where a Desk stands in its place.</summary>
+    /// <summary>Every mark a region draws, and its two controls; the repository's own mark left out where a Desk stands in its place.</summary>
     private static List<Mark> Drawn(WorldView world, PlaneLayout layout, Region region)
     {
         var marks = layout.Marks.Where(m => Made.RepositoryOf(m.Id) == region.Repository).ToList();
@@ -555,6 +576,7 @@ public class PlaneLayoutTests
         }
 
         marks.Add(region.Archive);
+        marks.Add(region.FollowUps);
         return marks;
     }
 
@@ -601,7 +623,10 @@ public class PlaneLayoutTests
         {
             var taking = Drawn(world, layout, region).Select(m => Taking(world, layout, m)).ToList();
             var marks = taking.Select(t => t.Mark).ToList();
-            Assert.All(marks, m => Assert.True(Inside(region.Box, m), $"{what}: {m.Id} leaves its region"));
+            // The follow-ups' control stands above the circle; all else of a region lies inside its box.
+            var control = region.FollowUps;
+            Assert.True(control.Y + control.R <= region.Box.Y, $"{what}: the follow-ups control of {region.Repository} is not above its circle");
+            Assert.All(marks.Where(m => m.Id != control.Id), m => Assert.True(Inside(region.Box, m), $"{what}: {m.Id} leaves its region"));
             for (var i = 0; i < taking.Count; i++)
             {
                 for (var j = i + 1; j < taking.Count; j++)

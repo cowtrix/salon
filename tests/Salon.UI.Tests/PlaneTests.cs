@@ -726,10 +726,11 @@ public class PlaneWithAPlanTests : PlaneContext
             Title = "A plan",
             Landed = true,
             Finished = !stepLeft,
+            LeftToYou = stepLeft ? ["b"] : [],
             Steps =
             [
                 new PlanStepView { Letter = "a", Text = "Land.", State = PlanStepState.Done, Gate = true, TaskIds = task is null ? [] : [task] },
-                new PlanStepView { Letter = "b", Text = "Tell.", Human = true, State = stepLeft ? PlanStepState.Waiting : PlanStepState.Done },
+                new PlanStepView { Letter = "b", Text = "Tell.", Human = true, YourTurn = stepLeft, MayMark = stepLeft, State = stepLeft ? PlanStepState.Waiting : PlanStepState.Done },
             ],
         });
         var world = WorldView.Of(
@@ -737,8 +738,9 @@ public class PlaneWithAPlanTests : PlaneContext
             [Stopped("landed", TaskOutcome.Approved, finished: true), Stopped("escalated", TaskOutcome.Escalated, finished: false), Unreadable],
             [Landed(1, stepLeft: true), Landed(2, "landed"), Landed(3, "escalated"), Landed(4, "unread")]);
 
+        // The first has only a step left to the person, which is a follow-up and holds nothing on the plane.
         Assert.Equal(
-            ["TST-PL-1", "TST-PL-3", "TST-PL-4"],
+            ["TST-PL-3", "TST-PL-4"],
             Marked(world, NodeKind.Plan).Select(id => world.Find(id)!.Address!).Order(StringComparer.Ordinal));
     }
 

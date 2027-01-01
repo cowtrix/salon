@@ -198,7 +198,7 @@ public static class Scenes
         (new("slow-check", "one task whose checks passed and were slower than usual, one of them after a second run", false), SlowChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
-        (new("plan-waits-on-you", "a plan that has landed with a human step left to the person, one that failed and one mended, beside a plan that runs", false), world =>
+        (new("plan-waits-on-you", "follow-ups ready, failed, mended and of a part, a landed plan whose mend runs, a plan that runs, and a repository with none", false), world =>
         {
             Plans(world, awaitsTurn: false);
             const string Phone = "**Try it on a phone.** The person opens the page on a paired phone and presses through it.";
@@ -216,10 +216,33 @@ public static class Scenes
                     Standing = again, Failures = [once, again], Mend = new StepMended { Step = "d", Failure = again.Seq, Task = "20261227-0900-reviewed", Commit = "3b9c41d0e7a2f5b8c6d1" },
                     // The build the server runs was made before the mend.
                     Build = new BuildHolding("867d7771a2b3", Holds: false),
+                },
+                new PlanStepView
+                {
+                    Letter = "e", Text = "**Check the exports.** Each kind of export is checked.", State = PlanStepState.Waiting, After = ["a"],
+                    Parts =
+                    [
+                        new PlanStepView { Letter = "e.1", Text = "**As text.** The page is saved as text.", State = PlanStepState.Done },
+                        new PlanStepView { Letter = "e.2", Text = "**As a picture.** The person saves the page as a picture and looks at it.", State = PlanStepState.Waiting },
+                    ],
                 });
-            world.LeftToYou("b", "c", "d");
+            world.LeftToYou("b", "c", "d", "e.2");
             world.Escalate(Escalations.FailureKey(second), "failed-c", Escalations.FailureText("DEM-PL-3c", Phone, second, [first]),
                 Escalations.User, "The note's field is hidden on a phone", step: "c");
+
+            // A landed plan stays while its mend runs.
+            var dates = new StepFailure("b", "Dates before 2000 are read a century late.", "Alex", "page", 66, MockWorld.Start.AddHours(28));
+            world.AddPlan("demo", "The importer reads dates", finished: false, budget: null,
+                new PlanStepView { Letter = "a", Text = "**The reader.** Dates are read.", State = PlanStepState.Done, Gate = true },
+                new PlanStepView { Letter = "b", Text = "**Import an old file.** The person imports a file from 1999.", State = PlanStepState.Failed, Standing = dates, Failures = [dates], After = ["a"] });
+            world.LeftToYou("b");
+            world.ShownAs(plan => plan with { TasksUnderWay = 1 });
+            var mending = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2));
+            world.Play(mending);
+            mending.OfPlan = "DEM-PL-4";
+
+            // A repository with no follow-ups.
+            world.AddRepository("atlas");
         }),
         (new("merge-held", "one approved task merged, one whose merge is held because the checkout moved, and one under way", false), HeldMerge),
         (new("kept-reply", "a planning task under way with an option taken that is not yet recorded", false), KeptReply),

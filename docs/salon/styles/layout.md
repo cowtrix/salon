@@ -35,6 +35,8 @@ has none of the places.
 - Everything that waits on the person shows as a sign on a mark, a count on a repository
   and a group in the list. There is no separate inbox. Advice, a fork that no work waits on,
   does not wait on the person and has none of these.
+- A follow-up (SAL-CN-21) has its sign on its repository's one follow-ups' mark. The dialog
+  that opens from that mark holds follow-ups only, so it is not a separate inbox.
 - A view writes a plan's address once.
 - A plan is called by its short title where it has one. Its full heading is in its details.
 - A task's name and icon stand wherever it is named. A plan's icon stands in its square on the
@@ -345,6 +347,8 @@ A report of a step's attempt is drawn in this order:
   same toolbar, except that a step's offers no pause acts. The exception is an act a Desk
   has drafted: its send button is in the draft's item in the bar, and the toolbar's own
   button for the act stays.
+- A follow-up offers Complete step, Fail step and Drop step as the step it was made from
+  does; one made from a part offers that part's alone.
 - A Desk and a repository have one that offers Message, Pause, Resume and Abort.
 - A Specialist has one too: Activate, or Confirm and Decline while its difference waits;
   Retry; Resume; Message; Confirm, once the difference is declined; Pause; Abort; Rescan;
@@ -437,7 +441,15 @@ A report of a step's attempt is drawn in this order:
   one circle more. A second circle is never added only to shape a group.
 - A finished task and an ended plan have no mark at the top. A task stays while it is live,
   waits on the person or cannot be read. A plan stays while it is live, waits on the person,
-  holds something that does, has a problem or holds a task that stays.
+  holds something that does, has a problem or holds a task that stays. A landed plan is not live
+  and neither it nor its steps wait for a follow-up (SAL-CN-21), so its follow-ups do not keep
+  it. It stays while a mend task of it does.
+- Every repository has a follow-ups' control: a round mark outside its circle, at the top,
+  between the circle and the name, and no part of the doughnut. It shows how many follow-ups
+  wait on the person, ready or failed, and a list sign where none do. It opens the
+  repository's follow-ups dialog, with Ready, Not yet due and Failed, an empty group left out;
+  a row selects its follow-up. It is at least 24 pixels every way where its repository is
+  fitted to a window 390 wide, and links and names keep off it.
 - Every repository's doughnut has an Archive control, which opens that repository's Archive
   dialog: one list of its ended plans, the finished tasks that do not stay and its archived
   tasks, the newest end first, with filters above it. Focus that would fall on finished work
@@ -446,7 +458,9 @@ A report of a step's attempt is drawn in this order:
   fixture is drawn thinner: at least 24 pixels every way where a repository up to 5,800 units
   across is fitted to a window 390 wide.
 - The arrows reach the Archive control after the Board, or at the end of the row where there is
-  no Board.
+  no Board. They reach the follow-ups' control after the plans and before the tasks of no plan:
+  after the Board and the Archive control where there is a Board, and before the Archive control
+  where there is none. Enter on it opens its dialog.
 - A link ends at a segment's edge and goes round the doughnut and its names. A link of the Desk
   runs straight out to a segment; one from the Desk to anything outside crosses the doughnut. At
   the top a link also keeps off the names of plans and tasks where a clear way is cheap to find.
@@ -481,9 +495,10 @@ A report of a step's attempt is drawn in this order:
   mend that holds up no gate stands in a row beneath the steps, with no line.
 - The room between two rows of repositories follows the widest row, as the room over the
   top row does.
-- A repository's name over its circle is never smaller than 12 pixels either. It is cut
-  shorter, and then left out, rather than lie on anything. A view put on a repository holds
-  the name.
+- A repository's name stands over its follow-ups' control, which stands over its circle. The
+  name is never smaller than 12 pixels either. It is cut shorter, and then left out, rather
+  than lie on anything, but never for the control: it moves up over it. A view put on a
+  repository holds the name and the control.
 - The plane has a key to its marks and signs.
 - Links between the same two marks each take their own path.
 - A link shows its direction by small still arrowheads along its path: one past what the
@@ -502,7 +517,10 @@ A report of a step's attempt is drawn in this order:
 - The Desk comes first under its repository. Among tasks, those that wait on the person come
   first, then stalled, running and finished ones.
 - A Desk's plans follow its tasks, grouped: those that need attention, then active work,
-  then history. History is folded, with its count.
+  then history. History is folded, with its count. A landed plan is active work until its
+  mend has ended, and history then.
+- A repository's follow-ups are one row, with those of them under Ready, Not yet due and
+  Failed. Where there are none it has no row.
 - A label that a whole group shares is said in its heading only.
 - Entering the list opens the way to the selection and scrolls its row into view, once. What
   the reader folds after that stays folded. No change of the feed scrolls the list.
@@ -548,7 +566,7 @@ At 640 pixels and below:
 - The sidebar is a drawer, opened by a Menu button in the header. The button carries the
   number waiting on the person. The drawer is always labelled.
 - One thing lies over the page at a time: the drawer, the bar's panel, the machine panel,
-  the Add repository dialog, the Archive dialog, a picture's dialog, the View switch or the
+  the Add repository dialog, the Archive dialog, the follow-ups dialog, a picture's dialog, the View switch or the
   feedback dialog, which hides an open panel or switch until it closes. The notice of a lost connection is the exception: it lies over
   whatever else does, and nothing beneath it takes pointer or key.
 - With the machine shown, the header's first line holds the name and build, the machine and
@@ -571,8 +589,8 @@ At 640 pixels and below:
 - On a page with a column, a chat has a place of its own in the history: the browser's Back
   closes it and keeps the screen beneath, and so does the strip's Back and the column's. A
   chat closed any other way leaves no press of Back that does nothing.
-- The Archive dialog has a place in the history too, also with nothing selected: Back closes
-  it and keeps the screen beneath, and Forward does not open it again. A dialog closed any
+- The Archive dialog and the follow-ups dialog have a place in the history too, also with
+  nothing selected: Back closes the dialog and keeps the screen beneath, and Forward does not open it again. A dialog closed any
   other way leaves no press of Back that does nothing, and the screen a row opens is one Back
   from the screen before.
 - While something is selected and the column is closed, a strip under the skin holds Back,

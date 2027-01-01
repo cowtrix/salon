@@ -266,7 +266,9 @@ public class OutlineTests : PlaneContext
         await OpenAll(cut);
 
         var rows = cut.FindAll(".outline .row:not(.is-link):not(.is-fold)");
-        Assert.Equal(mock.World.Nodes.Select(n => n.Id).Order(StringComparer.Ordinal), rows.Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
+        // Where there are no follow-ups there is no row for them.
+        var listed = mock.World.Nodes.Where(n => n.Kind != NodeKind.FollowUps || mock.World.Children(n.Id).Any());
+        Assert.Equal(listed.Select(n => n.Id).Order(StringComparer.Ordinal), rows.Select(r => r.GetAttribute("id")!["row:".Length..]).Order(StringComparer.Ordinal));
         Assert.All(rows, row => Assert.Equal(mock.World.Find(row.GetAttribute("id")!["row:".Length..])!.Parent, ParentRowOf(row)));
     }
 

@@ -489,7 +489,16 @@
   a line icon. With a Specialist the fixtures stand side by side at the bottom, Board left;
   with none they are two half rings, Board above. The doughnut grows with the number of
   segments and never with the zoom. A name runs along its segment's outer edge and is cut to
-  fit. The arrows reach the Archive control after the Board. The circles outside hold the plans and the tasks of no plan
+  fit. The arrows reach the Archive control after the Board. Above each circle, under the
+  repository's name, is the follow-ups' control, no part of the doughnut: a round mark with the
+  number of follow-ups that wait on you, or a list sign where none do. A follow-up is a step or
+  part of yours that a landed plan leaves neither ticked nor dropped (SAL-CN-21). A press, or
+  Enter after the arrows reach it, opens the repository's follow-ups dialog, which lists Ready,
+  Not yet due and Failed, an empty group left out. A row selects the follow-up, whose column
+  says which plan it follows, its text, failures, mend and build line, and offers Complete
+  step, Fail step and Drop step as the step did. The list has the same follow-ups in the same
+  three groups, and no row where there are none (the `plan-waits-on-you` scene shows them).
+  The circles outside hold the plans and the tasks of no plan
   together, the oldest innermost: a task by the date and time its id begins with, a plan by
   the oldest task inside it, and a plan with none yet as the newest. Where no plan waits on
   another each circle is spread evenly. Plans that wait on one another, directly or through
@@ -502,7 +511,11 @@
   (`PlaneLayout`, `PlaneGroups`).
 - **Finished work leaves the plane.** At the top a task stays while it is live, waits on you
   or cannot be read. A plan stays while it is live, waits on you, holds something that does,
-  has a problem or holds a task that stays (`WorldView.Stays`). Every region has an Archive
+  has a problem or holds a task that stays (`WorldView.Stays`). A landed plan is not live, and
+  the follow-ups it leaves do not keep it (SAL-CN-21): they are under the follow-ups' control.
+  It stays while a mend task of it does, and the list and the Desk's column have it with the
+  plans under way until the mend ends. Its steps of yours are no longer shown as waiting in
+  the plan; each is a follow-up. Every region has an Archive
   control at the bottom of its doughnut, also where nothing is finished, which opens the Archive dialog. The
   arrows still reach what has left; focus then stands on that control, where Enter or Space
   opens the dialog. The dialog is one list of that repository's ended plans, every finished
@@ -532,8 +545,8 @@
   title, a gate too. Its circle shows the icons of its three oldest tasks that have one, or a
   gate's diamond, with the step's letter in a small circle at the bottom left; any other step
   has its letter in the middle.
-  It never lies on a mark, another name or a control. A repository's name over its circle
-  follows the same rule of 12 pixels. Far out, finished work in a scene has no names. A
+  It never lies on a mark, another name or a control. A repository's name stands over its
+  follow-ups' control and follows the same rule of 12 pixels. Far out, finished work in a scene has no names. A
   mark's tip, on hover or keyboard focus, and the column of the selected thing give the full
   name (`PlaneLabels`; the `plan-among-finished` scene shows it). In a full repository on a
   phone some names are cut or left out: in the fitted `crowded-repository` scene two tasks'
@@ -609,18 +622,20 @@
   below the toolbar, with the earlier notes folded beneath it. Once no failure stands, all of
   them are folded. A landed plan names the failed steps apart from your steps, in its line
   ("failed steps: c") and in its column under Failed.
-- **A Desk's proposal to mend a failed step** names the step under Mends. While the proposal is
-  open or its task is under way, the failure is not listed as waiting on you: you see the
-  proposal, then its task. The failure comes back only where that comes to nothing
-  ([server](server.md)).
+- **A Desk's proposal to mend a failed step** names the step under Mends. In a running plan,
+  while the proposal is open or its task is under way, the failure is not listed as waiting on
+  you: you see the proposal, then its task. The failure comes back only where that comes to
+  nothing ([server](server.md)). A failed step of a landed plan waits on you as a follow-up
+  from the failure on, also while a mend is proposed or under way.
 - **A mended step is yours to try again.** Once the task that mends it is merged, the step
-  waits on you again, and a landed plan names it among your steps. Its column says "Mended,
-  try again" below the toolbar, with the task, the commit and the note you wrote. Merged is
+  waits on you again (in a landed plan its follow-up does), and a landed plan names it among
+  your steps. Its column says "Mended, try again" below the toolbar, with the task, the commit
+  and the note you wrote. Merged is
   not installed: the build line says whether you need a new build before you see the mend.
   Complete step passes the step; Fail step records a new failure, which the Desk is told of
   with the earlier notes.
-- **The build line says whether what you are to try is in the running build.** On a step or
-  part that waits on you, one line below the toolbar reads "Build 8158ceba3e01 holds this
+- **The build line says whether what you are to try is in the running build.** On a step, part
+  or follow-up that waits on you, one line below the toolbar reads "Build 8158ceba3e01 holds this
   work." or "Build 8158ceba3e01 lacks this work: install first." The build is the one the
   server runs. The work is the landing of each gate of the plan that the step comes after, and
   the mend of its failure. There is no line where salon cannot tell: on a server built from

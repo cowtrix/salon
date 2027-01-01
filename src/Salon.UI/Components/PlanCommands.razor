@@ -19,7 +19,8 @@
     var latest = moving && runs && plan.ChecksRun is { } ran && (whole || ran.Gate == Step) ? ran : null;
     var answered = moving && (whole || shownLanding is not null || State.LandingGate == Step || State.MarkedFrom == Step) ? State.Answer : null;
 
-    var here = whole ? [] : plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).ToList();
+    // A step brings its parts, and a part is itself alone.
+    var here = whole ? [] : plan.Steps.SelectMany(one => one.Parts.Prepend(one)).Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).ToList();
     var yours = moving && here.Any(one => one.MayMark);
     // What failed is read without moves too.
     var tried = here.Where(one => one.Failures.Count > 0).ToList();

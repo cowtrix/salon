@@ -585,7 +585,7 @@ public class PlanViewTests
 
         Assert.True(Step(view, "c") is { YourTurn: true, State: PlanStepState.Waiting, Standing.Note: "Blank." });
         var world = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", view)]);
-        Assert.True(world.Find(WorldView.PlanStepNodeId("demo", One, "c")) is { State: NodeState.AwaitingHuman, WaitsOnHuman: true });
+        Assert.True(world.Find(WorldView.FollowUpNodeId("demo", $"{One}c")) is { State: NodeState.AwaitingHuman, WaitsOnHuman: true });
         Assert.Equal("your steps: b, c", world.Find(WorldView.PlanNodeId("demo", One))!.WaitingFor);
     }
 
@@ -612,7 +612,7 @@ public class PlanViewTests
         Assert.Equal(["b"], waits.LeftToYou);
         Assert.True(Step(waits, "b").YourTurn);
         var node = WorldView.Of([new WorldRepository("demo")], [], [new RepositoryPlan("demo", waits)])
-            .Find(WorldView.PlanStepNodeId("demo", One, "b"))!;
+            .Find(WorldView.FollowUpNodeId("demo", $"{One}b"))!;
         Assert.True(node is { WaitsOnHuman: true, Live: true });
 
         var marked = landed.Apply(new StepMarkedDone { Seq = 3, Step = "b", Branch = "main", From = "m2", Commit = "m3", By = "test", How = "page", Note = "" });

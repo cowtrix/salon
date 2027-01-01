@@ -16,6 +16,12 @@ public enum NodeKind
 
     /// <summary>A persistent agent for one system, a child of its repository's Desk.</summary>
     Specialist,
+
+    /// <summary>What holds a repository's follow-ups, a child of the repository. Every repository has one, and it waits on nothing itself.</summary>
+    FollowUps,
+
+    /// <summary>One follow-up (SAL-CN-21), a child of its repository's <see cref="FollowUps"/>.</summary>
+    FollowUp,
 }
 
 public enum NodeState
@@ -158,8 +164,11 @@ public sealed record WorldNode
     /// <summary>On a plan that waits on nothing the person must do: what it waits on.</summary>
     public PlanWait? Wait { get; init; }
 
-    /// <summary>A plan whose last gate has landed and that is not finished.</summary>
+    /// <summary>A plan whose last gate has landed and that is not finished. It is not <see cref="Live"/>: what it leaves are follow-ups.</summary>
     public bool Landed { get; init; }
+
+    /// <summary>On a follow-up's node: the follow-up.</summary>
+    public FollowUp? FollowUp { get; init; }
 
     /// <summary>On a task: as many of its repository's tasks are running as may, and it waits its turn.</summary>
     public const string WaitingToStart = "waiting to start";
@@ -333,8 +342,8 @@ public sealed class WorldView
     };
 
     /// <summary>
-    /// The world as far as tasks give it: a node for each repository and its Desk, each task, step and attempt,
-    /// and the links a workflow implies. Every repository has a Desk, which may not be talked to until something
+    /// The world as far as tasks give it: a node for each repository, its Desk and what holds its follow-ups, each task,
+    /// step and attempt, and the links a workflow implies. Every repository has a Desk, which may not be talked to until something
     /// stands behind it. A task is labelled by the name its agent gave it, and by the first line of what was
     /// asked until it has one. A task's address is its id until it has a shortcode.
     /// </summary>
@@ -363,6 +372,15 @@ public sealed class WorldView
                 Label = "Desk",
                 State = repository.Missing ? NodeState.Failed : NodeState.Waiting,
                 Problem = repository.Missing ? "The repository's folder is missing." : repository.PauseProblem,
+                Parent = repository.Key,
+                Repository = repository.Key,
+            });
+            nodes.Add(new WorldNode
+            {
+                Id = FollowUpsNodeId(repository.Key),
+                Kind = NodeKind.FollowUps,
+                Label = "Follow-ups",
+                State = NodeState.Waiting,
                 Parent = repository.Key,
                 Repository = repository.Key,
             });
@@ -397,8 +415,9 @@ public sealed class WorldView
         // A task of a plan sits beneath the first step, in document order, that covers it.
         var beneath = new Dictionary<string, string>(StringComparer.Ordinal);
         var seenPlans = new HashSet<string>(StringComparer.Ordinal);
-        // Each escalation with the node it is about and the plan's, which takes it where that node is not there.
-        var escalations = new List<(string About, string Plan, PlanEscalationView Escalation)>();
+        // Each escalation with the node it is about and the plan's, which takes it where that node is not there, and
+        // whether it marks the node it is put on.
+        var escalations = new List<(string About, string Plan, PlanEscalationView Escalation, bool Marks)>();
         // A step of another plan may be listed later, so these are linked once every plan has its nodes.
         var elsewhere = new List<(string Before, string Step, LinkState State)>();
         // Of each plan with a gate still to land, the gate its open mends hold up.
@@ -436,7 +455,7 @@ public sealed class WorldView
                     : plan.Unapproved ? NodeState.AwaitingHuman : NodeState.Waiting,
                 // A gate's choices mark the gate's own node; one asked away from a gate has none but the plan's.
                 WaitsOnHuman = WaitRule.Plan(plan),
-                Live = !ended,
+                Live = !ended && !plan.Landed,
                 Checking = plan.Doing?.Kind == PlanDoingKind.Checking,
                 Wait = plan.Doing?.Wait,
                 Landed = plan.LeftToYou.Count > 0,
@@ -473,7 +492,8 @@ public sealed class WorldView
                     Parts = parts.SequenceEqual(step.Parts) ? step.Parts : parts,
                     Stalled = Stalls(step) && !YourTurn(step),
                     OverEstimate = step.OverEstimate,
-                    State = YourTurn(step) ? NodeState.AwaitingHuman
+                    // A landed plan's steps are not the ones that wait: its follow-ups are.
+                    State = !plan.Landed && YourTurn(step) ? NodeState.AwaitingHuman
                         : step.State == PlanStepState.Failed ? NodeState.Failed
                         : pauses.OfStep(repository, step) ?? StateOf(step.State),
                     WaitsOnHuman = WaitRule.Step(plan, step),
@@ -505,6 +525,11 @@ public sealed class WorldView
                     .Select(before => (before, stepId, WaitOf(step.State))));
             }
 
+            foreach (var followUp in FollowUps.Of(plan))
+            {
+                nodes.Add(FollowUpNode(repository, followUp));
+            }
+
             // The gate whose landing is shown or under way, else the next to come.
             if ((steps.FirstOrDefault(s => s.Gate && s.State is PlanStepState.AtGate or PlanStepState.Running)
                 ?? steps.FirstOrDefault(s => s.Gate && s.State is not (PlanStepState.Done or PlanStepState.Dropped))) is { } landing)
@@ -517,7 +542,8 @@ public sealed class WorldView
                 var about = escalation.TaskId is { } taskId ? TaskNodeId(repository, taskId)
                     : escalation.Step is { } letter ? PlanStepNodeId(repository, plan.Address, StepOf(letter))
                     : planId;
-                escalations.Add((about, planId, escalation));
+                // A landed plan's failed step is counted at its follow-up.
+                escalations.Add((about, planId, escalation, !(plan.Landed && Core.Escalations.FailureKeyed(escalation.Key))));
             }
         }
 
@@ -697,9 +723,10 @@ public sealed class WorldView
     /// <summary>
     /// Puts each escalation on the node it is about, or on its plan's where that is not in the world. One that waits
     /// on the user marks its node as waiting on the user, unless that is a task the user has ended; no mark is taken
-    /// away. A failed step's is on its plan's node too, which it does not mark: the matter is counted once, on its step.
+    /// away. A failed step's is on its plan's node too, which it does not mark: the matter is counted once, on its step,
+    /// or on its follow-up where the plan has landed.
     /// </summary>
-    private static void Place(List<(string About, string Plan, PlanEscalationView Escalation)> escalations, List<WorldNode> nodes)
+    private static void Place(List<(string About, string Plan, PlanEscalationView Escalation, bool Marks)> escalations, List<WorldNode> nodes)
     {
         if (escalations.Count == 0)
         {
@@ -710,6 +737,9 @@ public sealed class WorldView
         var placed = escalations.ToLookup(e => there.Contains(e.About) ? e.About : e.Plan, e => e.Escalation, StringComparer.Ordinal);
         var alsoOnPlan = escalations.Where(e => there.Contains(e.About) && e.About != e.Plan && Core.Escalations.FailureKeyed(e.Escalation.Key))
             .ToLookup(e => e.Plan, e => e.Escalation, StringComparer.Ordinal);
+        var marked = escalations.Where(e => e.Marks && e.Escalation.WaitsOnYou)
+            .Select(e => there.Contains(e.About) ? e.About : e.Plan)
+            .ToHashSet(StringComparer.Ordinal);
         for (var i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];
@@ -719,7 +749,7 @@ public sealed class WorldView
                 nodes[i] = node with
                 {
                     Escalations = [.. held, .. alsoOnPlan[node.Id]],
-                    WaitsOnHuman = node.WaitsOnHuman || (!node.GivenUp && held.Any(e => e.WaitsOnYou)),
+                    WaitsOnHuman = node.WaitsOnHuman || (!node.GivenUp && marked.Contains(node.Id)),
                 };
             }
         }
@@ -729,6 +759,31 @@ public sealed class WorldView
     public static string PlanNodeId(string repository, Address plan) => $"{repository}/@plan/{plan}";
 
     public static string PlanStepNodeId(string repository, Address plan, string letter) => $"{PlanNodeId(repository, plan)}/{letter}";
+
+    /// <summary>No task id begins with '@', so what holds the follow-ups cannot share an id with a task.</summary>
+    public static string FollowUpsNodeId(string repository) => $"{repository}/@followups";
+
+    public static string FollowUpNodeId(string repository, string address) => $"{FollowUpsNodeId(repository)}/{address}";
+
+    private static WorldNode FollowUpNode(string repository, FollowUp followUp) => new()
+    {
+        Id = FollowUpNodeId(repository, followUp.Address),
+        Kind = NodeKind.FollowUp,
+        Address = followUp.Address,
+        Label = $"{followUp.Address} {followUp.Title}".TrimEnd(),
+        Text = followUp.Text,
+        State = followUp.State switch
+        {
+            FollowUpState.Failed => NodeState.Failed,
+            FollowUpState.Ready => NodeState.AwaitingHuman,
+            _ => NodeState.Waiting,
+        },
+        WaitsOnHuman = followUp.WaitsOnPerson,
+        Live = true,
+        FollowUp = followUp,
+        Parent = FollowUpsNodeId(repository),
+        Repository = repository,
+    };
 
     private static bool YourTurn(PlanStepView step) => step.YourTurn || step.Parts.Any(part => part.YourTurn);
 

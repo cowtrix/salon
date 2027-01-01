@@ -112,8 +112,22 @@ public abstract class SkinContract : PlaneContext
         var repository = Find(n => n.Kind == NodeKind.Repository);
         var siblings = Session.Children(repository.Id);
         var desk = siblings[0];
-        var task = siblings[1];
-        var other = siblings[2];
+        var followUps = siblings[1];
+        var task = siblings[2];
+        var other = siblings[3];
+
+        // The plane stops at the control of the follow-ups; a list has no row for them where there are none.
+        var stops = this is PlaneSkinContractTests;
+        void PressPast(string key)
+        {
+            Press(key);
+            Assert.Equal(stops, Session.Focus == followUps.Id);
+            if (stops)
+            {
+                Press(key);
+            }
+        }
+
         var part = Session.Children(task.Id)[0];
         Assert.Equal((NodeKind.Desk, NodeKind.Task, NodeKind.Task), (desk.Kind, task.Kind, other.Kind));
 
@@ -127,7 +141,7 @@ public abstract class SkinContract : PlaneContext
         Assert.False(IsFocused(repository.Id));
         Assert.Null(Session.Selected);
 
-        Press("ArrowDown");
+        PressPast("ArrowDown");
         Assert.Equal(task.Id, Session.Focus);
         Assert.True(IsFocused(task.Id));
 
@@ -138,13 +152,13 @@ public abstract class SkinContract : PlaneContext
         Press("ArrowUp");
         Assert.Equal(task.Id, Session.Focus);
 
-        Press("ArrowLeft");
+        PressPast("ArrowLeft");
         Assert.Equal(desk.Id, Session.Focus);
 
         Press("ArrowLeft");
         Assert.Equal(desk.Id, Session.Focus);
 
-        Press("ArrowRight");
+        PressPast("ArrowRight");
         Assert.Equal(task.Id, Session.Focus);
 
         GoInto();

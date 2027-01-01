@@ -92,6 +92,7 @@
             : node.Live ? "Running"
             : "Finished",
         NodeKind.Plan => PlanHeading(node),
+        NodeKind.FollowUp when node.FollowUp is { } left => Salon.UI.Components.FollowUpList.Heading(left.State),
         _ => null,
     };
 
@@ -135,7 +136,7 @@
         var state = said ? WorldSession.StateName(node) : Format.Label(task!);
         var stalledInside = node.Kind == NodeKind.Plan && Session.StalledInside(node);
         <div class="branch" @key="node.Id">
-            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !node.Live ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.ListRow == (node.Id, false) ? "focused" : "")"
+            <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !Session.UnderWay(node) ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.ListRow == (node.Id, false) ? "focused" : "")"
                  role="treeitem" aria-level="@level" aria-selected="@(Session.Selected == node.Id ? "true" : "false")" aria-expanded="@(inside.Count == 0 ? null : open ? "true" : "false")"
                  aria-label="@(stalledInside ? $"{Session.SpokenNameOf(node)}, stalled" : Session.SpokenNameOf(node))" @onclick="() => Session.Select(node.Id)">
                 @if (inside.Count > 0 && node.Kind != NodeKind.Repository)
@@ -230,7 +231,13 @@
                         <span @attributes="Tip.On(Format.Cause(wait))"><StatusBadge Kind="waiting" Text="@wait.State" /></span>
                     }
 
-                    @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && node.Kind != NodeKind.Task)
+                    @if (node.Kind == NodeKind.FollowUps && inside.Count(n => n.WaitsOnHuman) is > 0 and var waits)
+                    {
+                        <StatusBadge Kind="awaiting" Text="@($"{waits} waiting on you")" />
+                    }
+
+                    @* A follow-up waits by the group it stands in, and the Follow-ups row above has the count. *@
+                    @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && node.Kind is not (NodeKind.Task or NodeKind.FollowUp))
                     {
                         <StatusBadge Kind="awaiting" Text="waiting on you" />
                     }
@@ -288,7 +295,8 @@
                     }
                 </div>
             }
-            else if (node.Kind == NodeKind.Repository)
+            @* Every repository has the node of its follow-ups, which is no task. *@
+            @if (node.Kind == NodeKind.Repository && inside.All(n => n.Kind == NodeKind.FollowUps) && links.Count == 0)
             {
                 <p class="muted none">No tasks yet.</p>
             }

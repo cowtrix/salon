@@ -299,10 +299,13 @@ internal sealed class StatusCommand(
 
         waits.AddRange(plan.AskedOfYou.Select(choice => $"Choice {choice} waits on you"));
         waits.AddRange(steps.Where(step => step.YourTurn).Select(step => $"Your step {step.Letter} is next"));
+        // A landed plan's failed step waits on the person whoever has its escalation, so it is said here and not by that.
+        waits.AddRange(FollowUps.Of(plan).Where(left => left.State == FollowUpState.Failed).Select(left => $"Your step {left.Letter} failed"));
         // A used-up budget is the owner's and then the Desk's before it is the person's, so only its escalation says
         // that it waits on them. One about a task that has a line of its own is said there.
         waits.AddRange(plan.Escalations
-            .Where(escalation => escalation.WaitsOnYou && (escalation.TaskId is null || !tasksListed.Contains(escalation.TaskId)))
+            .Where(escalation => escalation.WaitsOnYou && !(plan.Landed && Escalations.FailureKeyed(escalation.Key))
+                && (escalation.TaskId is null || !tasksListed.Contains(escalation.TaskId)))
             .Select(escalation => $"Escalated · {EscalationWidgets.NameOf(escalation)}"));
         if (waits.Count > 0)
         {

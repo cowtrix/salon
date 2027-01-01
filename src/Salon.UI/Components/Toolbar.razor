@@ -376,7 +376,7 @@ else if (acts.Count > 0 || FullWidth is not null || (Only is null && (sent is no
         var runs = plan.Runs;
         var landing = runs && plan.Landing is { } waiting && (whole || waiting.Gate == Step) ? waiting : null;
         var spent = whole && runs && plan.Spent is { Budget: > 0 } counted && counted.Used >= counted.Budget ? counted : null;
-        PlanStepView[] yours = whole ? [] : [.. plan.Steps.Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.MayMark)];
+        PlanStepView[] yours = whole ? [] : [.. plan.Steps.SelectMany(one => one.Parts.Prepend(one)).Where(one => one.Letter == Step).SelectMany(one => one.Parts.Prepend(one)).Where(one => one.MayMark)];
         return new PlanActState
         {
             Message = Message,

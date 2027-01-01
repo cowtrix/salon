@@ -168,7 +168,9 @@ a commit on the plan's branch, so a landing shown or approved is withdrawn and i
 again; after that it is a commit on the repository's branch. A reverted landing takes back the
 marks and drops made since the last landing. A plan is **landed** once its last gate has
 landed, which ends its owner and its changes and meets others' waits on it. It is finished once
-no `human` step is left neither ticked nor dropped.
+no `human` step is left neither ticked nor dropped. Until then each such step and part is a
+follow-up (SAL-CN-21): what waits on the person is the follow-up, and neither the plan nor its
+step does, so a landed plan leaves the plane.
 
 `salon plan fail <step> --note <text>`, or the page's Fail step, records that a `human` step
 the person tried did not work, and what did not. It is refused wherever the mark is refused, and without a note. No
@@ -178,7 +180,8 @@ neither ticked nor dropped, and earlier ones stay readable. A failed step is mar
 any other. A reverted landing ends the standing of the failures recorded since the last
 landing, which stay readable. `salon plan show` gives each failure. The plan's summary gives
 those recorded before it was written. The repository's Desk is told of a standing failure, and
-the failure then waits on the person, on a landed plan too ([SAL-CN-3](SAL-CN-3-escalation.md)).
+the failure then waits on the person ([SAL-CN-3](SAL-CN-3-escalation.md)). On a landed plan its
+follow-up waits from the failure on, also while the Desk has the matter.
 The Desk may propose a task that mends it. The failure is mended once that task is merged into
 the branch the plan lands into, which the plan's log records as `stepMended`, and it is then no
 longer an escalation. The step stays neither ticked nor dropped, and is the person's to try
