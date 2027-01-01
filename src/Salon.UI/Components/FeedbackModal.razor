@@ -33,7 +33,7 @@
 
 @if (_open)
 {
-    <div class="modal-backdrop feedback-backdrop" @onclick="Close" @onkeydown="OnKey">
+    <ModalBackdrop Class="feedback-backdrop" OnClose="Close">
         <form class="modal feedback-form" role="dialog" aria-modal="true" aria-labelledby="feedback-heading" tabindex="-1" data-place="@Drawn(_place)" data-read="@Drawn(_read)" @onclick:stopPropagation="true" @onsubmit="SendAsync">
             <h2 id="feedback-heading">Feedback</h2>
             <fieldset class="feedback-kind" disabled="@busy">
@@ -130,7 +130,7 @@
                 </div>
             }
         </form>
-    </div>
+    </ModalBackdrop>
 }
 
 @code {
@@ -414,14 +414,6 @@
         (_open, _asking, _focus) = (false, false, false);
         _leave = true;
         Sent.Forget(MoveKey);
-    }
-
-    private void OnKey(KeyboardEventArgs key)
-    {
-        if (key.Key == "Escape")
-        {
-            Close();
-        }
     }
 
     private async Task SendAsync()

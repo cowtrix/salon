@@ -39,7 +39,7 @@ else if (acts.Count > 0)
 
 @if (_archiving && commands is not null)
 {
-    <div class="modal-backdrop" @onkeydown="OnKey" @onclick="CloseArchive">
+    <ModalBackdrop OnClose="CloseArchive">
         <div class="modal" role="dialog" aria-modal="true" aria-label="@($"Archive {Row.Name}")" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true">
             <h2>Archive @Row.Name?</h2>
             <p>@Row.Name will take no more turns and dispatch no work. What it did stays in the plans.</p>
@@ -58,7 +58,7 @@ else if (acts.Count > 0)
                 <button type="button" class="primary" disabled="@_busy" @onclick="() => ArchiveAsync(commands)">Archive @Row.Name</button>
             </div>
         </div>
-    </div>
+    </ModalBackdrop>
 }
 
 @code {
@@ -195,12 +195,4 @@ else if (acts.Count > 0)
     }
 
     private void CloseArchive() => (_archiving, _refusal, _left) = (false, null, ActKind.Archive);
-
-    private void OnKey(KeyboardEventArgs key)
-    {
-        if (key.Key == "Escape")
-        {
-            CloseArchive();
-        }
-    }
 }

@@ -119,20 +119,6 @@ public class LongTextTests : BunitContext
     }
 
     [Fact]
-    public void Tab_past_either_end_is_turned_back_into_the_dialog()
-    {
-        var cut = Show("One\nTwo");
-        cut.Find(".long-open").Click();
-
-        foreach (var turn in cut.FindAll(".focus-turn"))
-        {
-            turn.Focus();
-        }
-
-        Assert.Equal(3, Focused);
-    }
-
-    [Fact]
     public void A_newer_text_leaves_the_dialog_open_and_does_not_move_focus()
     {
         var cut = Show("One\nTwo");

@@ -1,0 +1,35 @@
+@using Microsoft.JSInterop
+@inject IJSRuntime Script
+
+@* The layer every dialog is drawn on; its content is the element with role="dialog", which takes
+   @@onclick:stopPropagation so that a click in it is not a press outside. Escape and a press outside close it, and
+   nothing pressed or clicked here reaches what holds the dialog. focus.js turns Tab back inside at the empty spans.
+   Where this stands in a live region, such as a conversation's log, the dialog is not read out as something new. *@
+<div class="modal-backdrop @Class" aria-live="off" @onclick="() => OnClose.InvokeAsync()" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
+    <span class="focus-turn" tabindex="0"></span>
+    @ChildContent
+    <span class="focus-turn" tabindex="0"></span>
+</div>
+
+@code {
+    /// <summary>Classes beside modal-backdrop, which scripts and styles look for.</summary>
+    [Parameter]
+    public string? Class { get; set; }
+
+    /// <summary>Told on Escape and on a press outside.</summary>
+    [Parameter, EditorRequired]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter, EditorRequired]
+    public RenderFragment ChildContent { get; set; } = default!;
+
+    private Task OnKeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? OnClose.InvokeAsync() : Task.CompletedTask;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Script.KeepInsideAsync();
+        }
+    }
+}

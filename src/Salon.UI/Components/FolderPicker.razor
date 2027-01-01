@@ -1,7 +1,7 @@
 @using Microsoft.JSInterop
 @inject IJSRuntime Script
 
-<div class="modal-backdrop" @onclick="() => OnClose.InvokeAsync()" @onkeydown="OnKey">
+<ModalBackdrop OnClose="() => OnClose.InvokeAsync()">
     <div class="modal" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onclick:stopPropagation="true">
         <h2>@Title</h2>
 
@@ -41,7 +41,7 @@
             <button type="button" class="primary" disabled="@(_busy || !Allowed)" @onclick="ChooseAsync">@ConfirmLabel</button>
         </div>
     </div>
-</div>
+</ModalBackdrop>
 
 @code {
     private readonly List<string> _back = [];
@@ -103,14 +103,6 @@
 
         StateHasChanged();
         await _box.FocusAsync();
-    }
-
-    private async Task OnKey(KeyboardEventArgs key)
-    {
-        if (key.Key == "Escape")
-        {
-            await OnClose.InvokeAsync();
-        }
     }
 
     private async Task GoAsync(string path)

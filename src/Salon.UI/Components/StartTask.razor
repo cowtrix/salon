@@ -24,7 +24,7 @@
 
 @if (_open)
 {
-    <div class="modal-backdrop" @onclick="Close" @onkeydown="OnKey">
+    <ModalBackdrop OnClose="Close">
         <form class="modal start" role="dialog" aria-modal="true" aria-labelledby="start-heading" tabindex="-1" @onclick:stopPropagation="true" @onsubmit="StartAsync">
             <h2 id="start-heading">New task@(Repositories.Count == 1 ? $" in {Chosen}" : "")</h2>
             <textarea id="start-description" rows="6" @ref="_box" @bind="_description" aria-label="Description" placeholder="What should be done?"></textarea>
@@ -69,7 +69,7 @@
                 <button type="submit" class="primary" disabled="@busy">Start</button>
             </div>
         </form>
-    </div>
+    </ModalBackdrop>
 }
 
 @code {
@@ -122,14 +122,6 @@
         {
             _description = "";
             _open = false;
-        }
-    }
-
-    private void OnKey(KeyboardEventArgs key)
-    {
-        if (key.Key == "Escape")
-        {
-            Close();
         }
     }
 

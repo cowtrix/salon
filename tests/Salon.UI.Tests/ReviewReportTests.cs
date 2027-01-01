@@ -7,7 +7,12 @@ namespace Salon.UI.Tests;
 
 public class ReviewReportTests : BunitContext
 {
-    public ReviewReportTests() => Services.AddSingleton<ITaskFeed>(new FakeFeed());
+    public ReviewReportTests()
+    {
+        Services.AddSingleton<ITaskFeed>(new FakeFeed());
+        // An opened report is drawn in a dialog, which asks the browser for its script.
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
 
     private IRenderedComponent<StepDetail> Open(params TaskEvent[] after)
     {

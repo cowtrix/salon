@@ -1,26 +1,22 @@
 @using Microsoft.JSInterop
 
 @* One repository's follow-ups. It takes the Archive dialog's classes, by which it has that dialog's place in the
-   browser's history. The empty spans turn Tab back inside. *@
-<div class="modal-backdrop archive-backdrop followups-backdrop" @onclick="() => CloseAsync(toControl: true)" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
-    <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_close)"></span>
+   browser's history. *@
+<ModalBackdrop Class="archive-backdrop followups-backdrop" OnClose="() => CloseAsync(toControl: true)">
     <div class="modal archive-modal" role="dialog" aria-modal="true" aria-label="Follow-ups of @Repository" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true">
         <h2>Follow-ups of @Repository</h2>
-        <div class="archive-body" tabindex="0" @ref="_body">
+        <div class="archive-body" tabindex="0">
             <FollowUpList Session="Session" Repository="@Repository" OnPick="PickAsync" />
         </div>
         <div class="modal-foot">
             <span class="hint"></span>
-            <button type="button" class="archive-close" @ref="_close" @onclick="() => CloseAsync(toControl: true)">Close</button>
+            <button type="button" class="archive-close" @onclick="() => CloseAsync(toControl: true)">Close</button>
         </div>
     </div>
-    <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_body)"></span>
-</div>
+</ModalBackdrop>
 
 @code {
     private ElementReference _dialog;
-    private ElementReference _body;
-    private ElementReference _close;
 
     [Parameter, EditorRequired]
     public WorldSession Session { get; set; } = default!;
@@ -39,8 +35,6 @@
     }
 
     private Task CloseAsync(bool toControl) => OnClosed.InvokeAsync(toControl);
-
-    private Task OnKeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? CloseAsync(toControl: true) : Task.CompletedTask;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {

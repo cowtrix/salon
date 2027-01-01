@@ -3,7 +3,7 @@ using Microsoft.JSInterop;
 
 namespace Salon.UI.Components;
 
-/// <summary>What gives the focus back once a dialog or a form has closed, and what focus.js does for it.</summary>
+/// <summary>What focus.js does: it gives the focus back once a dialog or a form has closed, and keeps Tab in a dialog.</summary>
 internal static class FocusBack
 {
     /// <summary>Focuses the opener, unless the person has put the focus somewhere else meanwhile.</summary>
@@ -18,6 +18,10 @@ internal static class FocusBack
             await focus();
         }
     });
+
+    /// <summary>Keeps Tab and Shift+Tab inside every dialog that <see cref="ModalBackdrop"/> draws, from now on.</summary>
+    public static Task KeepInsideAsync(this IJSRuntime script) =>
+        Run(script, async module => await module.InvokeVoidAsync("keepInside"));
 
     /// <summary>Scrolls the element into view, leaving the focus where it is.</summary>
     public static Task RevealAsync(this IJSRuntime script, ElementReference element) =>

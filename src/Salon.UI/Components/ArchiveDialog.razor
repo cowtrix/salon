@@ -5,18 +5,16 @@
 @inject NavigationManager Navigation
 @inject IJSRuntime Script
 
-@* One repository's finished work that the plane leaves out, and its archived tasks. Nothing pressed or clicked here
-   reaches what holds the dialog. The empty spans turn Tab back inside. *@
+@* One repository's finished work that the plane leaves out, and its archived tasks. *@
 @{
     var all = Rows();
     var shown = Matching(all);
 }
-<div class="modal-backdrop archive-backdrop" @onclick="() => CloseAsync(toControl: true)" @onclick:stopPropagation="true" @onkeydown="OnKeyAsync" @onkeydown:stopPropagation="true">
-    <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_close)"></span>
+<ModalBackdrop Class="archive-backdrop" OnClose="() => CloseAsync(toControl: true)">
     <div class="modal archive-modal" role="dialog" aria-modal="true" aria-label="Archive of @Repository" tabindex="-1" @ref="_dialog" @onclick:stopPropagation="true">
         <h2>Archive of @Repository</h2>
         <div class="archive-find">
-            <input type="search" aria-label="Search the archive" placeholder="Search" @ref="_search" @bind="_words" @bind:event="oninput" @bind:after="Restart" />
+            <input type="search" aria-label="Search the archive" placeholder="Search" @bind="_words" @bind:event="oninput" @bind:after="Restart" />
             <select class="archive-types" aria-label="Type" @bind="_type" @bind:after="Restart">
                 <option value="">All types</option>
                 <option value="@PlanType">Plans</option>
@@ -84,11 +82,10 @@
         </div>
         <div class="modal-foot">
             <span class="hint"></span>
-            <button type="button" class="archive-close" @ref="_close" @onclick="() => CloseAsync(toControl: true)">Close</button>
+            <button type="button" class="archive-close" @onclick="() => CloseAsync(toControl: true)">Close</button>
         </div>
     </div>
-    <span class="focus-turn" tabindex="0" @onfocus="() => FocusAsync(_search)"></span>
-</div>
+</ModalBackdrop>
 
 @code {
     /// <summary>The rows the list draws at first, and how many more each press of its button adds.</summary>
@@ -104,9 +101,7 @@
 
     private int _drawn = Page;
     private ElementReference _dialog;
-    private ElementReference _search;
     private ElementReference _body;
-    private ElementReference _close;
     private string _words = "";
     private string _type = "";
     private string _result = "";
@@ -210,8 +205,6 @@
     }
 
     private Task CloseAsync(bool toControl) => OnClosed.InvokeAsync(toControl);
-
-    private Task OnKeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? CloseAsync(toControl: true) : Task.CompletedTask;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
