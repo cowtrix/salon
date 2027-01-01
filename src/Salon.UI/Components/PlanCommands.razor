@@ -10,7 +10,7 @@
     var runs = plan.Runs;
     var whole = Step is null;
     // Without moves only the landing, with its evidence, and the letters of the steps that wait or failed are drawn:
-    // nothing else here reads or sends a command.
+    // nothing else here reads or sends a command. A landed plan's follow-ups not yet due are among those letters.
     var moving = Moves is not null;
     var full = whole && moving;
     var shownLanding = runs && plan.Landing is { } shown && (whole || shown.Gate == Step) ? shown : null;
@@ -27,15 +27,18 @@
     var tried = here.Where(one => one.Failures.Count > 0).ToList();
     // So is whether the running build holds what is to be tried.
     var built = here.Where(one => one.Build is not null).ToList();
-    // Of a landed plan, what is left to the person; of one that runs, the turns that have come and what has failed.
-    var marks = whole && (runs || plan.Landed) ? plan.Steps.SelectMany(one => one.Parts.Prepend(one)).ToList() : [];
-    var waiting = marks.Where(one => plan.Landed ? plan.LeftToYou.Contains(one.Letter) && !one.Failed : one.YourTurn && one.Parts.Count == 0).ToList();
-    var failing = marks.Where(one => one.Failed && (!plan.Landed || plan.LeftToYou.Contains(one.Letter))).ToList();
+    // Of a landed plan, its follow-ups by where each stands; of one that runs, the turns that have come and what has failed.
+    var followUps = whole && plan.Landed ? FollowUps.Of(plan) : [];
+    var marks = whole && runs ? plan.Steps.SelectMany(one => one.Parts.Prepend(one)).ToList() : [];
+    List<string> Followed(FollowUpState state) => [.. followUps.Where(one => one.State == state).Select(one => one.Letter!)];
+    List<string> waiting = plan.Landed ? Followed(FollowUpState.Ready) : [.. marks.Where(one => one.YourTurn && one.Parts.Count == 0).Select(one => one.Letter)];
+    List<string> failing = plan.Landed ? Followed(FollowUpState.Failed) : [.. marks.Where(one => one.Failed).Select(one => one.Letter)];
+    var notYetDue = Followed(FollowUpState.NotYetDue);
     var spent = runs ? plan.Spent : null;
     var busy = State.Busy;
 }
 
-@if (full || waiting.Count > 0 || failing.Count > 0 || shownLanding is not null || asksAgain is not null || checks is not null || latest is not null || answered is not null || yours || tried.Count > 0 || built.Count > 0 || (moving && Message is not null))
+@if (full || waiting.Count > 0 || failing.Count > 0 || notYetDue.Count > 0 || shownLanding is not null || asksAgain is not null || checks is not null || latest is not null || answered is not null || yours || tried.Count > 0 || built.Count > 0 || (moving && Message is not null))
 {
 <div class="plan-moves">
     @if (moving)
@@ -102,9 +105,9 @@
         <section class="plan-left" aria-label="Waiting on you">
             <h3>@(plan.Landed ? "Landed, waiting on you" : "Waiting on you")</h3>
             <ul class="step-letters">
-                @foreach (var step in waiting)
+                @foreach (var letter in waiting)
                 {
-                    <li @key="step.Letter">@LetterButton(step.Letter)</li>
+                    <li @key="letter">@LetterButton(letter)</li>
                 }
             </ul>
         </section>
@@ -115,9 +118,23 @@
         <section class="plan-left plan-failed" aria-label="Failed">
             <h3>Failed</h3>
             <ul class="step-letters">
-                @foreach (var step in failing)
+                @foreach (var letter in failing)
                 {
-                    <li @key="step.Letter">@LetterButton(step.Letter)</li>
+                    <li @key="letter">@LetterButton(letter)</li>
+                }
+            </ul>
+        </section>
+    }
+
+    @if (notYetDue.Count > 0)
+    {
+        var heading = FollowUpList.Heading(FollowUpState.NotYetDue);
+        <section class="plan-not-due" aria-label="@heading">
+            <h3>@heading</h3>
+            <ul class="step-letters">
+                @foreach (var letter in notYetDue)
+                {
+                    <li @key="letter">@LetterButton(letter)</li>
                 }
             </ul>
         </section>

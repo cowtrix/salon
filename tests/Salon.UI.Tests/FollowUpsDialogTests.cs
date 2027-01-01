@@ -35,7 +35,18 @@ public class FollowUpsDialogTests : PlaneContext
         var dialog = page.Find(".followups-backdrop [role=dialog]");
         Assert.Equal("Follow-ups of demo", dialog.GetAttribute("aria-label"));
         Assert.Equal(["Ready", "Not yet due", "Failed"], page.FindAll(".followup-group").Select(g => g.GetAttribute("aria-label")));
-        Assert.Equal(7, page.FindAll(".followups-backdrop .archive-row").Count);
+        Assert.Equal(8, page.FindAll(".followups-backdrop .archive-row").Count);
+    }
+
+    [Fact]
+    public async Task A_group_of_follow_ups_with_nothing_in_it_is_left_out()
+    {
+        var page = Page();
+        await page.InvokeAsync(() => Session.Show(new WorldView(World.World.Nodes.Where(n => n.FollowUp?.State != FollowUpState.NotYetDue), World.World.Links)));
+
+        OpenDialog(page);
+
+        Assert.Equal(["Ready", "Failed"], page.FindAll(".followup-group").Select(g => g.GetAttribute("aria-label")));
     }
 
     [Fact]
@@ -271,5 +282,28 @@ public class FollowUpsDialogTests : PlaneContext
 
         await Mended(MergeSamples.Merged());
         Assert.Equal(PlanGroup.History, Session.GroupOf(Session.World.Find(id)!));
+    }
+
+    [Fact]
+    public async Task An_ended_plan_that_stays_on_the_plane_is_not_history_and_the_Desk_has_it_under_way()
+    {
+        var page = Page();
+        var plan = new RepositoryPlan(Demo, new PlanView
+        {
+            Address = new("TST", "PL", 1), Title = "T", Finished = true,
+            Steps = [new PlanStepView { Letter = "a", Text = "Read.", State = PlanStepState.Done, TaskIds = ["unread"] }],
+        });
+        // A log that cannot be read at all: a problem and no events.
+        var unread = new TaskView { TaskId = "unread", Repository = Demo, Plan = "TST-PL-1", Problem = "line 1 cannot be read" };
+
+        await page.InvokeAsync(() => Session.Show(WorldView.Of([new(Demo)], [unread], [plan])));
+
+        var node = Session.World.Find(WorldView.PlanNodeId(Demo, plan.Plan.Address))!;
+        Assert.True(Session.World.Stays(node));
+        Assert.NotEqual(PlanGroup.History, Session.GroupOf(node));
+        await page.InvokeAsync(() => Session.Select(WorldView.DeskNodeId(Demo)));
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        column.FindAll("[role=tab]").Single(tab => tab.TextContent.Contains("Plans")).Click();
+        Assert.Contains("TST-PL-1", Assert.Single(column.FindAll(".desk-plans li")).TextContent);
     }
 }

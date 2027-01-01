@@ -144,4 +144,17 @@ public class PlanOutlineTests : PlaneContext
         Assert.DoesNotContain("ended", RowClasses(Samples.Running() with { DrivenBy = 4242 }));
         Assert.Contains("ended", RowClasses(MergeSamples.Merged()));
     }
+
+    [Fact]
+    public void An_ended_plan_that_stays_on_the_plane_does_not_read_as_ended()
+    {
+        var plan = new PlanView { Address = PlanAddress, Title = "T", Finished = true, Steps = [Step("a", PlanStepState.Done, "unread")] };
+        // A log that cannot be read at all: a problem and no events.
+        var unread = new TaskView { TaskId = "unread", Repository = FakeFeed.Demo, Plan = "TST-PL-1", Problem = "line 1 cannot be read" };
+        var world = WorldWith(plan, unread);
+
+        var row = Listed(world).Find($"[id='{RowId(world.Nodes.Single(n => n.Kind == NodeKind.Plan))}']");
+
+        Assert.DoesNotContain("ended", row.ClassList);
+    }
 }

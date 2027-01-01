@@ -557,8 +557,9 @@ A report of a step's attempt is drawn in this order:
 - The Desk comes first under its repository. Among tasks, those that wait on the person come
   first, then stalled, running and finished ones.
 - A Desk's plans follow its tasks, grouped: those that need attention, then active work,
-  then history. History is folded, with its count. A landed plan is active work until its
-  mend has ended, and history then.
+  then history. History is folded, with its count. A plan that has ended and stays on the
+  plane ("The plane") is never history, and its row is not drawn as ended. One that does not
+  stay is history, unless it needs attention.
 - A repository's follow-ups are one row, with those of them under Ready, Not yet due and
   Failed. Where there are none it has no row.
 - A label that a whole group shares is said in its heading only.

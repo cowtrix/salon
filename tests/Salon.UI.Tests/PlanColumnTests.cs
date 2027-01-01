@@ -169,6 +169,29 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(["Complete step", "Fail step", "Drop step"], Buttons(cut).Where(label => label != "Message"));
     }
 
+    /// <summary>A landed plan with a follow-up of each state: a ready, b failed, and c, which comes after a.</summary>
+    private static PlanView LeftOver() => Tried(Latest) with
+    {
+        LeftToYou = ["a", "b", "c"],
+        Steps =
+        [
+            .. Tried(Latest).Steps,
+            new PlanStepView { Letter = "c", Text = "Print.", Human = true, After = ["a"], State = PlanStepState.Waiting },
+        ],
+    };
+
+    [Fact]
+    public void A_landed_plans_follow_up_not_yet_due_is_listed_apart_from_those_that_wait_on_you()
+    {
+        var cut = Column(true, LeftOver());
+
+        string[] Listed(string section) => [.. cut.FindAll($"section[aria-label='{section}'] li").Select(li => li.TextContent.Trim())];
+
+        Assert.Equal(["a"], Listed("Waiting on you"));
+        Assert.Equal(["c"], Listed("Not yet due"));
+        Assert.Equal(["b"], Listed("Failed"));
+    }
+
     [Fact]
     public async Task A_follow_up_that_is_a_part_offers_only_that_parts_moves_and_each_names_its_plan_and_part()
     {

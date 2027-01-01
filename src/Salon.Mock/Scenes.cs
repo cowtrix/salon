@@ -200,7 +200,7 @@ public static class Scenes
         (new("slow-check", "one task whose checks passed and were slower than usual, one of them after a second run", false), SlowChecks),
         (new("plans", "a plan that runs with a task under way, a plan that has ended, and two tasks of no plan", false), world => Plans(world, awaitsTurn: false)),
         (new("stalled-plan", "a plan whose task's process died twice with no step finished between, and waits to be resumed", false), StalledPlan),
-        (new("plan-waits-on-you", "follow-ups ready, failed, mended and of a part, a landed plan whose mend runs, a plan that runs, and a repository with none", false), world =>
+        (new("plan-waits-on-you", "follow-ups ready, not yet due, failed, mended and of a part, a landed plan whose mend runs, a plan that runs, and a repository with none", false), world =>
         {
             Plans(world, awaitsTurn: false);
             const string Phone = "**Try it on a phone.** The person opens the page on a paired phone and presses through it.";
@@ -227,8 +227,11 @@ public static class Scenes
                         new PlanStepView { Letter = "e.1", Text = "**As text.** The page is saved as text.", State = PlanStepState.Done, Human = true },
                         new PlanStepView { Letter = "e.2", Text = "**As a picture.** The person saves the page as a picture and looks at it.", State = PlanStepState.Waiting, Human = true },
                     ],
-                });
+                },
+                new PlanStepView { Letter = "f", Text = "**Tell the readers.** The person tells them that the page has changed.", State = PlanStepState.Waiting, After = ["b"], Human = true });
             world.LeftToYou("b", "c", "d", "e.2");
+            // Step f comes after step b, so it is not yet due.
+            world.ShownAs(plan => plan with { LeftToYou = [.. plan.LeftToYou, "f"] });
             // Records of their own: one that is due and follows a task, and one not yet due that follows that plan.
             world.AddRecord("demo", new FollowUpRecord
             {

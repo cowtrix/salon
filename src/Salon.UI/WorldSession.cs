@@ -692,10 +692,8 @@ public sealed class WorldSession
         : UnderWay(node) ? PlanGroup.Active
         : PlanGroup.History;
 
-    /// <summary>Whether a plan is under way: a live one, or a landed one whose mend has not ended.</summary>
-    public bool UnderWay(WorldNode plan) =>
-        // A finished plan has landed too, though its node is no longer marked Landed once nothing is left to the person.
-        plan.Live || ((plan.Landed || plan.State == NodeState.Passed) && World.Children(plan.Id).Any(n => n is { Kind: NodeKind.Task, Live: true }));
+    /// <summary>Whether a plan is under way: one the plane keeps, ended or not, by <see cref="WorldView.Stays"/>.</summary>
+    public bool UnderWay(WorldNode plan) => World.Stays(plan);
 
     /// <summary>Whether a task or a step anywhere inside a node has stalled.</summary>
     public bool StalledInside(WorldNode node) => World.Children(node.Id).Any(n => n.Stalled || StalledInside(n));

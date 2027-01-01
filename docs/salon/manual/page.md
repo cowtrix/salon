@@ -542,9 +542,10 @@
   or cannot be read. A plan stays while it is live, waits on you, holds something that does,
   has a problem or holds a task that stays (`WorldView.Stays`). A landed plan is not live, and
   the follow-ups it leaves do not keep it (SAL-CN-21): they are under the follow-ups' control.
-  It stays while a mend task of it does, and the list and the Desk's column have it with the
-  plans under way until the mend ends. Its steps of yours are no longer shown as waiting in
-  the plan; each is a follow-up. Every region has an Archive
+  It stays while a mend task of it does. Its steps of yours are no longer shown as waiting in
+  the plan; each is a follow-up. The list and the Desk's column go by the same rule: an ended
+  plan that stays is not in the list's history, its row is not drawn as ended, and the column
+  has it with the plans under way. Every region has an Archive
   control at the bottom of its doughnut, also where nothing is finished, which opens the Archive dialog. The
   arrows still reach what has left; focus then stands on that control, where Enter or Space
   opens the dialog. The dialog is one list of that repository's ended plans, every finished
@@ -791,7 +792,9 @@
   person or has failed. A choice is not a row, and a split step's parts are in the step's own
   view. What waits in the steps also stands above the figures: "Waiting on you", or "Landed,
   waiting on you" once the plan has landed, and "Failed", each step or part named by its
-  letter as a button that selects the step.
+  letter as a button that selects the step. Of a landed plan, "Landed, waiting on you" names
+  the ready follow-ups only; those not yet due (SAL-CN-21) stand after "Failed" under "Not yet
+  due", as they wait on no one.
   A fact is shown once and has one home. What may stand twice is a figure that says why work
   stopped, a count on a tab, a letter that points at a step's row, and a tip or spoken label
   that repeats what is drawn. A plan's budget, territory and branch are one block above its
