@@ -175,19 +175,24 @@ public sealed class MachineQueueViewTests : IDisposable
 
         feed.Refresh();
 
-        // 10240 in use, less 512 that one holds and the 1024 the other claims.
-        Assert.Equal(new MachineLoad(16384, 8704), feed.Machine.MemoryLoad);
+        // 10240 in use, less 512 that one holds and the 1024 the other claims. Salon's 3072 claimed are not its use.
+        Assert.Equal(new MachineLoad(16384, 10240, 8704), feed.Machine.MemoryLoad);
         Assert.Null(feed.Machine.CpuLoad);
 
         // A second on eight processors, five of them busy: one with the first command, and the second claims one.
         loads.Time = new CpuReading(6000, 16000, 8);
         loads.Taken["a"] = 1100;
         Assert.True(feed.Refresh());
-        Assert.Equal(new MachineLoad(8, 3), feed.Machine.CpuLoad);
+        Assert.Equal(new MachineLoad(8, 5, 3), feed.Machine.CpuLoad);
 
         // No time has passed: the load stands.
         Assert.False(feed.Refresh());
-        Assert.Equal(new MachineLoad(8, 3), feed.Machine.CpuLoad);
+        Assert.Equal(new MachineLoad(8, 5, 3), feed.Machine.CpuLoad);
+
+        // Less is in use than salon's commands claim where their use is not read: none of it is another's.
+        loads.Now = new MemoryReading(FreeMb: 15360, TotalMb: 16384);
+        Assert.True(feed.Refresh());
+        Assert.Equal(new MachineLoad(16384, 1024, 0), feed.Machine.MemoryLoad);
     }
 
     [Fact]
@@ -196,11 +201,11 @@ public sealed class MachineQueueViewTests : IDisposable
         var loads = new Loads { Now = new MemoryReading(FreeMb: 1024, TotalMb: 2048) };
         var feed = new MachineFeed(_folder, new TasksOf([]), budget => new ResourceQueue(_folder, budget, TimeProvider.System), readings: loads);
         feed.Refresh();
-        Assert.Equal(new MachineLoad(2048, 1024), feed.Machine.MemoryLoad);
+        Assert.Equal(new MachineLoad(2048, 1024, 1024), feed.Machine.MemoryLoad);
 
         loads.Now = new MemoryReading(FreeMb: 512, TotalMb: 2048);
         Assert.True(feed.Refresh());
-        Assert.Equal(new MachineLoad(2048, 1536), feed.Machine.MemoryLoad);
+        Assert.Equal(new MachineLoad(2048, 1536, 1536), feed.Machine.MemoryLoad);
 
         loads.Now = null;
         Assert.True(feed.Refresh());

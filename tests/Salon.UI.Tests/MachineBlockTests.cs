@@ -145,7 +145,7 @@ public class MachineBlockTests : BunitContext
     [Fact]
     public void A_bar_shows_salons_hold_and_the_rest_of_the_machine_with_a_mark_where_the_budget_ends()
     {
-        _machine.Machine = new(8192, 8, 4096, 2, [], []) { MemoryLoad = new(16384, 4096), CpuLoad = new(16, 3.5) };
+        _machine.Machine = new(8192, 8, 4096, 2, [], []) { MemoryLoad = new(16384, 6144, 4096), CpuLoad = new(16, 5, 3.5) };
 
         var block = Render<MachineBlock>();
 
@@ -155,16 +155,69 @@ public class MachineBlockTests : BunitContext
         Assert.Equal(
             ["4096 of 8192 MB of memory held; other use 4096 MB; machine 16384 MB", "2 of 8 processors held; other use 3.5; machine 16"],
             Tips(block));
-        // The stylesheet colours the key's two entries by these classes.
-        block.Find(".machine-toggle").Click();
-        Assert.Single(block.FindAll(".machine-key .salon"));
-        Assert.Single(block.FindAll(".machine-key .other"));
+    }
+
+    /// <summary>The panel's rows: each resource's name, then its texts in the order they are read.</summary>
+    private static string[][] Figures(IRenderedComponent<MachineBlock> block) =>
+        [.. block.FindAll(".machine-use dt").Zip(block.FindAll(".machine-use dd"), (name, value) =>
+            (string[])[name.TextContent, .. value.QuerySelectorAll("*").Where(e => e.ChildElementCount == 0).Select(e => e.TextContent)])];
+
+    [Fact]
+    public void The_open_panel_gives_the_whole_machines_measured_use_and_apart_from_it_what_is_reserved_and_follows_the_feed()
+    {
+        // The budget is half the machine, and what is reserved is not what salon's commands use.
+        _machine.Machine = new(8192, 8, 4096, 2, [], []) { MemoryLoad = new(32768, 11776, 8192), CpuLoad = new(16, 6.7, 3.5) };
+
+        var block = Opened();
+
+        Assert.Equal(
+            [
+                ["Memory", "11.5 of 32 GB, 36%", "Salon 3.5 GB", "Other 8 GB", "4 of 8 GB reserved"],
+                ["Processors", "6.7 of 16 processors, 42%", "Salon 3.2", "Other 3.5", "2 of 8 processors reserved"],
+            ],
+            Figures(block));
+        // The stylesheet colours whose the use is by these classes.
+        Assert.Equal(["salon", "other", "salon", "other"], block.FindAll(".machine-split span").Select(s => s.ClassName));
+
+        _machine.Machine = new(8192, 8, 0, 0, [], []) { MemoryLoad = new(32768, 8192, 8192), CpuLoad = new(16, 0, 0) };
+        _machine.Raise();
+
+        block.WaitForAssertion(() => Assert.Equal(
+            [
+                ["Memory", "8 of 32 GB, 25%", "Salon 0 GB", "Other 8 GB", "0 of 8 GB reserved"],
+                ["Processors", "0 of 16 processors, 0%", "Salon 0", "Other 0", "0 of 8 processors reserved"],
+            ],
+            Figures(block)));
+    }
+
+    [Fact]
+    public void A_load_that_was_not_read_gives_no_use_and_an_unknown_budget_no_limit()
+    {
+        _machine.Machine = new(0, 8, 2048, 1, [], []) { MemoryLoad = new(16384, 8192, 4096) };
+        var block = Opened();
+
+        Assert.Equal(
+            [
+                ["Memory", "8 of 16 GB, 50%", "Salon 4 GB", "Other 4 GB", "2 GB reserved"],
+                ["Processors", "1 of 8 processors reserved"],
+            ],
+            Figures(block));
+
+        _machine.Machine = new(8192, 0, 4096, 1, [], []) { CpuLoad = new(16, 4, 1) };
+        _machine.Raise();
+
+        block.WaitForAssertion(() => Assert.Equal(
+            [
+                ["Memory", "4 of 8 GB reserved"],
+                ["Processors", "4 of 16 processors, 25%", "Salon 3", "Other 1", "1 processor reserved"],
+            ],
+            Figures(block)));
     }
 
     [Fact]
     public void The_two_segments_never_pass_the_whole_machine_and_a_budget_as_large_as_it_has_no_mark()
     {
-        _machine.Machine = new(1000, 8, 600, 8, [], []) { MemoryLoad = new(1000, 900), CpuLoad = new(8, 2) };
+        _machine.Machine = new(1000, 8, 600, 8, [], []) { MemoryLoad = new(1000, 1000, 900), CpuLoad = new(8, 2, 2) };
 
         var block = Render<MachineBlock>();
 
@@ -209,7 +262,7 @@ public class MachineBlockTests : BunitContext
     [Fact]
     public void An_open_panel_closes_when_its_lists_empty_and_opens_again_as_idle()
     {
-        MachineView Idle(int load) => new(6144, 8, 0, 0, [], []) { CpuLoad = new(8, load) };
+        MachineView Idle(int load) => new(6144, 8, 0, 0, [], []) { CpuLoad = new(8, load, load) };
         _machine.Machine = new(6144, 8, 1, 1, [Entry("t-1", "check", 1, 1)], []);
         var block = Opened();
 
@@ -262,7 +315,7 @@ public class MachineBlockTests : BunitContext
     [Fact]
     public void An_unknown_budget_has_a_used_row_and_no_limit_or_left_and_a_known_load_adds_two_rows()
     {
-        _machine.Machine = new(0, 8, 2048, 1, [], []) { MemoryLoad = new(16384, 4096) };
+        _machine.Machine = new(0, 8, 2048, 1, [], []) { MemoryLoad = new(16384, 6144, 4096) };
 
         var meters = Render<MachineBlock>().FindAll(".meter");
 

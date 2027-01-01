@@ -367,10 +367,14 @@ main { flex: 1; margin: 0 auto; max-width: 1280px; min-width: 0; padding: 1.4rem
 .machine-bar .salon { background: var(--salon-use); }
 .machine-bar .other { background: var(--other-use); }
 .machine-bar .budget-mark { background: var(--text); position: absolute; top: 0; transform: translateX(-50%); width: 2px; }
-.machine-key { color: var(--muted); display: flex; font-size: var(--size-caption); gap: 0.8rem; }
-.machine-key span::before { border-radius: 2px; content: ""; display: inline-block; height: 0.55rem; margin-right: 0.3rem; width: 0.55rem; }
-.machine-key .salon::before { background: var(--salon-use); }
-.machine-key .other::before { background: var(--other-use); }
+.machine-use { column-gap: var(--space-4); display: grid; font-size: var(--size-small); font-variant-numeric: tabular-nums; grid-template-columns: max-content minmax(0, 1fr); margin: 0; row-gap: var(--space-3); }
+.machine-use dt { color: var(--muted); }
+.machine-use dd { margin: 0; }
+.machine-split { column-gap: var(--space-4); display: flex; flex-wrap: wrap; }
+.machine-split span::before { content: ""; display: inline-block; height: 0.55rem; margin-right: var(--space-2); width: 0.55rem; }
+.machine-split .salon::before { background: var(--salon-use); }
+.machine-split .other::before { background: var(--other-use); }
+.machine-reserved { color: var(--muted); }
 .machine-heading { margin: 0.7rem 0 0.3rem; }
 .machine-list { display: grid; gap: 0.35rem; list-style: none; margin: 0; padding: 0; }
 .machine-entry { background: var(--bg); border: 1px solid var(--line); border-radius: var(--corner-control); font-size: 0.78rem; min-width: 0; padding: 0.3rem 0.5rem; }

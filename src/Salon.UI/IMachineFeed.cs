@@ -30,10 +30,14 @@ public sealed record MachineEntry(
 }
 
 /// <summary>
-/// The whole machine's amount of a resource, and how much of it is in use by other than salon's commands: memory in
-/// megabytes, or processors.
+/// The whole machine's amount of a resource, how much of it is in use, and how much of that by other than salon's
+/// commands: memory in megabytes, or processors.
 /// </summary>
-public sealed record MachineLoad(double Total, double Other);
+public sealed record MachineLoad(double Total, double Used, double Other)
+{
+    /// <summary>What salon's commands use. It is measured, and is not what they claim.</summary>
+    public double Salon => Used - Other;
+}
 
 /// <summary>The server runs a build other than the one in use, as after an install made while it runs.</summary>
 public sealed record OlderServer(string Running, string InUse)

@@ -89,7 +89,8 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
 
     /// <summary>
     /// The view with the machine's load and the build in use as they are now. What salon's commands use is taken from the
-    /// machine's use, to leave the rest; where a command's own use cannot be read, its claim is taken instead.
+    /// machine's use, to leave the rest; where a command's own use cannot be read, its claim is taken instead. The rest is
+    /// never under nothing, so salon's share never passes what is in use.
     /// </summary>
     private MachineView Loaded(MachineView view) => view with { MemoryLoad = MemoryLoad(view), CpuLoad = CpuLoad(view), Older = Older() };
 
@@ -104,8 +105,9 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
         }
 
         var salon = view.Claims.Sum(c => c.HoldsMb ?? c.MemoryMb);
+        var used = Math.Max(0, memory.TotalMb - memory.FreeMb);
         // In steps of 64 MB, so that the page is not drawn again for every small change.
-        return new MachineLoad(memory.TotalMb, Math.Max(0, memory.TotalMb - memory.FreeMb - salon) / 64 * 64);
+        return new MachineLoad(memory.TotalMb, used / 64 * 64, Math.Max(0, used - salon) / 64 * 64);
     }
 
     private MachineLoad? CpuLoad(MachineView view)
@@ -142,7 +144,7 @@ public sealed class MachineFeed : BackgroundService, IMachineFeed
         var busy = (now.BusyMs - before.Machine.BusyMs) / elapsed;
         var salon = _held.Zip(view.Claims, (id, claim) =>
             taken.TryGetValue(id, out var ms) && before.Claims.TryGetValue(id, out var was) ? (ms - was) / elapsed : claim.Cpus).Sum();
-        return new MachineLoad(now.Cpus, Math.Round(Math.Clamp(busy - salon, 0, now.Cpus), 1));
+        return new MachineLoad(now.Cpus, Math.Round(Math.Clamp(busy, 0, now.Cpus), 1), Math.Round(Math.Clamp(busy - salon, 0, now.Cpus), 1));
     }
 
     private MachineView Build()

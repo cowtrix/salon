@@ -305,9 +305,6 @@
 .machine-flag { font-size: 0.75rem }
 .machine-flag { line-height: 1.1rem }
 .machine-heading { margin: 0.7rem 0 0.3rem }
-.machine-key span::before { border-radius: 2px }
-.machine-key span::before { margin-right: 0.3rem }
-.machine-key { gap: 0.8rem }
 .machine-line { gap: 0.5rem }
 .machine-list { gap: 0.35rem }
 .machine-meter { font-size: 0.68rem }

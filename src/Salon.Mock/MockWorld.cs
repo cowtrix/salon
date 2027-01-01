@@ -1756,8 +1756,8 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return new MachineView(Scenes.BudgetMemoryMb, Scenes.BudgetCpus, claims.Sum(e => e.MemoryMb), claims.Sum(e => e.Cpus), claims, waiters)
         {
             Lacks = lacks,
-            MemoryLoad = new(Scenes.MachineMemoryMb, Scenes.OtherMemoryMb),
-            CpuLoad = new(Scenes.MachineCpus, Scenes.OtherCpus),
+            MemoryLoad = new(Scenes.MachineMemoryMb, Scenes.OtherMemoryMb + claims.Sum(e => e.HoldsMb ?? 0), Scenes.OtherMemoryMb),
+            CpuLoad = new(Scenes.MachineCpus, Scenes.OtherCpus + claims.Sum(e => e.Cpus), Scenes.OtherCpus),
         };
     }
 

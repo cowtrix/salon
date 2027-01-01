@@ -44,13 +44,23 @@
                     <p class="problem">@problem</p>
                 }
 
-                <div class="machine-key">
-                    <span class="salon">Salon</span>
-                    @if (machine.MemoryLoad is not null || machine.CpuLoad is not null)
+                <dl class="machine-use">
+                    @foreach (var (label, use, reserved) in Figures(machine))
                     {
-                        <span class="other">Other</span>
+                        <dt>@label</dt>
+                        <dd>
+                            @if (use is var (whole, salon, other))
+                            {
+                                <div>@whole</div>
+                                <div class="machine-split">
+                                    <span class="salon">Salon @salon</span>
+                                    <span class="other">Other @other</span>
+                                </div>
+                            }
+                            <div class="machine-reserved">@reserved</div>
+                        </dd>
                     }
-                </div>
+                </dl>
 
                 @if (machine.Claims.Count > 0)
                 {
@@ -215,6 +225,30 @@
                 MeterTip("Processors", m.UsedProcessors, m.Processors, m.CpuLoad, "", cpus ? spoken : null), cpus),
         ];
     }
+
+    /// <summary>
+    /// The panel's rows: the machine's use and whose it is, only where the load was read, and what salon has reserved of
+    /// its budget, which is not use.
+    /// </summary>
+    private static (string Label, (string Whole, string Salon, string Other)? Use, string Reserved)[] Figures(MachineView m) =>
+    [
+        ("Memory",
+            m.MemoryLoad is { } memory
+                ? ($"{Gigabytes(memory.Used)} of {Gigabytes(memory.Total)} GB, {Percentage(memory)}", $"{Gigabytes(memory.Salon)} GB", $"{Gigabytes(memory.Other)} GB")
+                : null,
+            (m.MemoryMb > 0 ? $"{Gigabytes(m.UsedMemoryMb)} of {Gigabytes(m.MemoryMb)} GB" : $"{Gigabytes(m.UsedMemoryMb)} GB") + " reserved"),
+        ("Processors",
+            m.CpuLoad is { } cpu
+                ? ($"{Tenths(cpu.Used)} of {Processors((int)cpu.Total)}, {Percentage(cpu)}", Tenths(cpu.Salon), Tenths(cpu.Other))
+                : null,
+            (m.Processors > 0 ? $"{m.UsedProcessors} of {Processors(m.Processors)}" : Processors(m.UsedProcessors)) + " reserved"),
+    ];
+
+    private static string Tenths(double n) => n.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private static string Gigabytes(double megabytes) => Tenths(megabytes / 1024);
+
+    private static string Percentage(MachineLoad load) => string.Create(CultureInfo.InvariantCulture, $"{100 * load.Used / load.Total:0}%");
 
     private static string OtherUse(MachineLoad? load, string unit) =>
         load is null ? "" : string.Create(CultureInfo.InvariantCulture, $"; other use {load.Other:0.#}{unit}; machine {load.Total:0.#}{unit}");
