@@ -2604,7 +2604,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
         var calls = new BoardCalls(BoardAgent.TaskStep(_taskId, _step.Id), board.Time, board.Open, () => board.Repository);
         var spent = Posted >= BoardTools.MostPostsInAnAttempt ? $"You may post at most {BoardTools.MostPostsInAnAttempt} times in an attempt." : null;
-        var (text, refused) = calls.Call(tool, given, spent);
+        var (text, refused) = calls.Call(tool, given, spent, out _);
         if (refused)
         {
             return Refuse(tool, given, text);

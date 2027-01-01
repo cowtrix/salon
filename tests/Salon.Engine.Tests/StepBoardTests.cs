@@ -47,7 +47,13 @@ public sealed class StepBoardTests : IDisposable
     {
         await Run("one", [Writing(Posts("The parser drops tabs."))], new FakeAttempt());
 
-        var provider = await Run("two", [Writing()], new FakeAttempt { ToolCalls = [Posts("From the reviewer."), Withdraws(1)] });
+        var reads = new FakeToolCall { Tool = BoardTools.Read, Select = ["", ""] };
+        var provider = await Run("two", [Writing(reads)], new FakeAttempt { ToolCalls = [Posts("From the reviewer."), Withdraws(1)] });
+
+        // A step reads the board and is given nothing by it.
+        Assert.Empty(Refusals("two", "write"));
+        Assert.Empty(Board.ReadingSince().Receipts.Turns);
+        Assert.False(File.Exists(Path.Combine(ProjectBoard.Folder(_data.Path, _key), ProjectBoard.MarksFileName)));
 
         var author = provider.Requests.Single(r => r.StepId == "write");
         Assert.Contains("by the step write of one", author.Prompt);

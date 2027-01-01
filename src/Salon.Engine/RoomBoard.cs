@@ -15,14 +15,16 @@ internal sealed class BoardCalls(BoardAgent agent, TimeProvider time, Func<Proje
 {
     /// <summary>What the call answers: the answer, or why it is refused.</summary>
     /// <param name="spent">Why the agent may post no more, or null while it may.</param>
-    public (string Text, bool Refused) Call(string tool, IReadOnlyList<string> select, string? spent)
+    /// <param name="printed">The posts the answer prints where it is a page of the board, and none otherwise.</param>
+    public (string Text, bool Refused) Call(string tool, IReadOnlyList<string> select, string? spent, out IReadOnlyList<long> printed)
     {
+        printed = [];
         try
         {
             return tool switch
             {
                 BoardTools.Post when select.Count == 6 => spent is null ? Post(select) : No(spent),
-                BoardTools.Read when select.Count == 2 => Read(expired: select[0] == "yes", before: select[1]),
+                BoardTools.Read when select.Count == 2 => Read(expired: select[0] == "yes", before: select[1], out printed),
                 BoardTools.Withdraw when select.Count == 1 => Withdraw(select[0]),
                 _ => No("That is not how this tool is called."),
             };
@@ -73,9 +75,13 @@ internal sealed class BoardCalls(BoardAgent agent, TimeProvider time, Func<Proje
         return ($"Posted as post {post.Id}. It gives no one a turn.", false);
     }
 
-    /// <summary>Marks nothing given: what a turn was not told of is told to a later one, though read here.</summary>
-    private (string, bool) Read(bool expired, string before)
+    /// <summary>
+    /// Records and marks nothing: <see cref="RoomBoard"/> records what a lasting agent was answered with, and a step
+    /// has no record.
+    /// </summary>
+    private (string, bool) Read(bool expired, string before, out IReadOnlyList<long> printed)
     {
+        printed = [];
         long? below = null;
         if (before.Trim().TrimStart('#') is { Length: > 0 } given)
         {
@@ -89,7 +95,9 @@ internal sealed class BoardCalls(BoardAgent agent, TimeProvider time, Func<Proje
 
         var posts = open().All();
         IReadOnlyList<BoardPost> Standing(PostStanding standing) => [.. posts.Where(p => p.Standing == standing).Select(p => p.Post)];
-        return (BoardTelling.Page(Standing(PostStanding.Active), expired ? Standing(PostStanding.Expired) : null, agent, below), false);
+        var page = BoardTelling.Page(Standing(PostStanding.Active), expired ? Standing(PostStanding.Expired) : null, agent, below);
+        printed = page.Printed;
+        return (page.Text, false);
     }
 
     private (string, bool) Withdraw(string given)
@@ -195,11 +203,7 @@ internal sealed class RoomBoard(
         {
             lock (_gate)
             {
-                var state = ConversationHost.Read(conversation);
-                var turn = state.OpenTurn ?? state.Turns + 1;
-                var kept = Recorded();
-                Settle(kept, state);
-                var shown = kept?.Turn == turn ? kept : new Kept(state.AnsweredUpTo, []) { Turn = turn, Began = time.GetUtcNow() };
+                var shown = UnderWay();
 
                 // Salon's posts hold a start only where tagged to this agent: the rest are told at a turn's beginning.
                 var holding = Open().Unread(agent)
@@ -231,7 +235,7 @@ internal sealed class RoomBoard(
                 }
 
                 var spent = _posted >= BoardTools.MostPostsInATurn ? $"You may post at most {BoardTools.MostPostsInATurn} times in a turn." : null;
-                var (text, refused) = _calls.Call(tool, select, spent);
+                var (text, refused) = _calls.Call(tool, select, spent, out var printed);
                 if (refused)
                 {
                     return Refused(text);
@@ -240,6 +244,11 @@ internal sealed class RoomBoard(
                 if (tool == BoardTools.Post)
                 {
                     _posted++;
+                }
+
+                if (printed.Count > 0)
+                {
+                    RecordRead(printed);
                 }
 
                 return new ToolCallResult(text, 0);
@@ -270,6 +279,37 @@ internal sealed class RoomBoard(
                 Settle(kept, ConversationHost.Read(conversation));
                 Open().AddTurn(new BoardTurn { Agent = agent, Turn = turn, Began = began, Posts = [] });
             }
+        }
+    }
+
+    /// <summary>The record of the turn under way, once what an earlier turn left undone is done.</summary>
+    private Kept UnderWay()
+    {
+        var state = ConversationHost.Read(conversation);
+        var turn = state.OpenTurn ?? state.Turns + 1;
+        var kept = Recorded();
+        Settle(kept, state);
+        return kept?.Turn == turn ? kept : new Kept(state.AnsweredUpTo, []) { Turn = turn, Began = time.GetUtcNow() };
+    }
+
+    /// <summary>
+    /// Records as shown by this turn those of a page's posts that are unread and that it was not shown before. Where
+    /// that fails, the agent has its page all the same and the posts stay unread.
+    /// </summary>
+    private void RecordRead(IReadOnlyList<long> printed)
+    {
+        try
+        {
+            var shown = UnderWay();
+            var unread = Open().Unread(agent).Select(p => p.Id).ToHashSet();
+            List<long> read = [.. printed.Where(id => unread.Contains(id) && !shown.Shown.Contains(id))];
+            if (read.Count > 0)
+            {
+                Record(Showing(shown, read));
+            }
+        }
+        catch (Exception e) when (e is BoardException or SalonSetupException or IOException or UnauthorizedAccessException)
+        {
         }
     }
 

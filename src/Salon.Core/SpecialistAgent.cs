@@ -32,7 +32,7 @@ public static class SpecialistAgent
     /// <summary>What <see cref="StartTask"/> answers where it starts no task because of posts on the project board.</summary>
     /// <param name="posts">The posts, as a turn is told them.</param>
     public static string Untold(string posts) =>
-        Texts.Fill("specialist-untold", new Dictionary<string, string> { ["startTool"] = StartTask, ["posts"] = posts });
+        Texts.Fill("specialist-untold", new Dictionary<string, string> { ["startTool"] = StartTask, ["readTool"] = BoardTools.Read, ["posts"] = posts });
 
     /// <summary>The brief with the line that makes the plan it writes the Specialist's, added where the brief has none.</summary>
     public static string WithLine(string brief, string name) =>

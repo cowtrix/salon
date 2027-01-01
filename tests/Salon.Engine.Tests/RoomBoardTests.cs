@@ -318,20 +318,6 @@ public sealed class RoomBoardTests : IDisposable
         Assert.All(Enumerable.Range(1, 10), i => Assert.Single(new[] { one, two }, m => m.Contains($"long {i:00}.", StringComparison.Ordinal)));
     }
 
-    [Fact]
-    public async Task Reading_the_board_marks_nothing_given()
-    {
-        var room = Writer();
-        await Turn(room, "hello");
-        Warn("the warning");
-
-        var read = await Read(room.Tools(TestEngine.Conversations()));
-        var next = await Turn(room, "again");
-
-        Assert.Contains("> the warning", read);
-        Assert.Contains("> the warning", next);
-    }
-
     private static async Task<string> Read(IStepTools tools, long? before = null, bool expired = false) =>
         (await tools.CallAsync(BoardTools.Read, [expired ? "yes" : "", $"{before}"], default)).Text;
 

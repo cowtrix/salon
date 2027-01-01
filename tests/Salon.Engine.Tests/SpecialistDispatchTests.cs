@@ -437,6 +437,161 @@ public sealed class SpecialistDispatchTests : IDisposable
         Assert.Equal(succeeds ? [] : ["the warning"], Board.Unread(BoardAgent.Specialist(Name)).Select(p => p.Text));
     }
 
+    private static async Task<string> Read(SpecialistRoom room, string before = "", bool expired = false) =>
+        (await Call(room, BoardTools.Read, expired ? "yes" : "", before)).Text;
+
+    /// <summary>Posts warnings numbered from 01, which on an empty board are their posts' numbers.</summary>
+    private void Warnings(int count)
+    {
+        foreach (var i in Enumerable.Range(1, count))
+        {
+            Warn($"words {i:00}.");
+        }
+    }
+
+    [Fact]
+    public async Task A_post_read_in_the_turn_stops_no_start_of_it()
+    {
+        var room = Room();
+        ToolCallResult? started = null;
+        await Turn(room, async () =>
+        {
+            Warn("the warning");
+            await Read(room);
+            started = await Start(room);
+        });
+
+        Assert.False(started!.Refused, started.Text);
+        Assert.Single(Tasks());
+    }
+
+    [Fact]
+    public async Task A_post_the_page_left_out_still_stops_a_start()
+    {
+        var room = Room();
+        ToolCallResult? stopped = null;
+        await Turn(room, async () =>
+        {
+            Warnings(BoardTelling.MostPosts + 1);
+            await Read(room);
+            stopped = await Start(room);
+        });
+
+        Assert.True(stopped!.Refused);
+        Assert.Contains("words 01.", stopped.Text);
+        Assert.DoesNotContain("words 02.", stopped.Text);
+        Assert.Empty(Tasks());
+    }
+
+    [Fact]
+    public async Task Paging_through_more_posts_than_a_refusal_shows_lets_one_call_start_the_task()
+    {
+        var room = Room();
+        ToolCallResult? started = null;
+        await Turn(room, async () =>
+        {
+            Warnings(23);
+            await Read(room);
+            await Read(room, before: "14");
+            await Read(room, before: "4");
+            started = await Start(room);
+        });
+
+        Assert.False(started!.Refused, started.Text);
+        Assert.Single(Tasks());
+    }
+
+    [Fact]
+    public async Task An_active_post_read_in_a_turn_that_succeeds_is_given_with_a_receipt_timed_when_it_was_read()
+    {
+        var clock = new Clock();
+        var room = TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, Launching(1), time: clock);
+        var board = new ProjectBoard(_data.Path, Key, new BoardConfig(), clock);
+        var said = "";
+        long warning = 0;
+        var host = TestEngine.Conversations(new Talk.Scripted(request =>
+        {
+            said = request.Message;
+            if (warning == 0)
+            {
+                clock.Now += TimeSpan.FromMinutes(1);
+                warning = board.Post(new BoardDraft(BoardAgent.Person, "the warning")).Id;
+                board.Withdraw(board.Post(new BoardDraft(BoardAgent.Person, "taken back")).Id, BoardAgent.Person);
+                clock.Now += TimeSpan.FromMinutes(1);
+                Assert.Contains("> taken back", Read(room, expired: true).GetAwaiter().GetResult());
+                clock.Now += TimeSpan.FromMinutes(1);
+            }
+
+            return Talk.Events(new AgentFinished("", Succeeded: true));
+        }), clock);
+        host.Say(room.Settings, ConversationState.Human, "hello");
+        var begun = clock.Now;
+        await host.RunTurnAsync(room.Settings);
+
+        host.Say(room.Settings, ConversationState.Human, "again");
+        await host.RunTurnAsync(room.Settings);
+
+        var given = Assert.Single(board.ReadingSince().Receipts.Turns.SelectMany(t => t.Posts));
+        Assert.Equal((warning, begun + TimeSpan.FromMinutes(2)), (given.Id, given.At));
+        Assert.DoesNotContain("the warning", said);
+    }
+
+    [Fact]
+    public async Task A_post_read_in_a_turn_that_failed_is_told_again_and_stops_a_start_again()
+    {
+        var room = Room();
+        await Turn(
+            room,
+            async () =>
+            {
+                Warnings(BoardTelling.MostPosts + 1);
+                await Read(room);
+                await Read(room, before: "2");
+            },
+            succeeds: false);
+
+        ToolCallResult? stopped = null;
+        var next = await Turn(room, async () => stopped = await Start(room));
+
+        Assert.Contains("words 11.", next);
+        Assert.True(stopped!.Refused);
+        Assert.Contains("words 01.", stopped.Text);
+    }
+
+    [Fact]
+    public async Task A_post_told_or_refused_with_and_then_read_stands_once_in_the_receipt()
+    {
+        var room = Room();
+        Warn("told words");
+        await Turn(room, async () =>
+        {
+            Warn("refused words");
+            Assert.True((await Start(room)).Refused);
+            await Read(room);
+            await Read(room);
+        });
+
+        var turn = Assert.Single(Board.ReadingSince().Receipts.Turns);
+        Assert.Equal([1L, 2L], turn.Posts.Select(p => p.Id));
+    }
+
+    [Fact]
+    public async Task A_page_is_answered_where_it_cannot_be_recorded_and_its_posts_stay_unread()
+    {
+        var room = Room();
+        var read = "";
+        await Turn(room, async () =>
+        {
+            Warn("the warning");
+            // A folder where the record is written first.
+            Directory.CreateDirectory(Path.Combine(room.Settings.Directory, "board.json.pending"));
+            read = await Read(room);
+        });
+
+        Assert.Contains("> the warning", read);
+        Assert.Single(Board.Unread(BoardAgent.Specialist(Name)));
+    }
+
     [Fact]
     public async Task A_post_stops_neither_a_repeated_key_nor_the_resume_of_its_task()
     {

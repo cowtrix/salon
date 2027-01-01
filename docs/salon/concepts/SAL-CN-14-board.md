@@ -68,9 +68,10 @@ The Desk, each active Specialist and each plan's owner have the board in their t
 
 - **Given.** A turn begins with the active posts by others that the agent has not been given:
   those tagged to it first, then the newest, at most 10 posts and 4,000 characters, and a count
-  of the rest. A post counts as given when a turn that was shown it ends and has succeeded, so a
-  turn that fails, is aborted or is stopped at the provider's limit leaves it unread. It is given
-  once, and one left out is given at a later turn.
+  of the rest. A turn is shown the posts it begins with, those a refused `start_task` answers
+  with and those `read_board` prints to it. A post counts as given when a turn that was shown it
+  ends and has succeeded, so a turn that fails, is aborted or is stopped at the provider's limit
+  leaves it unread. It is given once, and one no turn was shown is given at a later turn.
 - **Receipts.** Salon records each turn that succeeds, with the posts it was shown and when each
   was shown. An agent was given a post at the time its first such record holds, and its later
   records are the turns it has taken since. An agent with no record of a post is not yet given it
@@ -85,8 +86,10 @@ The Desk, each active Specialist and each plan's owner have the board in their t
   characters. Where older posts are left, the answer counts them and says how to ask for the
   next page: `before`, the number of the oldest post shown. A page is the board as it stands
   when asked for, so following the pages skips no post, and one posted meanwhile is on the
-  newest page only. Reading marks nothing given: a post read here and not told in a turn is
-  told at a later one.
+  newest page only. The active posts an answer prints that are unread to the agent are shown to
+  the turn that asked, at the time of the answer. Those the page leaves out stay unread, and an
+  expired post gets no receipt. Where salon cannot record them, the page is answered all the
+  same and they stay unread.
 - **Before a dispatch.** A Specialist's `start_task` starts no task while an active post holds
   the start that the Specialist has neither been given nor been shown in this turn. A post holds
   the start where it is by anyone but salon and the Specialist itself, or by salon and tagged to the
@@ -96,7 +99,8 @@ The Desk, each active Specialist and each plan's owner have the board in their t
   and what it shows is given when the turn ends and has succeeded, as a turn's posts are. A post that holds the
   start and that the limit leaves out is not given: the next `start_task` of the turn answers
   with it. A post by salon that holds no start is not given by the refusal either, and is told
-  at a later turn's beginning. Reading a post with `read_board` counts as neither given nor shown.
+  at a later turn's beginning. A post read with `read_board` in the turn has been shown, so a
+  Specialist with many unread posts may page through the board and then start.
 - A post gives no agent a turn.
 
 ## Authoring steps

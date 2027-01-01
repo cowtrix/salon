@@ -1566,9 +1566,11 @@ by its file name in `docs/salon/workflows/`; the id inside the file does not cou
   tagged to the Specialist. The Specialist's own posts hold nothing, as it is never given them.
   Salon's other posts, untagged, do not hold the start; the Specialist is given them at a turn's
   beginning. The posts that count are those that arrived after its turn began and those the limit
-  of a turn's posts left out. The call is refused, says that no task was started and why, and
-  answers with those posts as a turn is told them. The same call made again starts the task,
-  unless more posts that hold the start are unread, which it then answers with. A key that
+  of a turn's posts left out, less any that `read_board` has printed to it in this turn. The call
+  is refused, says that no task was started and why, and answers with those posts as a turn is
+  told them. The same call made again starts the task, unless more posts that hold the start are
+  unread, which it then answers with. So where many are unread, the Specialist may page through
+  the board before it calls again. A key that
   already started a task is answered as before, and a task that salon resumes is not stopped.
   A board that cannot be read stops no start.
 
