@@ -56,7 +56,8 @@ territories, which are names of `scopes` entries, and writes exactly their paths
 steps name none. It has a check step only where the repository has checks, and that step
 runs exactly the repository's ordinary checks. An assembled workflow is held to these rules
 when it is proposed and again when the task starts, before a branch is made. The other
-workflows are held to the rules above.
+workflows are held to the rules above. A Specialist may assemble one too, in a
+[proposal](server.md#a-specialist-proposes-a-task). `start_task` takes no steps.
 
 Where the repository has the `plan` workflow, the Desk proposes it first for work that
 touches many files or more than one concept, or that is undecided. It does not where the

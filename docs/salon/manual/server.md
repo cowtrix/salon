@@ -1496,23 +1496,31 @@ will be made, where it goes, and how the person will judge it. The person approv
 plan's gate. When its tasks stop moving its objective forward, the Specialist stops dispatching
 and changes the plan. A Specialist puts a task to the person with the Desk's tool
 `propose_task`: a name, a brief, a line of why, the paths the task must write (`writes`), and
-optionally a workflow and a budget. It is recorded in the Specialist's conversation as the Desk's
-proposals are, with a `PR` address, and shown in the chat bar, with its workflow and the rights
-of its steps, where the person approves, changes or turns it down.
+optionally a workflow or assembled steps, and a budget. It is recorded in the Specialist's
+conversation as the Desk's proposals are, with a `PR` address, and shown in the chat bar, with its
+workflow and the rights of its steps, where the person approves, changes or turns it down.
 
 - **Nothing starts** until the person approves. The grant does not bound the proposal, since
   the person decides it; `start_task` stays bound by the grant. The task is dispatched by the
   Specialist but is not its own task: the grant's territory and cap do not apply to it.
 - **Any workflow a Desk may propose** may be named: a built-in one or one of the repository's
-  workflow folder. A proposal that names none is a `plan` proposal. `writes` is checked and kept
-  as the Desk's is.
+  workflow folder. A proposal that gives neither a name nor `steps` is a `plan` proposal.
+  `writes` is checked and kept as the Desk's is.
+- **A workflow may be assembled** for the task: the Specialist gives `steps` and `loops` in place
+  of a name, under the Desk's [rules of assembling](workflows.md#workflows) and the same check of
+  `writes`. Steps together with a name are refused. An author step may carry a right the
+  repository offers, which the person sees on the proposal. Approval starts the workflow that was
+  shown.
+- **A missing workflow is no reason to pass work up.** A Specialist is told not to pass work to
+  the Desk only because no single workflow can write it, but to propose it. A file that no
+  workflow writes and no territory contains is still a gap.
 - **The brief of a `plan` task carries `Specialist: <name>`.** Salon adds the line, and asks
   that the plan's document carry it. It adds the line again at approval where the person's change
   took it out. The plan, once committed, is then one that
   [holds the Specialist's work](#specialist-definitions) and is told to it as its own; it is
   approved as any plan. The brief of any other task gets no line.
-- **The rest of the Desk's arguments are refused**: `steps` and `loops`, `builds`, `rewrites`,
-  `stepModels`, `reshapes`, `after`, `rights` and `mends`. Nothing is recorded.
+- **The rest of the Desk's arguments are refused**: `builds`, `rewrites`, `stepModels`,
+  `reshapes`, `after`, `rights` and `mends`. Nothing is recorded.
 - **Approval** is refused where the workflow's rights are no longer those the proposal showed.
 - **The outcome** (approved, changed or turned down, with the person's note, and the address of
   a task that started) is told to the Specialist as a word of the person's, so it gives the

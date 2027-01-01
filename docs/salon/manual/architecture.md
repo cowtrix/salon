@@ -493,8 +493,8 @@ The build that started the task, which `task.json` holds, is not part of the acc
   number, as `name_task` can, is then undecided.
 - **Unknown.** Evidence that no record holds (`UnknownFact`): the source of the workflow, the
   protected paths, a Specialist's authority, the tools offered, where they were served, what the
-  provider could do, and any field an older record lacks. A workflow the Desk assembled had no
-  source file, so the command does not report its source as missing.
+  provider could do, and any field an older record lacks. An assembled workflow had no source
+  file, so the command does not report its source as missing.
 
 ### Limits
 
