@@ -26,5 +26,6 @@
     <Project Path="tests/Salon.UI.Tests/Salon.UI.Tests.csproj" />
     <Project Path="tests/StubClaude/StubClaude.csproj" />
     <Project Path="tests/StubSalon/StubSalon.csproj" />
+    <Project Path="tests/TestCost/TestCost.csproj" />
   </Folder>
 </Solution>
