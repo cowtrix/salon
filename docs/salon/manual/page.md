@@ -521,17 +521,18 @@
   opens the dialog. The dialog is one list of that repository's ended plans, every finished
   task that does not stay and its archived tasks, a task that is both finished and archived
   once. The newest end stands first. A plan ended when its last gate landed or it was
-  declined, as its log has it, and a task at its last event, also one archived before it
-  ended. A plan with no known end has no date and comes last. A row says its type, address,
-  title, result and date. A plan's result is "Landed" or "Declined", a task's the label it has
-  elsewhere. An archived task is marked "Archived" and has Unarchive where the server takes
-  commands. Above the list are a search by name, address and what was asked, and filters by
-  type, result and "Archived only", which work together. It draws 50 rows and a button for
-  more, and starts again at 50 when the search or a filter changes. A row opens the thing's
-  column, or an archived task's page. A finished task or ended plan opened so or by its address keeps
-  its column and its scene, and the view passes to that scene and back by the control. A
-  finished task of a plan that stays has not left: the view passes by its plan's mark. Inside
-  a scene, finished tasks are drawn as before.
+  declined, as its log has it (one declined after its last gate landed keeps the date it
+  landed), and a task at its last event, also one archived before it ended. A plan with no
+  known end has no date and comes last. A row says its type, address, title, result and date.
+  A plan's result is "Landed" or "Declined", a task's the label it has elsewhere. An archived
+  task is marked "Archived" and has Unarchive where the server takes commands. Above the list
+  are a search by name, address and what was asked, and filters by type, result and "Archived
+  only", which work together. It draws 50 rows and a button for more, and starts again at 50
+  when the search or a filter changes. A row opens the thing's column, or an archived task's
+  page. A finished task or ended plan opened so or by its address keeps its column and its
+  scene, and the view passes to that scene and back by the control. A finished task of a plan
+  that stays has not left: the view passes by its plan's mark. Inside a scene, finished tasks
+  are drawn as before.
 - **Names on the plane can be read at any zoom.** A name is never smaller than 12 pixels on
   the screen. Where there is not room for all, the selected thing gets it first, then what
   waits on you, then the names along the doughnut, then the Desk, then what runs or
@@ -540,18 +541,21 @@
   its title. The Desk keeps its whole name. A Specialist's, the Board's and the Archive
   control's names run along the doughnut, cut to their segments. A name
   goes under its mark, else over it (over it too, if it is selected or waits on you and under
-  it would take a segment's name), else it is left out until the zoom gives it room; only a
-  step's name in a plan's scene is cut short first. In that scene a step is named by its
-  title, a gate too. Its circle shows the icons of its three oldest tasks that have one, or a
-  gate's diamond, with the step's letter in a small circle at the bottom left; any other step
-  has its letter in the middle.
-  It never lies on a mark, another name or a control. A repository's name stands over its
-  follow-ups' control and follows the same rule of 12 pixels. Far out, finished work in a scene has no names. A
-  mark's tip, on hover or keyboard focus, and the column of the selected thing give the full
-  name (`PlaneLabels`; the `plan-among-finished` scene shows it). In a full repository on a
-  phone some names are cut or left out: in the fitted `crowded-repository` scene two tasks'
-  and two Specialists' are left out, and most other segment names are cut to three or four
-  letters (seen at 390 by 844).
+  it would take a segment's name), else it is left out until the zoom gives it room. Any
+  step's name may be cut short first, to 14 letters where the whole has no room, and to fewer
+  by a side of a plan's background. A name in a row of two or more above or below a step's or
+  a task's circle is cut instead to the letters its own place holds at that zoom, and left
+  out where that is fewer than 6. In a plan's scene a step is named by its title, a gate too.
+  Its circle shows the icons of its three oldest tasks that have one, or a gate's diamond,
+  with the step's letter in a small circle at the bottom left; any other step has its letter
+  in the middle. A name never lies on a mark, another name, a control or the scene's title. A
+  repository's name stands over its follow-ups' control and follows the same rule of 12
+  pixels. Far out, finished work in a scene has no names. A mark's tip, on hover or keyboard
+  focus, and the column of the selected thing give the full name (`PlaneLabels`; the
+  `plan-among-finished` scene shows it). In a full repository on a phone some names are cut
+  or left out: in the fitted `crowded-repository` scene two tasks' and two Specialists' are
+  left out, and most other segment names are cut to three or four letters (seen at 390 by
+  844).
 - **At 640 pixels and below, the sidebar is a drawer** (`drawer.js`), opened by the Menu button
   in the header, which carries the number of tasks waiting on you. It holds the whole labelled
   sidebar, also when the desktop one is collapsed, and the collapse preference is kept. Choosing
@@ -741,9 +745,8 @@
   each opened by its summary: a task's facts and a Desk's notes and commits. A Desk's column is
   ordered as above. The note left for a plan's owner opens in a dialog from a `Notes for the
   owner` button; a note that cannot be read shows why in its place. A plan's steps are a row of
-  small marks,
-  each a letter named, as a tip and to a screen reader, with its state in words; a choice
-  is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
+  small marks, each a letter named, as a tip and to a screen reader, with its state in words;
+  a choice is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
   and what is kept, as counts and step letters. Directly above the meter, or where it would
   stand in a plan with none, "Over estimate" lists each step over its estimate with its letter,
   title and how many weighted tokens over; it is never folded. A step's amount is the most that

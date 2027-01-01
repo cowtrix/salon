@@ -913,7 +913,8 @@
         {
             if (world.Find(proxy.Of) is { } node)
             {
-                Add(PlaneMark.ProxyId(proxy.Key), node, proxy.Mark, ProxyLabel(node), held: false);
+                var place = layout.PlaceInRow(proxy);
+                Add(PlaneMark.ProxyId(proxy.Key), node, proxy.Mark, ProxyLabel(node), held: false, within: place, fills: place is not null);
             }
         }
 
@@ -1029,7 +1030,7 @@
             }
         }
 
-        void Add(string key, WorldNode node, Mark mark, string? text, bool held, Box? within = null)
+        void Add(string key, WorldNode node, Mark mark, string? text, bool held, Box? within = null, bool fills = false)
         {
             // A mark with what it holds about it reaches past its radius.
             var reach = mark.R + (held ? PlaneShape.HeldWidth(mark.R) : 0);
@@ -1044,7 +1045,7 @@
                     rank = LabelRank.NotFinished;
                 }
 
-                wanted.Add(new Wanted(key, mark, text, rank, PlaneLabels.SizeOf(node.Kind, _zoom), below) { Cuts = node.Kind == NodeKind.PlanStep, Within = within });
+                wanted.Add(new Wanted(key, mark, text, rank, PlaneLabels.SizeOf(node.Kind, _zoom), below) { Cuts = node.Kind == NodeKind.PlanStep, Within = within, Fills = fills });
             }
         }
     }

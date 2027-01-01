@@ -26,10 +26,17 @@ internal sealed record Wanted(string Key, Mark Mark, string Text, LabelRank Rank
     public bool Cuts { get; init; }
 
     /// <summary>
-    /// For a step's name in its plan's scene: the plan's background, past whose sides the words do not reach. A name
-    /// that may be cut is cut to the letters it holds about the mark, and one with no room for a few is left out.
+    /// For a name that may be cut: the room past whose sides the words do not reach, a step's in its plan's scene the
+    /// plan's background. The name is cut to the letters it holds about the mark, and one with no room for a few is
+    /// left out.
     /// </summary>
     public Box? Within { get; init; }
+
+    /// <summary>
+    /// For a name in a row, whose <see cref="Within"/> is its own place: it is cut to all the letters that holds, and
+    /// not first to a short length.
+    /// </summary>
+    public bool Fills { get; init; }
 }
 
 /// <summary>
@@ -137,8 +144,8 @@ internal static class PlaneLabels
         string?[] texts =
         [
             label.Text,
-            label.Cuts ? Format.Cut(label.Text, ShortCut) : null,
-            label.Cuts && room is >= LeastCut and < ShortCut ? Format.Cut(label.Text, room) : null,
+            label.Cuts && !label.Fills ? Format.Cut(label.Text, ShortCut) : null,
+            label.Cuts && room >= LeastCut && (label.Fills || room < ShortCut) ? Format.Cut(label.Text, room) : null,
         ];
         foreach (var text in texts.OfType<string>().Where(t => t.Length <= room).Distinct())
         {

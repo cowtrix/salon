@@ -142,14 +142,14 @@ internal static class InScene
         {
             // Only a plan's name takes the picture past the bound, and only at the sides.
             Assert.Equal((box.Y, box.Height), (picture.Y, picture.Height));
-            if (layout.TitleBox is null)
+            if (!bound.Square)
             {
                 Assert.Equal(box, picture);
             }
         }
 
         // A plan's background may be narrower than its name, which is held whole and lies on nothing.
-        if (layout.TitleBox is { } title)
+        if (bound.Square && layout.TitleBox is { } title)
         {
             Assert.True(picture.X <= title.X && picture.X + picture.Width >= title.X + title.Width, $"{what}: the picture does not hold the whole name");
             var things = layout.Marks.Concat(proxies.Select(p => p.Mark))

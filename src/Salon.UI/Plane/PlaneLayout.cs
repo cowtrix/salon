@@ -224,6 +224,8 @@ public sealed class PlaneLayout
     private readonly List<(string Path, IReadOnlyList<string> Links)> _shared = [];
     private Dictionary<string, Route> _routes = [];
     private readonly HashSet<string> _named = [];
+    // The proxies above or below a step's or task's circle that share their row with another.
+    private readonly HashSet<string> _abreast = [];
     private readonly List<(string Link, string Path)> _joins = [];
     private readonly Dictionary<string, string> _across = [];
     // In a plan's scene: where each step's letter may stand, whether or not it stands there now.
@@ -278,10 +280,10 @@ public sealed class PlaneLayout
         .Min() - 30;
 
     /// <summary>
-    /// The room of a plan's name, by the estimate of <see cref="PlaneLabels"/>; the plan's background may be narrower.
-    /// Null for any other scene, whose name keeps to the width of its bound.
+    /// The room of a scene's name, by the estimate of <see cref="PlaneLabels"/>; a plan's background may be narrower.
+    /// Null at the top, which has no name.
     /// </summary>
-    public Box? TitleBox => Bound is { Square: true, Box: var box }
+    public Box? TitleBox => Bound is { Box: var box }
         ? PlaneLabels.BoxOf(new Mark(Bound.Id, box.CentreX, NameLine, 0), Title, TitleSize, -TitleSize)
         : null;
 
@@ -349,8 +351,9 @@ public sealed class PlaneLayout
                 (right, bottom) = (Math.Max(right, mark.X + aside), Math.Max(bottom, mark.Y + mark.R + LabelRoom));
             }
 
-            // The name's height is in the header the view keeps over a scene; only its width is taken here.
-            if (TitleBox is { } title)
+            // The name's height is in the header the view keeps over a scene; only a plan's width is taken here, as a
+            // circle's name keeps to about the circle's.
+            if (Bound.Square && TitleBox is { } title)
             {
                 (left, right) = (Math.Min(left, title.X), Math.Max(right, title.X + title.Width));
             }
@@ -905,6 +908,11 @@ public sealed class PlaneLayout
                 var mark = new Mark(key, x, box.CentreY + (before ? -away : away), PartRadius);
                 _proxies.Add(new Proxy(key, of, mark));
                 _named.Add(key);
+                if (row.Count > 1)
+                {
+                    _abreast.Add(key);
+                }
+
                 var middle = new Mark(Bound.Id, box.CentreX, box.CentreY, box.Width / 2);
                 var underName = mark with { Y = NameOf(mark).Y + NameOf(mark).Height, R = 0 };
                 _joins.Add((link, before ? Straight(underName, middle with { R = middle.R + 3 }) : Straight(middle, mark with { R = mark.R + 3 })));
@@ -914,6 +922,12 @@ public sealed class PlaneLayout
 
     /// <summary>The room under the mark of a proxy of a step that is waited on or waits, which its name is written in.</summary>
     internal static Box NameOf(Mark proxy) => new(proxy.X - (NamedPitch / 2), proxy.Y + proxy.R, NamedPitch, LabelRoom);
+
+    /// <summary>
+    /// The place whose sides a proxy's name is not to pass, where it shares a row above or below the bound with
+    /// others; null for any other proxy.
+    /// </summary>
+    internal Box? PlaceInRow(Proxy proxy) => _abreast.Contains(proxy.Key) ? NameOf(proxy.Mark) : null;
 
     /// <summary>
     /// In a plan's scene: a proxy for each step of another plan that a step here waits on, above the bound or beside

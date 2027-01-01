@@ -481,9 +481,11 @@ A report of a step's attempt is drawn in this order:
   tip, and in the column when it is selected. The Desk keeps its whole name. A segment's name
   may be cut on a small window, or left out until the zoom gives it room.
 - A label goes under its mark, else over it, else is left out until the zoom gives it room.
-  Only a step's name in a plan's scene is cut short first. A label never lies on a mark,
-  another label or a control. Far out, finished work in a scene has no names. A Specialist's
-  tip also names the tasks it waits on.
+  Only a step's name is cut short first: to 14 letters where the whole has no room, and to
+  fewer by a side of a plan's background. One in a row of two or more above or below a step's
+  or a task's circle is cut to what its own place holds instead. A label never lies on a
+  mark, another label, a control or the scene's title. Far out, finished work in a scene has
+  no names. A Specialist's tip also names the tasks it waits on.
 - In a plan's scene a step is named by its title, a gate too, and its circle shows which step
   it is. A step whose tasks have icons shows those of the three oldest, by when each was made,
   and a gate shows its diamond; the letter then stands in a small circle at the bottom left.
