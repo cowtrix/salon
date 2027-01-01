@@ -157,7 +157,16 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .bar-wrap:has(.bar-others) .bar-fake { padding-right: 9rem; }
 .bar-wrap:has(.bar-question) .bar-fake { padding-right: 8rem; }
 .bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: 16rem; }
-@media (max-width: 640px) { .bar-others-name { display: none; } .bar-wrap:has(.bar-others) .bar-fake { padding-right: 3rem; } .bar-wrap:has(.bar-question) .bar-fake { padding-right: 6rem; } .bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: 9rem; } }
+.bar-side-details { flex: none; min-height: 2.5rem; min-width: 2.5rem; }
+@media (max-width: 640px) {
+    .bar-others-name { display: none; }
+    /* The button for the listener's details takes its room beside whatever else lies on the stand-in. */
+    .bar-wrap:has(.bar-side-details) { --details-room: 2.8rem; }
+    .bar-wrap:has(.bar-side-details) .bar-fake { padding-right: 3.3rem; }
+    .bar-wrap:has(.bar-others) .bar-fake { padding-right: calc(3rem + var(--details-room, 0rem)); }
+    .bar-wrap:has(.bar-question) .bar-fake { padding-right: calc(6rem + var(--details-room, 0rem)); }
+    .bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: calc(9rem + var(--details-room, 0rem)); }
+}
 /* The panel opens over the stand-in, its box where the stand-in was. */
 .bar-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22); display: none; flex-direction: column; gap: 0.5rem; left: calc(-0.7rem - 1px); max-height: min(85vh, 54rem); max-height: min(85dvh, 54rem); outline: none; padding: 0.35rem 0.7rem 0.6rem; position: absolute; right: calc(-0.7rem - 1px); top: calc(-0.35rem - 1px); z-index: 20; }
 .bar-wrap[data-open] .bar-panel, .bar-wrap.pinned .bar-panel { display: flex; }
@@ -1017,7 +1026,6 @@ button.link:hover { text-decoration: underline; }
     /* Who a message goes to is read whole, on a line of its own. */
     .bar-fake { flex-wrap: wrap; row-gap: 0.15rem; }
     .bar-to { flex: 1 1 100%; max-width: 100%; overflow-wrap: anywhere; white-space: normal; }
-    .bar-others { bottom: 0.2rem; top: auto; transform: none; }
     .bar-panel-head { flex-wrap: wrap; }
     .bar-target { flex-basis: 100%; }
     .bar-target .short { display: none; }

@@ -101,6 +101,11 @@
     <button type="button" class="bar-question" aria-label="Return to the question about @one.Source in @one.About.Repository"
             @attributes='Tip.On("Unsent question")' @onclick="() => Return(one)">Question@(one.About.Repository == Session.Repository ? "" : $" in {one.About.Repository}")</button>
 }
+@if (Session.Narrow && !unaddressed && listener is not null)
+{
+    <button type="button" class="bar-side-details icon-button" data-bar-details aria-label="Details of @name"
+            @attributes='Tip.On($"Details of {name}")' @onclick="() => Details(listener)"><Icon Name="panel-right-open" /></button>
+}
 </div>
 
 <div class="bar-panel" id="bar-panel" role="region" tabindex="-1" aria-label="Conversation and commands">

@@ -341,6 +341,67 @@ public class PlanOwnerTests : BunitContext
         }
     }
 
+    [Theory]
+    [InlineData("plane", true)]
+    [InlineData("list", true)]
+    [InlineData("r/demo", true)]
+    [InlineData("usage", false)]
+    [InlineData("r/demo/tasks/t1", false)]
+    public async Task Details_on_a_phones_closed_bar_opens_the_listeners_column(string from, bool stays)
+    {
+        Serve(World(PlanId));
+        var navigation = Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo(from);
+        _session.Select(StepId);
+        _session.CloseColumn();
+        var cut = Render<CommandBar>();
+        Assert.Empty(cut.FindAll(".bar-side-details"));
+        await cut.InvokeAsync(() => cut.Instance.Narrowed(true));
+
+        cut.Find(".bar-side-details").Click();
+
+        if (stays)
+        {
+            Assert.Equal((PlanId, true), (_session.Selected, _session.ColumnOpen));
+            Assert.Equal(navigation.BaseUri + from, navigation.Uri);
+        }
+        else
+        {
+            Assert.Equal($"{navigation.BaseUri}plane?at={Uri.EscapeDataString(PlanId)}", navigation.Uri);
+        }
+    }
+
+    [Fact]
+    public async Task Details_on_a_phones_closed_bar_is_for_the_agent_the_bar_is_pointed_at()
+    {
+        Serve(World(PlanId, DeskId));
+        _session.Select(StepId);
+        var cut = Render<CommandBar>();
+        await cut.InvokeAsync(() => cut.Instance.Narrowed(true));
+        await cut.InvokeAsync(() => _session.SelectToTalk(DeskId));
+
+        var details = cut.Find(".bar-side-details");
+        Assert.Equal("Details of Desk", details.GetAttribute("aria-label"));
+        details.Click();
+
+        Assert.Equal((DeskId, true), (_session.Selected, _session.ColumnOpen));
+    }
+
+    [Theory]
+    [InlineData(true, "/find owner")]
+    [InlineData(false, "")]
+    public async Task A_phones_closed_bar_has_no_Details_while_a_command_is_typed_or_with_no_one_to_talk_to(bool talkable, string typed)
+    {
+        Serve(World(talkable ? [PlanId] : []));
+        _session.Select(StepId);
+        var cut = Render<CommandBar>();
+        await cut.InvokeAsync(() => cut.Instance.Narrowed(true));
+
+        cut.Find("textarea.bar-input").Input(typed);
+
+        Assert.Empty(cut.FindAll(".bar-side-details"));
+    }
+
     [Fact]
     public void The_plans_node_opens_the_note_left_for_the_owner_as_text()
     {

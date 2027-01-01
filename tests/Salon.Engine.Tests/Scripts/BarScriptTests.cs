@@ -115,6 +115,7 @@ public sealed class BarScriptTests(ScriptFixture scripts)
     [Theory]
     [InlineData("bar-others")]
     [InlineData("bar-question")]
+    [InlineData("bar-side-details")]
     public Task A_button_that_lies_on_the_stand_in_takes_its_own_press(string name) => RunAsync(async tab =>
     {
         await tab.EvaluateAsync($$"""

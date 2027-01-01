@@ -75,7 +75,7 @@ export function start(wrap, bar) {
         }
     });
     // Buttons that lie on the stand-in: their press must not open the panel, which would cover them before the click.
-    const aside = (e) => e.target instanceof Element && e.target.closest('.bar-others, .bar-question');
+    const aside = (e) => e.target instanceof Element && e.target.closest('.bar-others, .bar-question, .bar-side-details');
     wrap.addEventListener('pointerdown', (e) => {
         if (!aside(e)) {
             reopen();

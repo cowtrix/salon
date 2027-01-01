@@ -202,7 +202,8 @@ has none of the places.
   or repository, by a new hold, and by a "Message" or waiting button, which opens the chat it
   names. Closing the panel does not end it. A reload points the bar at nothing.
 - At 640 pixels and below the panel has "Details" for the listener. It closes the panel and
-  opens the listener's column, on the plane where the page has no column.
+  opens the listener's column, on the plane where the page has no column. The closed bar has
+  the same as an icon button at its far right, which opens no panel.
 
 ## The right-hand column
 

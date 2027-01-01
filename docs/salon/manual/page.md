@@ -412,7 +412,8 @@
   (`WorldSession.Point`). "Back to" turns the bar back, as do another selection or repository,
   a question sent to a Desk, and a "Message" or waiting button, which opens the chat it names.
   The panel there has "Details", which closes it and opens the listener's column, on the plane
-  from a page that has no column. The empty box reads
+  from a page that has no column. The closed bar there has the same as an icon button at its
+  far right, which opens that column and no panel. The empty box reads
   "Message…" beside a `/` key mark, the shortcut that opens the bar on a command from
   anywhere on the page where nothing is being written; a screen reader is told of commands in
   words. With no one to talk to the box reads "/ for commands". The recipient is named before
