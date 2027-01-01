@@ -22,9 +22,16 @@ public sealed record StandingPost(BoardPost Post, PostStanding Standing);
 /// <param name="Length">The length of the file they were read from.</param>
 public sealed record BoardReceipts(long Length, IReadOnlyList<BoardTurn> Turns);
 
+/// <summary>The posts of a board's log, each once, in the order posted, and as withdrawn where they are.</summary>
+/// <param name="Length">The length of the file they were read from.</param>
+public sealed record BoardLog(long Length, IReadOnlyList<BoardPost> Posts);
+
 /// <summary>A board's posts, marks and receipts as one read found them.</summary>
-public sealed class BoardReading(IReadOnlyList<StandingPost> posts, Func<BoardAgent, BoardMark> mark, BoardReceipts receipts)
+public sealed class BoardReading(
+    BoardLog log, IReadOnlyList<StandingPost> posts, Func<BoardAgent, BoardMark> mark, BoardReceipts receipts)
 {
+    public BoardLog Log => log;
+
     public IReadOnlyList<StandingPost> Posts => posts;
 
     public BoardReceipts Receipts => receipts;
@@ -110,18 +117,32 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
     /// The posts, the marks and the turns, each file read once. The marks first and the posts last: a mark that covers
     /// a post then never comes without the receipt written before it, and a receipt never without its post.
     /// </summary>
-    /// <param name="before">What the caller last read of this board. Its turns are kept where no more have been written.</param>
+    /// <param name="before">
+    /// What the caller last read of this board. Its posts and its turns are each kept where no more has been written.
+    /// Each post's standing is worked out again, as it changes with the time.
+    /// </param>
     public BoardReading ReadingSince(BoardReading? before = null)
     {
         var marks = Marks();
         var receipts = Receipts(before?.Receipts);
+        var log = Log(before?.Log);
         return new BoardReading(
-            All(), reader => reader.Lasts ? marks.GetValueOrDefault(MarkKey(reader), BoardMark.None) : BoardMark.None, receipts);
+            log, Standing(log.Posts),
+            reader => reader.Lasts ? marks.GetValueOrDefault(MarkKey(reader), BoardMark.None) : BoardMark.None, receipts);
+    }
+
+    private static long Length(string path) => new FileInfo(path) is { Exists: true } file ? file.Length : 0;
+
+    private BoardLog Log(BoardLog? before)
+    {
+        // Taken before the read, as for the receipts.
+        var length = Length(LogPath);
+        return length == before?.Length ? before : new BoardLog(length, Read().Posts);
     }
 
     private BoardReceipts Receipts(BoardReceipts? before)
     {
-        var length = new FileInfo(ReceiptsPath) is { Exists: true } file ? file.Length : 0;
+        var length = Length(ReceiptsPath);
         if (length == before?.Length)
         {
             return before;
@@ -153,9 +174,10 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
     /// Every post, each once, with its standing: from one read of the log, at one time. <see cref="Active"/>,
     /// <see cref="Expired"/> and <see cref="Archived"/> called one after another can each give the same post.
     /// </summary>
-    public IReadOnlyList<StandingPost> All()
+    public IReadOnlyList<StandingPost> All() => Standing(Read().Posts);
+
+    private IReadOnlyList<StandingPost> Standing(IReadOnlyList<BoardPost> posts)
     {
-        var posts = Read().Posts;
         var now = time.GetUtcNow();
         return [.. posts.Select(p => new StandingPost(p,
             BoardRules.IsActive(p, now) ? PostStanding.Active

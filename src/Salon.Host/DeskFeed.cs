@@ -386,13 +386,13 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
     private readonly Dictionary<string, (BoardReading Reading, Receipted Receipts)> _readBoards = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// Each agent's turns in the order recorded, and the agents each post was shown to: found once for the turns read, as
-    /// the boards are drawn often and hold many turns.
+    /// Each agent's history, and the agents each post was shown to: found once for the turns read, as the boards are
+    /// drawn often and hold many turns.
     /// </summary>
-    private sealed record Receipted(ILookup<BoardAgent, BoardTurn> Turns, ILookup<long, BoardAgent> ShownTo)
+    private sealed record Receipted(IReadOnlyDictionary<BoardAgent, BoardHistory> Histories, ILookup<long, BoardAgent> ShownTo)
     {
         public static Receipted Of(BoardReceipts receipts) => new(
-            receipts.Turns.ToLookup(t => t.Agent),
+            receipts.Turns.GroupBy(t => t.Agent).ToDictionary(g => g.Key, BoardHistory.Of),
             receipts.Turns.SelectMany(t => t.Posts.Select(p => (p.Id, t.Agent))).Distinct().ToLookup(p => p.Id, p => p.Agent));
     }
 
@@ -443,7 +443,8 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             _ => BoardStanding.Archived,
         };
         BoardReceipt Receipt(BoardAgent agent) =>
-            new(agent.ToString(), BoardRules.Delivery(post, agent, receipts.Turns[agent], reading.Mark(agent), now));
+            new(agent.ToString(), BoardRules.Delivery(
+                post, agent, receipts.Histories.GetValueOrDefault(agent, BoardHistory.None), reading.Mark(agent), now));
         BoardAgent[] tagged = [.. post.Tags.Where(t => t.Lasts && !t.Equals(post.Author)).Distinct()];
         var others = receipts.ShownTo[post.Id].Where(a => !a.Equals(post.Author) && !tagged.Contains(a));
         return new(

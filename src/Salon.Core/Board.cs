@@ -126,6 +126,35 @@ public enum BoardDeliveryState
 /// <param name="TurnsSince">The agent's turns that succeeded after the one that gave it the post.</param>
 public sealed record BoardDelivery(BoardDeliveryState State, DateTimeOffset? At = null, int TurnsSince = 0);
 
+/// <summary>The first of an agent's turns that was shown a post.</summary>
+/// <param name="At">When it was shown the post.</param>
+/// <param name="Place">The turn's place among the agent's turns, counted from 0.</param>
+public sealed record BoardGiving(DateTimeOffset At, int Place);
+
+/// <summary>One agent's turns, counted, and for each post it was given the turn that gave it.</summary>
+public sealed record BoardHistory(int Turns, IReadOnlyDictionary<long, BoardGiving> Given)
+{
+    public static BoardHistory None { get; } = Of([]);
+
+    /// <param name="turns">One agent's turns, each once, in the order recorded.</param>
+    public static BoardHistory Of(IEnumerable<BoardTurn> turns)
+    {
+        var given = new Dictionary<long, BoardGiving>();
+        var count = 0;
+        foreach (var turn in turns)
+        {
+            foreach (var shown in turn.Posts)
+            {
+                given.TryAdd(shown.Id, new(shown.At, count));
+            }
+
+            count++;
+        }
+
+        return new(count, given);
+    }
+}
+
 /// <summary>Which posts a reader was given: every one up to <paramref name="UpTo"/>, and those in <paramref name="Above"/>.</summary>
 public sealed record BoardMark(long UpTo, IReadOnlyList<long> Above)
 {
@@ -244,25 +273,15 @@ public static class BoardRules
     /// only tells that one has not been given yet.
     /// </summary>
     /// <param name="turns">The turns recorded, each once, in the order recorded.</param>
-    public static BoardDelivery Delivery(BoardPost post, BoardAgent agent, IEnumerable<BoardTurn> turns, BoardMark mark, DateTimeOffset now)
-    {
-        DateTimeOffset? given = null;
-        var since = 0;
-        foreach (var turn in turns.Where(t => t.Agent.Equals(agent)))
-        {
-            if (given is not null)
-            {
-                since++;
-            }
-            else
-            {
-                given = turn.Posts.FirstOrDefault(p => p.Id == post.Id)?.At;
-            }
-        }
+    public static BoardDelivery Delivery(BoardPost post, BoardAgent agent, IEnumerable<BoardTurn> turns, BoardMark mark, DateTimeOffset now) =>
+        Delivery(post, agent, BoardHistory.Of(turns.Where(t => t.Agent.Equals(agent))), mark, now);
 
-        return given is not null ? new(BoardDeliveryState.Given, given, since)
+    /// <summary>As the other, from the agent's history, so that many posts cost one pass over its turns.</summary>
+    /// <param name="history">Of the agent's own turns.</param>
+    public static BoardDelivery Delivery(BoardPost post, BoardAgent agent, BoardHistory history, BoardMark mark, DateTimeOffset now) =>
+        history.Given.TryGetValue(post.Id, out var first)
+            ? new(BoardDeliveryState.Given, first.At, history.Turns - first.Place - 1)
             : new(post.Receipted && Unread([post], agent, mark, now).Count > 0 ? BoardDeliveryState.NotYet : BoardDeliveryState.NoRecord);
-    }
 
     private static string Written(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);
 }

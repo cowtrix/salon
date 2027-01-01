@@ -162,6 +162,22 @@ public sealed class ProjectBoardTests : IDisposable
     }
 
     [Fact]
+    public void The_posts_are_parsed_again_only_once_more_has_been_written()
+    {
+        var post = Say("first");
+        var first = Board.ReadingSince();
+        var unchanged = Board.ReadingSince(first);
+        Say("second");
+        var posted = Board.ReadingSince(unchanged);
+        Board.Withdraw(post.Id, BoardAgent.Desk);
+        var withdrawn = Board.ReadingSince(posted);
+
+        Assert.Same(first.Log, unchanged.Log);
+        Assert.Equal(["first", "second"], Texts(posted.Posts.Select(p => p.Post)));
+        Assert.Equal([PostStanding.Expired, PostStanding.Active], withdrawn.Posts.Select(p => p.Standing));
+    }
+
+    [Fact]
     public async Task Two_writers_on_one_board_lose_no_post()
     {
         const int each = 50;

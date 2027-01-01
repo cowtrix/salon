@@ -173,6 +173,21 @@ public sealed class BoardFeedTests : IDisposable
         Assert.Null(feed.Conversation(board));
     }
 
+    [Fact]
+    public void A_post_that_expires_with_nothing_written_is_shown_expired_at_the_next_refresh()
+    {
+        var clock = new SteppingClock();
+        new ProjectBoard(_data, Key, new BoardConfig(), clock)
+            .Post(new BoardDraft(BoardAgent.Desk, "The index is stale.") { Expires = clock.Now.AddMinutes(1) });
+        var (feed, _, board) = WithBoard(clock);
+        Assert.Equal(BoardStanding.Active, Assert.Single(feed.Board(board)!.Posts).Standing);
+
+        clock.Now = clock.Now.AddMinutes(1);
+
+        Assert.True(feed.Refresh());
+        Assert.Equal(BoardStanding.Expired, Assert.Single(feed.Board(board)!.Posts).Standing);
+    }
+
     // Many posts, so that wherever among its looks at the clock the feed reads the board, one changes under it.
     private const int Many = 100;
 
