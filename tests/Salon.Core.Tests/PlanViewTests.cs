@@ -177,6 +177,7 @@ public class PlanViewTests
         Assert.Null(Ended(first));
         Assert.Equal(Minute(3), Ended(first, last));
         Assert.Equal(Minute(4), Ended(first, declined));
+        Assert.Equal(Minute(3), Ended(first, last, declined with { Seq = 4 }));
     }
 
     private static EscalationPassed Passed(int seq, string key, string from, string line = "", string how = Escalations.Said) =>

@@ -264,7 +264,10 @@ public sealed class WorldView
     /// <summary>The nodes that sit directly inside the one named, in the order they were given. Null gives the repositories.</summary>
     public IEnumerable<WorldNode> Children(string? id) => _byParent[id];
 
-    /// <summary>The nodes that a node comes after, or is handed work by, and that have not passed, in the order of the links.</summary>
+    /// <summary>
+    /// The nodes that a node comes after, or is handed work by, and that are not done, in the order of the links: those
+    /// that have not passed, and a mend that is approved and not yet merged, though it reads as passed.
+    /// </summary>
     public IReadOnlyList<WorldNode> NotDoneBefore(string id) => _notDoneBefore.Value[id].ToList();
 
     /// <summary>

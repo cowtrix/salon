@@ -705,11 +705,11 @@
   It follows the head as the server reads it.
 - **The column leads with the person.** From the top: title and state, the toolbar, a task's
   facts in one line, what waits on the person, then figures and findings, then what is folded
-  away. A Desk's column is ordered as above. The line has the workflow, branch, for a task waiting in a merge queue its place and the
+  away. The line has the workflow, branch, for a task waiting in a merge queue its place and the
   branch it merges into, and start time, a long branch cut short with an ellipsis (the line of a
-  waiting task wraps), and opens in place into the facts grouped as repository, timing and usage. Open,
-  the line is only "Task facts" with the collapse control (named "Collapse task facts"), and
-  each value is shown once, the branch whole, wrapping, and selected whole by one click for
+  waiting task wraps), and opens in place into the facts grouped as repository, timing and usage.
+  Open, the line is only "Task facts" with the collapse control (named "Collapse task facts"),
+  and each value is shown once, the branch whole, wrapping, and selected whole by one click for
   copying. A task, its steps and its attempts show it once,
   and it stays open while one of them is selected. A plan step with only one task has no view
   of its own: its state and a `Brief` button stand in the task's breadcrumbs, and what it
@@ -718,10 +718,11 @@
   a `.waits` button for each open item of the selection (a question, a choice, a change to a
   plan, an escalation, a fork or a proposal), which points the bar at the agent that put it;
   none is folded behind the figures. A question, a choice or a change is not drawn in the
-  column. A server that takes no commands draws the `.waits` button for a change alone. Folded, each opened by its summary: a task's
-  facts and a Desk's notes and commits. The note left for a plan's owner opens in a dialog from
-  a `Notes for the owner` button; a note that cannot be
-  read shows why in its place. A plan's steps are a row of small marks,
+  column. A server that takes no commands draws the `.waits` button for a change alone. Folded,
+  each opened by its summary: a task's facts and a Desk's notes and commits. A Desk's column is
+  ordered as above. The note left for a plan's owner opens in a dialog from a `Notes for the
+  owner` button; a note that cannot be read shows why in its place. A plan's steps are a row of
+  small marks,
   each a letter named, as a tip and to a screen reader, with its state in words; a choice
   is not a mark. A plan's budget is a meter. A plan out of budget adds what is left to do
   and what is kept, as counts and step letters. Directly above the meter, or where it would

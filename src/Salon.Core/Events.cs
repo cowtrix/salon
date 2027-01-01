@@ -678,8 +678,8 @@ public sealed record StartAdmitted : TaskEvent
 }
 
 /// <summary>
-/// The task, of no plan, is not the head of the queue of the branch its merge goes to, so it waits for its place.
-/// Not recorded for a task that is the head at once.
+/// The task is not the head of the queue of the branch its merge goes to, its plan's or the one the repository is on,
+/// so it waits for its place. Not recorded for a task that is the head at once.
 /// </summary>
 public sealed record MergeQueued : TaskEvent
 {
@@ -1198,19 +1198,19 @@ public sealed record BroughtUpToDate : TaskEvent
 }
 
 /// <summary>
-/// The task's work, which would have ended approved, conflicted with its plan's branch. Salon merged that branch
-/// into the task's with the marks left, and an author runs again to resolve them. From here <see cref="Base"/> is
-/// the task's base.
+/// The task's work, which would have ended approved, conflicted with the branch it was to be merged into, its plan's
+/// or the one the repository is on. Salon merged that branch into the task's with the marks left, and an author runs
+/// again to resolve them. From here <see cref="Base"/> is the task's base.
 /// </summary>
 public sealed record ConflictBegun : TaskEvent
 {
     /// <summary>The author that runs again.</summary>
     public required string StepId { get; init; }
 
-    /// <summary>The plan's branch.</summary>
+    /// <summary>The branch that was merged: the plan's, or for a task of no plan the one the repository is on.</summary>
     public required string With { get; init; }
 
-    /// <summary>The commit the plan's branch was at, which was merged.</summary>
+    /// <summary>The commit that branch was at, which was merged.</summary>
     public required string Base { get; init; }
 
     /// <summary>Where the task's branch is now.</summary>

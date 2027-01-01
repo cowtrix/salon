@@ -30,8 +30,12 @@ Its workflow runs without the gate at its end, so it must have a review of its o
 SAL012). When the review passes, the task's own process merges its branch into the plan's
 branch, in turn with the plan's other tasks (SAL-CN-20), ticks there the task's steps it neither ticked nor split, with `by`, and runs the
 workflow's checks on that branch; a failure is recorded in the plan's log as an escalation
-about the branch. Nothing is checked out, and the repository's branch does not move. Work that
-conflicts with the plan's branch escalates the task before it ends.
+about the branch. Nothing is checked out, and the repository's branch does not move.
+
+Where work about to end approved conflicts with the plan's branch, looked for at the head of its
+merge queue (SAL-CN-20), salon merges that branch into the task's with the marks left and has an
+author run again, or makes the merge itself where only the plan's document conflicts. The task
+escalates only where that cannot be done (SAL-CN-9).
 
 The server starts ready steps within its limits. A mend of a conflict at the head of a merge
 queue starts also where the limit of `running` is reached (SAL-CN-5, SAL-CN-20).

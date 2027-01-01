@@ -219,7 +219,7 @@ public sealed class Driver
     internal IPauses? Pauses { get; set; }
 
     /// <summary>
-    /// Where tasks of no plan take turns to merge; null without a data folder, and then a task merges as it ends.
+    /// Where merges into one branch take turns; null without a data folder, and then a task merges as it ends.
     /// Waiting behind the head is polled at <see cref="RunningPoll"/>.
     /// </summary>
     internal IMergeQueues? MergeQueues { get; set; }
