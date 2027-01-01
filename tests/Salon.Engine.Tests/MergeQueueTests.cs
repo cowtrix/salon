@@ -32,8 +32,8 @@ public sealed class MergeQueueTests : IDisposable
     private string[] Holders(string branch = Main) =>
         [.. Queues.Read(Repository).Where(q => q.Branch == branch).SelectMany(q => q.Places).Select(p => p.Holder)];
 
-    private int JoinPlan(string holder, bool approved, string branch = Main) =>
-        Queues.Join(Repository, branch, holder, new MergeGate("a", approved)).Position;
+    private int JoinPlan(string holder, bool approved, string branch = Main, bool mending = false) =>
+        Queues.Join(Repository, branch, holder, new MergeGate("a", approved) { Mending = mending }).Position;
 
     /// <summary>Writes the queue of <see cref="Main"/> as other processes left it.</summary>
     private void Left(params (string Holder, int ProcessId)[] places) =>
@@ -90,6 +90,56 @@ public sealed class MergeQueueTests : IDisposable
         Assert.Equal(1, JoinPlan("head", approved: false));
         Assert.Equal(["head", "t", "q", "p", "a"], Holders());
         Assert.Equal(["other", "x"], Holders("release"));
+    }
+
+    [Fact]
+    public void Landings_whose_mend_has_begun_go_directly_behind_the_head_as_they_came_and_never_displace_it()
+    {
+        JoinPlan("head", approved: false);
+        JoinPlan("u", approved: false);
+        JoinPlan("a", approved: true);
+        Join("t");
+
+        Assert.Equal(2, JoinPlan("m1", approved: true, mending: true));
+        Assert.Equal(3, JoinPlan("m2", approved: true, mending: true));
+
+        // Asking again moves nobody.
+        Assert.Equal(2, JoinPlan("m1", approved: true, mending: true));
+        Assert.Equal(1, JoinPlan("head", approved: false));
+        Assert.Equal(["head", "m1", "m2", "a", "t", "u"], Holders());
+
+        // A salon of an older build reads the file: only the places it says something of have the new member.
+        Assert.Equal(2, File.ReadAllText(Kept).Split("\"mending\"").Length - 1);
+    }
+
+    [Fact]
+    public void A_waiting_place_whose_mend_merges_or_whose_approval_is_withdrawn_loses_its_rank_and_the_head_stays()
+    {
+        JoinPlan("head", approved: true, mending: true);
+        JoinPlan("merged", approved: true, mending: true);
+        JoinPlan("withdrawn", approved: true, mending: true);
+        JoinPlan("a", approved: true);
+        JoinPlan("u", approved: false);
+
+        Assert.Equal(4, JoinPlan("merged", approved: true));
+        // A plan not approved ranks last, whatever is said of its mend.
+        Assert.Equal(5, JoinPlan("withdrawn", approved: false, mending: true));
+        Assert.Equal(1, JoinPlan("head", approved: true));
+
+        Assert.Equal(["head", "a", "merged", "u", "withdrawn"], Holders());
+    }
+
+    [Fact]
+    public void A_head_whose_process_has_gone_is_followed_by_the_begun_mend_behind_it()
+    {
+        JoinPlan("head", approved: true);
+        JoinPlan("a", approved: true);
+        JoinPlan("m", approved: true, mending: true);
+        Queues.Name(Repository, place => place.Holder == "head", Gone, null);
+
+        Assert.Equal(2, JoinPlan("a", approved: true));
+
+        Assert.Equal(["m", "a"], Holders());
     }
 
     [Theory]

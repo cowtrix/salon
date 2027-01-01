@@ -8,8 +8,9 @@ namespace Salon.Engine;
 
 /// <summary>
 /// The merge queues of this machine, one for each repository, known by its main checkout, and branch. The first
-/// place is the head and stays it until it leaves or its process has gone. Behind it stand the approved landings and
-/// the tasks, then the plans whose gate is not approved, first come, first served within each.
+/// place is the head and stays it until it leaves or its process has gone. Behind it stand the approved landings with
+/// a mend begun and not merged, then the other approved landings and the tasks, then the plans whose gate is not
+/// approved, first come, first served within each.
 /// </summary>
 /// <remarks>
 /// A call throws <see cref="MergeQueueUnavailableException"/> where the queues cannot be had just now: that is never
@@ -92,9 +93,16 @@ internal static class PlanPlace
         }
     }
 
+    /// <summary>What a plan's place says of its gate where its log stands at <paramref name="state"/>.</summary>
+    /// <param name="gate">The gate the place is for where no landing is approved.</param>
+    public static MergeGate GateAsLogged(PlanState state, string gate) =>
+        state.Approving is { } approved
+            ? new MergeGate(approved.Gate, true) { Mending = state.Mending is { Merged: null } }
+            : new MergeGate(gate, false);
+
     /// <summary>
-    /// <see cref="AtHead"/> for a caller that does not hold the plan log's lock: the place is approved as the log
-    /// says at the join, whatever the caller read before. Never the head while the log is busy.
+    /// <see cref="AtHead"/> for a caller that does not hold the plan log's lock: the place says of its approval and
+    /// its mend what the log says at the join, whatever the caller read before. Never the head while the log is busy.
     /// </summary>
     /// <param name="gate">The gate the place is for where no landing is approved.</param>
     public static bool AtHeadAsLogged(this IMergeQueues? queues, IRepository repository, string into, PlanLog log, string gate)
@@ -107,11 +115,7 @@ internal static class PlanPlace
         try
         {
             // The plan log's lock is always taken before the queue's.
-            return log.Between(() =>
-            {
-                var approved = log.State().Approving;
-                return queues.AtHead(repository, into, log.Plan, new MergeGate(approved?.Gate ?? gate, approved is not null));
-            });
+            return log.Between(() => queues.AtHead(repository, into, log.Plan, GateAsLogged(log.State(), gate)));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -194,7 +198,7 @@ public sealed class MergeQueueFile(string dataFolder, TimeSpan? lockWait = null)
             var queue = InOrder(places.Where(p => Of(p, root, branch)));
             queue.RemoveAll(p => !Held(p, holder) && !ProcessIdentity.IsAlive(p.ProcessId, p.ProcessStartedAt));
             var at = queue.FindIndex(p => Held(p, holder));
-            if (at == 0 || at > 0 && Unapproved(queue[at]) == Unapproved(place))
+            if (at == 0 || at > 0 && Rank(queue[at]) == Rank(place))
             {
                 queue[at] = place;
             }
@@ -268,14 +272,22 @@ public sealed class MergeQueueFile(string dataFolder, TimeSpan? lockWait = null)
 
     private static bool Held(Kept place, string holder) => string.Equals(place.Holder, holder, StringComparison.OrdinalIgnoreCase);
 
-    // A task's place has no gate and counts as approved work.
-    private static bool Unapproved(Kept place) => place.Gate is { Approved: false };
+    // Lower is served sooner. A task's place has no gate and counts as approved work.
+    private static int Rank(Kept place) => place.Gate switch
+    {
+        { Approved: false } => 2,
+        { Mending: true } => 0,
+        _ => 1,
+    };
 
-    /// <summary>One branch's places in the order they are served: the first stays, and the sort behind it is stable.</summary>
+    /// <summary>
+    /// One branch's places in the order they are served: the first stays, and behind it a stable sort puts the begun
+    /// mends before the other approved work, and that before the plans not approved.
+    /// </summary>
     private static List<Kept> InOrder(IEnumerable<Kept> queue)
     {
         var places = queue.ToList();
-        return [.. places.Take(1), .. places.Skip(1).OrderBy(Unapproved)];
+        return [.. places.Take(1), .. places.Skip(1).OrderBy(Rank)];
     }
 
     /// <summary>Under the lock: reads the places, lets <paramref name="change"/> alter them, and writes them if they differ.</summary>

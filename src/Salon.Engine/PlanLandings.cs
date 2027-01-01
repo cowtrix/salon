@@ -540,7 +540,7 @@ public sealed class PlanLandings(
                 return null;
             }
 
-            if (!queues.AtHead(repository, into, log.Plan, new MergeGate(gate, true)))
+            if (!queues.AtHead(repository, into, log.Plan, PlanPlace.GateAsLogged(state, gate)))
             {
                 return null;
             }

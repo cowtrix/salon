@@ -262,7 +262,9 @@ does not run. The minutes are the advisory check's own limit, on its run alone a
 for a turn. The gate is shown only after it ends, so it can delay a gate though it cannot fail
 one. Like any check it is run once more after some failures, as a fault or a few named tests
 that failed, but not after it was stopped at its limit: that run says all it will say. So the
-delay can still reach about twice its minutes, and its waits come on top.
+delay can still reach about twice its minutes, and its waits come on top. The plan holds no place
+for the repository's branch meanwhile, unless approved (SAL-CN-20), so its run is then no head's
+command, and the delay has no bound while heads ask for the machine (SAL-CN-6).
 
 Where the landing is approved already, and its checks run again only because the repository's
 branch was taken in, an advisory check is not run: it could not change what lands. One that can

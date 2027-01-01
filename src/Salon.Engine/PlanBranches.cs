@@ -560,9 +560,7 @@ public sealed partial class PlanBranches(
     private async Task<(Ran Ran, ChecksNotRun NotRun, IReadOnlyList<string>? LeftOut)?> RunAsync(PlanLog log, bool landing, string branch, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun, string? aborts, CancellationToken cancellationToken, Func<string, bool>? leaveOut = null)
     {
         var commit = begun.Commit;
-        var notRun = NotRun(repository, log, landing, config, checks, commit);
-        List<string> left = [.. checks.Where(name => !notRun.Has(name))];
-        var resumed = Resumed(log, config, left, begun with { Carried = notRun.Carried, Skipped = notRun.Skipped });
+        var (notRun, resumed, left, _) = ChecksLeft(repository, log, landing, config, checks, begun);
         // A kept check has said what it will say, so it is not left out.
         IReadOnlyList<string>? leftOut = leaveOut is not null && left.Where(name => leaveOut(name) && resumed.Kept?.Contains(name) != true).ToList() is { Count: > 0 } omitted ? omitted : null;
         left.RemoveAll(name => leftOut?.Contains(name) == true);
@@ -593,6 +591,23 @@ public sealed partial class PlanBranches(
             await ended.CancelAsync();
             await watching;
         }
+    }
+
+    /// <summary>
+    /// Which of <paramref name="checks"/> a run on the commit of <paramref name="begun"/> has anything left to do
+    /// with. <c>Asked</c> are those neither carried nor skipped (<see cref="NotRun"/>), of which <c>Begun</c> keeps
+    /// what need not run again (<see cref="Resumed"/>). <c>Unpassed</c> are those of <c>Asked</c> that are neither
+    /// kept nor passed by a run of the same kind that stands at the commit. A run and the scheduler both ask here.
+    /// </summary>
+    internal static (ChecksNotRun NotRun, ChecksBegun Begun, List<string> Asked, List<string> Unpassed) ChecksLeft(
+        IRepository repository, PlanLog log, bool landing, SalonConfig config, IReadOnlyList<string> checks, ChecksBegun begun)
+    {
+        var notRun = NotRun(repository, log, landing, config, checks, begun.Commit);
+        List<string> asked = [.. checks.Where(name => !notRun.Has(name))];
+        var resumed = Resumed(log, config, asked, begun with { Carried = notRun.Carried, Skipped = notRun.Skipped });
+        var standing = RunningChecks.Standing(log.State()).Checking is { } run && run.Commit == begun.Commit && run.Why == begun.Why
+            ? run.Passed : [];
+        return (notRun, resumed, asked, [.. asked.Where(name => resumed.Kept?.Contains(name) != true && !standing.Contains(name))]);
     }
 
     /// <summary>Cancels <paramref name="overtaken"/> once the branch is found to have left the commit. Another process may move it.</summary>

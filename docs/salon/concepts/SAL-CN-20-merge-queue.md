@@ -26,20 +26,32 @@ start only after it waits, and one that may start on the branch as it stands sti
 
 The first place in a queue is the head. It stays the head until it is given up or its process has
 gone, and no other displaces it. Behind it, in the queue of the repository's branch, stand the
-approved landings and the tasks, then the plans whose gate is not approved, first come, first
-served within each. So a gate can take longer to be shown. A waiting place whose landing is
-approved while it is held moves to the end of the approved work. One whose approval is withdrawn
-while it is held, and that still wants a place, moves to the back. At the head either change
-leaves the place where it is. A place says of its approval what the plan's log says as it is
-asked for, and an approval the server's look has not yet read does not lose the plan its place. A
-queue kept in another order is put right at the next join. The queue of a plan's branch holds
-tasks alone and is first come, first served.
+approved landings with a mend begun and not merged, then the other approved landings and the
+tasks, then the plans whose gate is not approved, first come, first served within each. So a
+landing whose mend was stopped is next once it takes a place again, though no place is kept for it
+meanwhile, and a gate can take longer to be shown. A waiting place whose landing is approved
+while it is held, or whose mend merges, moves to the end of the other approved work. One whose
+approval is withdrawn while it is held, and that still wants a place, moves to the back. At the
+head none of these changes moves the place. A place says of its approval and its mend what the
+plan's log says as it is asked for, and an approval the server's look has not yet read does not
+lose the plan its place. A queue kept in another order is put right at the next join. The queue of
+a plan's branch holds tasks alone and is first come, first served.
 
 A plan, under its address, holds a place for its repository's branch when it reaches a gate and
-again when the landing is approved, until the gate is shown or the landing has merged. A gate
-that waits for its owner keeps the place until shown. A plan behind the head has nothing taken
-in, no mend started and no landing checks run; taking in for a step takes no place for the
-repository's branch. A conflict found at the head after the approval does not withdraw it: once the mend has merged into the
+again when the landing is approved, until the gate is shown or the landing has merged, save that
+advisory checks (SAL-CN-10) hold no place. A gate not approved takes none where every check of
+its landing that is not advisory has, at the tip of the plan's branch, passed in the run, been
+kept, been carried or been skipped, whether the run is still to begin, under way or cut off; nor
+does a gate held for its owner's turn. Such a landing's checks run though the plan is not at the
+head, and the gate is shown once the run ends and its owner has had its turn. No other reason to
+hold no place lets a run start. Nothing is taken into the plan's branch under such a run. Where
+the repository's branch has moved and no check of the landing has begun at the tip, the plan takes
+its place and takes the branch in first. A commit on the plan's branch, by a task's merge or by
+hand, ends this, and the gate takes a place again. An advisory check run off the head asks for the
+machine and for its turn as no head's command.
+
+Otherwise a plan behind the head has nothing taken in, no mend started and no landing checks run;
+taking in for a step takes no place for the repository's branch. A conflict found at the head after the approval does not withdraw it: once the mend has merged into the
 plan's branch and the landing's checks pass, the landing is merged with no second gate. A mend
 that escalates or is declined, or checks that fail, withdraw it. The checks a landing at the
 head runs are those any landing runs (SAL-CN-10). The mend at the head starts also where the
@@ -64,7 +76,8 @@ restart it tries the checks once more.
 
 A landing refused for uncommitted files or a checked-out branch is tried again once those are
 gone, and any other refusal once a branch moves or some minutes have passed. A run of checks
-under way on its plan's branch is salon at work and keeps the place. Under a pause an approved
+under way on its plan's branch is salon at work and keeps the place, save a landing's of which
+only advisory checks are left. Under a pause an approved
 landing that needs neither a mend nor checks still merges; any other lets the place go, keeps the
 approval and takes a place again after Resume. An approval given from a command names a running
 server as the place's process, and where none runs holds nobody up. A server's first round claims

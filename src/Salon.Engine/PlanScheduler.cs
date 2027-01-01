@@ -33,7 +33,8 @@ public sealed record StepToStart(Address Plan, string Step, string Workflow, str
 /// <see cref="Next"/> where <c>forgets</c>. What lands, takes in or checks asks git.
 /// Its looks judge by the plans' <c>states</c>, which the repository's <see cref="OwnerNews"/> may share.
 /// With <c>queues</c>, a plan at a gate or with an approved landing holds a place for the repository's branch for as
-/// long as it is salon at work (<see cref="Wanted"/>), and only the head takes in, mends and runs the landing's checks.
+/// long as it is salon at work (<see cref="Wanted"/>), and only the head takes in, mends and runs the landing's checks,
+/// save that advisory checks hold no place: a gate that nothing left to run can fail is checked off the head.
 /// </summary>
 public sealed class PlanScheduler(
     string folder, ISourceControl sourceControl, RepositoryReader reader, bool forgets, PlanStates states, TimeProvider time,
@@ -71,6 +72,11 @@ public sealed class PlanScheduler(
 
     // Paused plans that let their place go for a mend or checks: they take none again before Resume.
     private readonly ConcurrentDictionary<Address, bool> _needsResume = [];
+
+    // What OnlyAdvisoryLeft last found of each plan, and what it found it for.
+    private readonly Dictionary<Address, ((string Tip, long Seq, bool Running, string Settings) For, bool Only)> _advisoryLeft = [];
+
+    private static readonly (MergeGate? Gate, bool OffHead) NoPlace = (null, false);
 
     // What a step comes after in another plan is met by that plan's log, which moves with no branch or log of
     // this plan moving, so the waits of a reading made while one was unmet are judged again at each look.
@@ -399,11 +405,11 @@ public sealed class PlanScheduler(
                     _needsResume.TryRemove(plan, out _);
                 }
 
-                var wanted = queues is null ? null : Wanted(log, state, tip, from, now, paused, spentOut, forks);
+                var (wanted, offHead) = queues is null ? NoPlace : Wanted(log, state, tip, from, now, paused, spentOut, forks);
                 var head = queues is null;
                 if (wanted is not null)
                 {
-                    head = queues.AtHeadAsLogged(_repository, state.Into!, log, wanted.Gate);
+                    head = queues!.AtHeadAsLogged(_repository, state.Into!, log, wanted.Gate);
 
                     // A paused head holds no queue up for what Resume has to come before.
                     if (head && paused && (!wanted.Approved || state.Conflict is not null && !Branches().HoldsAllOf(tip, from)))
@@ -426,19 +432,20 @@ public sealed class PlanScheduler(
                     approvedHeads.Add(plan);
                 }
 
-                // A plan in a queue is read anew at each look, so that it is never kept as settled behind the head.
-                if (wanted is not null || !_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip
+                // A plan in a queue is read anew at each look, so that it is never kept as settled behind the head. One
+                // checked off the head is too: a reading made behind the head would leave its gate out.
+                if (wanted is not null || offHead || !_read.TryGetValue(plan, out var read) || read.Seq != state.LastSeq || read.Tip != tip
                     || read.From is not null && (read.From != from || read.Waits.Any(Changed)))
                 {
                     (_unmetPlan, _acted, _ended) = (false, false, false);
                     _asked.Clear();
                     Readings++;
-                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spentOut, head);
+                    var (ready, settled, gate) = Read(log, state, tip, from, now, room, spentOut, head, offHead);
                     read = new(state.LastSeq, tip, _ended ? null : from, _unmetPlan ? [.. _asked] : [], ready, gate);
 
                     // What git was asked to move may be refused for what no log or branch shows, so where the plan
                     // also waits on another it is tried again at the next look.
-                    if (settled && !(_unmetPlan && _acted))
+                    if (settled && !offHead && !(_unmetPlan && _acted))
                     {
                         _read[plan] = read;
                     }
@@ -452,7 +459,7 @@ public sealed class PlanScheduler(
                 }
 
                 // A reading kept from when the plan had the head may hold a gate: its checks are the head's to run.
-                if (read.Gate is not null && head)
+                if (read.Gate is not null && (head || offHead))
                 {
                     landings[plan] = (read.Gate, tip);
                 }
@@ -502,9 +509,12 @@ public sealed class PlanScheduler(
 
     /// <summary>
     /// The gate a plan takes a place for at this look, or null where it takes none: it is at no gate and has no
-    /// landing approved, or what it waits for is not salon at work. A run of checks under way, or a lock on one, is.
+    /// landing approved, or what it waits for is not salon at work. A run of checks under way, or a lock on one, is,
+    /// save where nothing left of it can fail the landing. Nor does a gate held for its owner take a place.
+    /// <c>OffHead</c> is true where the one reason to take none is that only advisory checks are left of a landing
+    /// due (<see cref="OnlyAdvisoryLeft"/>): then, and then alone, its checks are run off the head.
     /// </summary>
-    private MergeGate? Wanted(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, bool paused, Lazy<bool> spentOut, Lazy<ForkLook?> forks)
+    private (MergeGate? Gate, bool OffHead) Wanted(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, bool paused, Lazy<bool> spentOut, Lazy<ForkLook?> forks)
     {
         var plan = log.Plan;
         // A branch that has left the landing shown waits for the person: Read does nothing with it.
@@ -512,7 +522,7 @@ public sealed class PlanScheduler(
             || state.Rejected is not null || _reading!.ReadFileAt(tip, state.Document!) is not { } text
             || state.Landing is { } shown && !_reading.IsAncestor(shown.Commit, tip))
         {
-            return null;
+            return NoPlace;
         }
 
         var document = Plans.Read(plan, state.WithAdded(text));
@@ -526,7 +536,7 @@ public sealed class PlanScheduler(
                 || HeldBack(plan, tip, from, now)
                 || conflict is null && _repository!.CheckedOutBranch() == state.Branch)
             {
-                return null;
+                return NoPlace;
             }
 
             letter = approved.Gate;
@@ -540,13 +550,13 @@ public sealed class PlanScheduler(
         }
         else
         {
-            return null;
+            return NoPlace;
         }
 
         if (forks.Value is { } holds && (holds.Holds(plan.ToString()) || holds.Holds(new StepAddress(plan, letter).ToString()))
             || AwaitsPerson(state, letter, task => TaskHeld?.Invoke(task) == true))
         {
-            return null;
+            return NoPlace;
         }
 
         // What failed or was refused is tried again once the repository's branch has moved, and only from a place.
@@ -560,7 +570,7 @@ public sealed class PlanScheduler(
             || !atWork && behind && _repository!.CheckedOutBranch() == state.Branch
             || !atWork && (state.Owed is not null || state.LandingDue(letter, tip)) && Waits(ChecksOf(plan), now))
         {
-            return null;
+            return NoPlace;
         }
 
         if (conflict is not null && behind)
@@ -572,17 +582,65 @@ public sealed class PlanScheduler(
                 if (mend.Dropped ? state.Approving is not null || conflict.From == from : MendTask(mend) is var mending
                     && (mending.Outcome is not (TaskOutcome.Running or TaskOutcome.Approved) || mending.Merge is { Done: false }))
                 {
-                    return null;
+                    return NoPlace;
                 }
             }
             // A conflict recorded again after its mend merged gets no other.
             else if (conflict.From == from && conflict.Tip == tip && (Mend(state).Count == 0 || spentOut.Value || Waits(plan.ToString(), now)))
             {
-                return null;
+                return NoPlace;
             }
         }
 
-        return new MergeGate(letter, state.Approving is not null);
+        // Asked last, so that every other reason to take no place starts no run either.
+        if (state.Approving is null)
+        {
+            if (state.HeldGate == new PlanLanding(letter, tip))
+            {
+                return NoPlace;
+            }
+
+            // Where the repository's branch has moved and no check of the landing has begun, it is taken in first.
+            if (state.LandingDue(letter, tip) && (!behind || BegunAt(log, tip)) && OnlyAdvisoryLeft(log, state, tip))
+            {
+                return (null, true);
+            }
+        }
+
+        return (new MergeGate(letter, state.Approving is not null), false);
+    }
+
+    private static bool BegunAt(PlanLog log, string commit) =>
+        log.Read().Any(e => e is ChecksBegun { Rechecked: false, Why: BranchFailure.ForLanding } begun && begun.Commit == commit);
+
+    /// <summary>
+    /// Whether every check of the landing at <paramref name="tip"/> that is not advisory has passed there in the run
+    /// under way, or is kept, carried or skipped, so that nothing left to run can fail the landing. It is found anew
+    /// only where the plan's log, its branch, the settings or whether a run stands have moved, as finding it may ask git.
+    /// </summary>
+    private bool OnlyAdvisoryLeft(PlanLog log, PlanState state, string tip)
+    {
+        SalonConfig config;
+        try
+        {
+            config = ConfigLoader.Load(_repository!.MainRootFolder);
+        }
+        catch (SalonSetupException)
+        {
+            return false;
+        }
+
+        List<string> holding = [.. config.LandingChecks.Where(name => !config.Advisory.ContainsKey(name))];
+        var asked = (tip, state.LastSeq, RunningChecks.Standing(state).Checking is not null,
+            JsonSerializer.Serialize(new object[] { holding, config.OrdinaryChecks, config.CheckIgnores, PlanBranches.Marks(config, holding) }));
+        if (!_advisoryLeft.TryGetValue(log.Plan, out var found) || found.For != asked)
+        {
+            var begun = new ChecksBegun { Commit = tip, Checks = [], Why = BranchFailure.ForLanding };
+            found = (asked, PlanBranches.ChecksLeft(_reading!, log, true, config, holding, begun).Unpassed.Count == 0);
+            _advisoryLeft[log.Plan] = found;
+        }
+
+        return found.Only;
     }
 
     /// <summary>
@@ -613,11 +671,13 @@ public sealed class PlanScheduler(
     /// A branch whose checks failed after it took the repository's branch in takes it in again once that has moved,
     /// though not while checks are owed: their run is what can end the failure.
     /// Where the two conflict, what starts is one mend, and nothing more until its merge is in the plan's branch.
-    /// Nothing is taken in while <see cref="PlanBranches.WaitsOnLanding"/>, nor while a task has a place in the queue
-    /// of the plan's branch, and then nothing that waits for the taking in starts.
-    /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands.
+    /// Nothing is taken in while <see cref="PlanBranches.WaitsOnLanding"/>, nor while only advisory checks are left of
+    /// a landing begun and not approved, nor while a task has a place in the queue of the plan's branch, and then
+    /// nothing that waits for the taking in starts.
+    /// <c>Gate</c> is the gate whose landing's checks are to be run on the plan's branch as it stands, by the
+    /// <paramref name="head"/> or, as <see cref="Wanted"/> says, <paramref name="offHead"/>.
     /// </summary>
-    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, Lazy<bool> spentOut, bool head)
+    private (IReadOnlyList<StepToStart> Ready, bool Settled, string? Gate) Read(PlanLog log, PlanState state, string tip, string from, DateTimeOffset now, Lazy<int> room, Lazy<bool> spentOut, bool head, bool offHead)
     {
         var plan = log.Plan;
         using var timing = SlowTiming.Reading(DataFolder, time, _repository!.MainRootFolder, plan);
@@ -744,10 +804,13 @@ public sealed class PlanScheduler(
                 return !behind ? ([], !head || Landed(log, state, tip, from, now), null) : head ? TakeIn() : ([], false, null);
             }
 
+            var underAdvisory = behind && state.Approving is null && state.LandingDue(gate.Letter, tip)
+                && BegunAt(log, tip) && OnlyAdvisoryLeft(log, state, tip);
+
             // A runner that dies moves no log and no branch, so a taking in that waits on one is never settled.
-            return behind && !Branches().WaitsOnLanding(state, tip, from)
+            return behind && !underAdvisory && !Branches().WaitsOnLanding(state, tip, from)
                 ? head ? TakeIn() : ([], false, null)
-                : ([], !behind, head && state.LandingDue(gate.Letter, tip) ? gate.Letter : null);
+                : ([], !behind, (head || offHead) && state.LandingDue(gate.Letter, tip) ? gate.Letter : null);
         }
 
         var ready = PlanSchedule.Ready(asked, document, Met);

@@ -1,8 +1,15 @@
+using System.Text.Json.Serialization;
+
 namespace Salon.Core;
 
 /// <summary>The gate a plan's place in a merge queue is for.</summary>
 /// <param name="Approved">The person approved the landing at the gate.</param>
-public sealed record MergeGate(string Gate, bool Approved);
+public sealed record MergeGate(string Gate, bool Approved)
+{
+    /// <summary>The approved landing has a mend of its conflict that is begun and not merged.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Mending { get; init; }
+}
 
 /// <summary>One place in the queue of work that is to merge into a branch.</summary>
 /// <param name="Holder">

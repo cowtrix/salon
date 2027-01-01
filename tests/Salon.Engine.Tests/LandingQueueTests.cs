@@ -16,10 +16,7 @@ public sealed class LandingQueueTests : IDisposable
     private const string Text = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] Three.\n- [ ] [[d]] {gate} Land.\n";
 
     private readonly TempFolder _data = new();
-    private readonly SimulatedTestRepo _repo = new(DefaultConfig with
-    {
-        CheckIgnores = DefaultConfig.Checks.Keys.ToDictionary(check => check, _ => (IReadOnlyList<string>)["notes/**"]),
-    });
+    private readonly SimulatedTestRepo _repo = new(DefaultConfig);
     private readonly SimulatedChecks _checks = new();
     private readonly HashSet<Address> _paused = [];
     private readonly HashSet<string> _pausedTasks = [];
@@ -98,9 +95,9 @@ public sealed class LandingQueueTests : IDisposable
         _repo.DriverWithChecks(new FakeProvider(Script(new FakeAttempt { Files = paths.ToDictionary(p => p, _ => "both\n") })))
             .StartAsync(Direct, new TaskOptions { TaskId = id, Mend = plan.ToString() });
 
-    private Driver MendDriver(IReadOnlyDictionary<string, string> writes)
+    private Driver MendDriver(IReadOnlyDictionary<string, string> writes, long tokens = 0)
     {
-        var author = new FakeAttempt { Files = new Dictionary<string, string>(writes) };
+        var author = new FakeAttempt { Files = new Dictionary<string, string>(writes), InputTokens = tokens };
         var driver = _repo.DriverWithChecks(new FakeProvider(Script(author, author, author, author, author)));
         driver.MergeQueues = Queues;
         driver.RunningPoll = TimeSpan.FromMilliseconds(20);
@@ -656,6 +653,53 @@ public sealed class LandingQueueTests : IDisposable
         Assert.DoesNotContain(One.ToString(), Holders());
     }
 
+    [Fact]
+    public async Task A_mend_stopped_at_its_budget_goes_directly_behind_the_head_when_it_goes_on()
+    {
+        await Show(One, "src/a.txt");
+        await Show(Two, "src/b.txt");
+        MoveMain("src/a.txt");
+        Approve(One);
+        Assert.Equal([One.ToString()], Mends());
+        var both = new Dictionary<string, string> { ["src/a.txt"] = "both\n" };
+        var stopped = await MendDriver(both, tokens: 2000).StartAsync(Reviewed, new TaskOptions { TaskId = "m1", Mend = One.ToString() });
+        Assert.Equal(TaskOutcome.BudgetExceeded, stopped.Outcome);
+        _scheduler.Next(Noon);
+        Assert.Empty(Holders());
+
+        // Another has the head, and an approved landing waits behind it.
+        Occupy();
+        Assert.True(Approve(Two).Queued);
+        Assert.Equal(0, TestEngine.PlanCheck(_repo.Root, TextWriter.Null, _repo.Source)
+            .Budget(One.ToString(), "100000", TestEngine.Counting(_repo.Root, _repo.Source)));
+        var resumed = Task.Run(() => MendDriver(both).ResumeAsync("m1"));
+        for (var wait = 0; wait < 3000 && Holders().Length < 3; wait++)
+            await Task.Delay(10);
+
+        _scheduler.Next(Noon);
+        Assert.Equal(["other", One.ToString(), Two.ToString()], Holders());
+        Free();
+        Assert.Equal(TaskOutcome.Approved, (await resumed.WaitAsync(TimeSpan.FromMinutes(2))).Outcome);
+    }
+
+    [Fact]
+    public async Task A_landing_whose_mend_has_merged_waits_as_any_approved_landing_does()
+    {
+        await Show(One, "src/a.txt");
+        await Show(Two, "src/b.txt");
+        MoveMain("src/a.txt");
+        Approve(One);
+        Assert.Equal([One.ToString()], Mends());
+        await Mend(One, "m1", "src/a.txt");
+        Queues.Leave(Source, _repo.CheckedOutBranch()!, One.ToString());
+        Occupy();
+        Approve(Two);
+
+        _scheduler.Next(Noon);
+
+        Assert.Equal(["other", Two.ToString(), One.ToString()], Holders());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -839,6 +883,12 @@ public sealed class LandingQueueTests : IDisposable
     [InlineData(true)]
     public async Task A_landing_whose_taking_in_brought_only_paths_its_checks_ignore_runs_no_check_and_merges(bool paused)
     {
+        // Only here: checks with ignores are all carried to the gate, which then takes no place.
+        _repo.Write(SalonConfig.RelativePath, SalonJson.Serialize(DefaultConfig with
+        {
+            CheckIgnores = DefaultConfig.Checks.Keys.ToDictionary(check => check, _ => (IReadOnlyList<string>)["notes/**"]),
+        }));
+        _repo.CommitPath(SalonConfig.RelativePath, "Checks with ignores");
         await Show(One, "src/a.txt");
         MoveMain("notes/a.md");
         var ran = _checks.Table.CommandLines.Count;
