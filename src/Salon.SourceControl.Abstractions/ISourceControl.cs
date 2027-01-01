@@ -164,7 +164,10 @@ public interface IRepository
     /// <summary>
     /// The paths in which merging two commits would conflict, empty when they would merge cleanly, null when
     /// this repository cannot say. Changes nothing. Throws when a commit is not there. A submodule's pointer is named
-    /// by the submodule's path, also where the other commit has files there.
+    /// by the submodule's path, also where the other commit has files there. A submodule with a library whose pointer both
+    /// moved, as <see cref="MergeCommits"/> says, is named only where the two cannot be merged so. No ref is left in the
+    /// library, and what is written there to tell is held by nothing. Throws <see cref="UnresolvedLibrariesException"/>
+    /// where <see cref="MergeCommits"/> does for the libraries.
     /// </summary>
     IReadOnlyList<string>? Conflicts(string ours, string theirs);
 
@@ -209,6 +212,11 @@ public interface IRepository
     /// lacks the new commit: the commit is first fetched into it from the library's folder. That fetch moves no branch, tag
     /// or remote-tracking ref of the submodule and fetches nothing of the submodules within it, which follow as above with
     /// what they hold: one that lacks its commit is left. A fetch that fails leaves the submodule as it was.
+    /// Where both sides moved the pointer of a submodule with a library, as <see cref="MergeCommits"/> says, the pointers
+    /// are merged so, the whole commit is made and only then is the branch moved forward to it: a run cut off before that
+    /// changes no branch. Where they cannot be, the reason says why, and nothing is moved. So too where the libraries
+    /// cannot be told, as <see cref="MergeCommits"/> says. A merge that was made is not reported as not done because they
+    /// cannot be told after it.
     /// Every member that commits with a <see cref="CommitMessage"/>, but <see cref="CommitStaged"/>, checks it as
     /// salon's before anything is staged, written or merged, throws <see cref="CommitMessageException"/> where it does
     /// not hold together, and marks the first line as salon's.
@@ -238,10 +246,42 @@ public interface IRepository
     string? CommitMainFile(string relativePath, CommitMessage message);
 
     /// <summary>
+    /// What <see cref="PathsChanged"/> answers for the two commits, and for each submodule with a library
+    /// (<see cref="WithLibraries"/>) whose pointer the two record differently, the library's files that differ between
+    /// the two pointers, by their paths from the top; where only one commit records a pointer, all the files of that one.
+    /// Null where those files cannot be told: a library lacks a commit, or the libraries cannot be told
+    /// (<see cref="SubmoduleLibraries.Unresolved"/>) and a pointer that one may stand for differs.
+    /// </summary>
+    IReadOnlyList<string>? PathsChangedWithLibraries(string from, string to);
+
+    /// <summary>
+    /// The pointers that <see cref="MergeCommits"/> would refuse to merge for the two commits before it compares any
+    /// library's files: the library lacks a commit that the merge needs, or the merge bases record different pointers.
+    /// To tell, the other pointers that both moved are merged in their libraries; no ref is left there, and what is
+    /// written there is held by nothing. Throws when a commit is not there, and <see cref="UnresolvedLibrariesException"/>
+    /// where <see cref="MergeCommits"/> does for the libraries.
+    /// </summary>
+    IReadOnlyList<UnmergedPointer> UnmergedPointers(string ours, string theirs);
+
+    /// <summary>
     /// Makes a commit that merges <paramref name="theirs"/> into <paramref name="ours"/>, its parents those two in
     /// that order, and returns its id. No branch moves and no checkout is touched. When one of the two is, or is
     /// behind, the other, nothing is made and the one ahead is returned. Null, with nothing made, when the two
     /// would conflict or this repository cannot say. Throws when a commit is not there.
+    /// <para>
+    /// A submodule with a library (<see cref="WithLibraries"/>) whose pointer the merge base and both commits record, and
+    /// both moved from the base's, to two commits, is not left to the source control, which may take the later one and so
+    /// bring back what was reverted. The library's two commits are merged three ways with the base's pointer as their
+    /// base, the result is committed there with the two as parents and held by a ref of the consumer's, and the merge
+    /// records it. The two conflict where their lines do, or a submodule within the library does; where the library lacks
+    /// one of the three commits; and where several merge bases record different pointers. Where no merge is made, for
+    /// this or for the consumer's own files, no ref is left in the library.
+    /// </para>
+    /// <para>
+    /// Where the libraries cannot be told (<see cref="SubmoduleLibraries.Unresolved"/>) and both commits moved, so, the
+    /// pointer of a submodule that one may stand for, it throws <see cref="UnresolvedLibrariesException"/> with the
+    /// reason, and nothing is made.
+    /// </para>
     /// </summary>
     string? MergeCommits(string ours, string theirs, CommitMessage message);
 
@@ -252,6 +292,9 @@ public interface IRepository
     /// a line that begins <c>&gt;&gt;&gt;&gt;&gt;&gt;&gt;</c>. A file one side removed and the other changed is
     /// kept as changed, with no mark. No branch moves and no checkout is touched. Null, with nothing made, when
     /// the two would not conflict or this repository cannot say. Throws when a commit is not there.
+    /// The pointers of submodules with libraries are merged as <see cref="MergeCommits"/> says. Null, with nothing made,
+    /// also where one cannot be: either side's pointer would read as merged once the files' marks are gone. Throws
+    /// <see cref="UnresolvedLibrariesException"/> where <see cref="MergeCommits"/> does for the libraries.
     /// </summary>
     string? MergeMarked(string ours, string theirs, CommitMessage message);
 
@@ -321,12 +364,18 @@ public interface IRepository
     /// No setting of the person's changes any of this. The order of the files is the implementation's own.
     /// A moved pointer of a submodule shows its old and its new id.
     /// </para>
+    /// <para>
+    /// For a submodule with a library (<see cref="WithLibraries"/>), where both commits record a pointer and the two differ,
+    /// the difference between the library's two commits is there too, its files named by their paths from the top, in every
+    /// line that names one. Throws where the library lacks one of the two, so that no library file is missing unsaid.
+    /// </para>
     /// </summary>
     void WriteDiff(string from, string to, string file);
 
     /// <summary>
     /// The same difference as text, with no external conversion applied. Null when it cannot be produced
-    /// (a commit not there, say). Never throws for that.
+    /// (a commit not there, say). Never throws for that. Where a library lacks one of its two commits, the difference is
+    /// given without that library's files, with the pointer's ids.
     /// </summary>
     string? ReadDiff(string from, string to);
 
@@ -361,13 +410,24 @@ public interface IRepository
     /// <summary>
     /// This repository with libraries: one that asks <paramref name="libraries"/> whenever a member needs them, and keeps
     /// no answer from one call of a member to the next. Neither opening nor this call asks. The function answers null
-    /// where there is none, and does not throw. A library stands for the submodule at its path from the top, not for one
-    /// of the same path further down: <see cref="FillSubmodules"/>, <see cref="MoveSubmodule"/>, <see cref="PutBack"/>,
-    /// <see cref="Merge"/> and <see cref="FastForward"/> say what they read from its folder, which they only read.
-    /// <see cref="SetLibraryBranches"/> alone writes there. Where the function gives no library, every member does as it
-    /// does without this.
+    /// where there is none, none with <see cref="SubmoduleLibraries.Unresolved"/> where they cannot be told, which only
+    /// <see cref="Conflicts"/>, <see cref="PathsChangedWithLibraries"/>, <see cref="UnmergedPointers"/>,
+    /// <see cref="MergeCommits"/>, <see cref="MergeMarked"/> and <see cref="Merge"/> heed, and does not throw.
+    /// A library stands for the submodule at its path from the top, not for one
+    /// of the same path further down: <see cref="FillSubmodules"/>, <see cref="MoveSubmodule"/>, <see cref="ChangedPaths"/>,
+    /// <see cref="PutBack"/>, <see cref="WouldIgnore"/>, <see cref="CommitAll"/>, <see cref="WriteDiff"/>,
+    /// <see cref="ReadDiff"/>, <see cref="Conflicts"/>, <see cref="PathsChangedWithLibraries"/>,
+    /// <see cref="UnmergedPointers"/>, <see cref="MergeCommits"/>, <see cref="MergeMarked"/>,
+    /// <see cref="Merge"/> and <see cref="FastForward"/> say what they read from its folder.
+    /// <see cref="SetLibraryBranches"/>, <see cref="CommitAll"/>, <see cref="Conflicts"/>, <see cref="UnmergedPointers"/>,
+    /// <see cref="MergeCommits"/>, <see cref="MergeMarked"/> and <see cref="Merge"/> write there, and no member changes
+    /// the branch checked out there, its HEAD, its index or its files. Where the function gives no library, every member
+    /// does as it does without this.
     /// </summary>
     IRepository WithLibraries(Func<SubmoduleLibraries?> libraries);
+
+    /// <summary>What the function given to <see cref="WithLibraries"/> answers now; null where none was given.</summary>
+    SubmoduleLibraries? GivenLibraries();
 
     /// <summary>
     /// Sets, in each library (<see cref="WithLibraries"/>), the branch
@@ -416,6 +476,13 @@ public interface IRepository
     /// Every path in the working copy that is changed, deleted or new, relative to its root, with forward slashes,
     /// in no particular order. A rename is its two paths. Ignored files are not listed. A moved pointer of a submodule is
     /// listed as the submodule's path, whatever the repository's settings say; files inside its folder are not listed.
+    /// <para>
+    /// For a submodule with a library (<see cref="WithLibraries"/>), the files inside its folder are listed too, by their
+    /// paths from the copy's root: those changed, deleted or new against the commit that the pointer staged in the copy
+    /// records, whatever is checked out in the library, the library's ignore rules leaving files out. The submodule's path
+    /// is listed only where the staged pointer itself moved. A folder that is empty or not there was never filled: nothing
+    /// is listed for it, as for one that is a link. A submodule within the library is not looked into.
+    /// </para>
     /// </summary>
     IReadOnlyList<string> ChangedPaths(WorkingCopy copy);
 
@@ -434,7 +501,9 @@ public interface IRepository
     /// repository in the main checkout, which need not be initialised: the name is looked up there, and the files come
     /// from there. In place of the rule of a remote, it throws unless the commit is held by the branch checked out in that
     /// folder, a remote-tracking branch there, or a branch <c>consumer/&lt;the consumer's key&gt;/…</c> there, remote or
-    /// no remote. It throws too where the folder lacks the commit the pointer is at.
+    /// no remote. It throws too where the folder lacks the commit the pointer is at, and, with nothing changed, where the
+    /// submodule's folder in the copy holds a file that <see cref="ChangedPaths"/> would list as changed, deleted or new.
+    /// Files the library ignores give way, as do those within its submodules.
     /// </para>
     /// </summary>
     SubmoduleMove MoveSubmodule(WorkingCopy copy, string path, string commit);
@@ -445,7 +514,12 @@ public interface IRepository
     /// and, with nothing put back, where a path runs through a folder that is a link.
     /// <para>
     /// A submodule's path puts back the pointer, and in place of all that is in its folder the files of the commit it
-    /// records, as <see cref="FillSubmodules"/> writes them, a library's from its folder.
+    /// records, as <see cref="FillSubmodules"/> writes them, a library's from its folder. That covers any path inside the
+    /// folder given with it.
+    /// </para>
+    /// <para>
+    /// A path inside the folder of a submodule with a library, given without the submodule's path, is put back as the commit
+    /// that the staged pointer records has it. The pointer stays.
     /// </para>
     /// <para>
     /// Where the file system takes two cases of a name for one, the two paths of a rename of nothing but case are one
@@ -460,7 +534,9 @@ public interface IRepository
 
     /// <summary>
     /// Of paths from the copy's root, with forward slashes, where no file is: those an ignore rule would keep out of a
-    /// commit once a file were written there. A path the commit holds is not among them, whatever the rules say.
+    /// commit once a file were written there. A path the commit holds is not among them, whatever the rules say. Inside the
+    /// folder of a submodule with a library (<see cref="WithLibraries"/>), the library's rules and the commit that the
+    /// staged pointer records answer.
     /// </summary>
     IReadOnlyList<string> WouldIgnore(WorkingCopy copy, IReadOnlyList<string> paths);
 
@@ -468,6 +544,15 @@ public interface IRepository
     /// Commits everything changed in the working copy, new files and deletions included and ignored files left out,
     /// with the author given to <see cref="ISourceControl.Open"/>, and returns the new commit's id. Null, with nothing
     /// made, when nothing changed. Throws when the commit cannot be made.
+    /// <para>
+    /// For a submodule with a library (<see cref="WithLibraries"/>) whose files <see cref="ChangedPaths"/> lists, the folder
+    /// is first committed into the library, by the same author with the same message, on top of the commit the staged
+    /// pointer records. The library commit is held there under a name of its own for the consumer's key and the commit, and
+    /// is recorded as the pointer in this commit, so that a library change alone is enough for one. Nothing else in the
+    /// library changes. A folder that is empty or not there was never filled: nothing of it is committed, and the pointer
+    /// is not removed. A submodule within the library keeps its recorded pointer. Where this commit then fails, the library
+    /// commit stays, and its pointer stays staged.
+    /// </para>
     /// </summary>
     string? CommitAll(WorkingCopy copy, CommitMessage message);
 

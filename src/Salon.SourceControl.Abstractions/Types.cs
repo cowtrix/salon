@@ -64,7 +64,29 @@ public sealed record SubmoduleLibrary(string Path, string Folder);
 /// The libraries of a repository, as <see cref="IRepository.WithLibraries"/> is told them. <see cref="Consumer"/> is the key
 /// the repository itself is listed by, which its branches in a library are named with: <c>consumer/&lt;key&gt;/…</c>.
 /// </summary>
-public sealed record SubmoduleLibraries(string Consumer, IReadOnlyList<SubmoduleLibrary> Libraries);
+public sealed record SubmoduleLibraries(string Consumer, IReadOnlyList<SubmoduleLibrary> Libraries)
+{
+    /// <summary>Set where the repository has opted in and its libraries cannot be told; there are then none in <see cref="Libraries"/>.</summary>
+    public UnresolvedLibraries? Unresolved { get; init; }
+}
+
+/// <summary>
+/// Why the libraries of a repository cannot be told, in words a person can act on, and the <see cref="Paths"/> of the
+/// submodules that a library may stand for; null where any may.
+/// </summary>
+public sealed record UnresolvedLibraries(string Reason, IReadOnlyList<string>? Paths);
+
+/// <summary>
+/// A pointer of a submodule with a library that is not merged: the commits the library <see cref="Lacks"/>, or none where
+/// the merge bases record different pointers.
+/// </summary>
+public sealed record UnmergedPointer(string Path, IReadOnlyList<string> Lacks);
+
+/// <summary>
+/// A merge that is not made because the libraries cannot be told (<see cref="SubmoduleLibraries.Unresolved"/>). The
+/// message is the reason. What mends it moves no branch.
+/// </summary>
+public sealed class UnresolvedLibrariesException(string message) : SourceControlException(message);
 
 /// <summary>
 /// A library whose branch <see cref="IRepository.SetLibraryBranches"/> did not set: the submodule's <see cref="Path"/> from
@@ -116,13 +138,27 @@ public static class WorkingCopyFolders
     {
         foreach (var path in paths)
         {
-            for (var end = path.IndexOf('/'); end >= 0; end = path.IndexOf('/', end + 1))
+            if (ThroughLink(folder, path))
             {
-                if (new DirectoryInfo(Path.Combine(folder, path[..end])).LinkTarget is not null)
-                {
-                    throw new SourceControlException($"'{path}' is reached through a link.");
-                }
+                throw new SourceControlException($"'{path}' is reached through a link.");
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a path from <paramref name="folder"/>, with forward slashes, runs through a folder that is a link. A path
+    /// that ends in a slash asks of its last folder too.
+    /// </summary>
+    public static bool ThroughLink(string folder, string path)
+    {
+        for (var end = path.IndexOf('/'); end >= 0; end = path.IndexOf('/', end + 1))
+        {
+            if (new DirectoryInfo(Path.Combine(folder, path[..end])).LinkTarget is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

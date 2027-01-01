@@ -624,7 +624,7 @@ public sealed class PlanScheduler(
         // join, neither of which is a move by hand: it is finished before anything is read of the plan.
         if (PlanSquashes.CutOff(_reading!, state))
         {
-            return ([], !Land(log, state), null);
+            return ([], !Land(log, state) && !SettingUnresolved(), null);
         }
 
         if (state.Rejected is not null || _reading!.ReadFileAt(tip, state.Document!) is not { } text)
@@ -703,15 +703,18 @@ public sealed class PlanScheduler(
                 return ([], false, null);
             }
 
-            var settled = taken is { Held: not null } && _repository!.CheckedOutBranch() != state.Branch;
+            var stuck = taken is { Held: not null } && _repository!.CheckedOutBranch() != state.Branch;
 
             // A head that salon cannot take in to lets its place go for a while.
-            if (queues is not null && settled && taken!.Conflicts.Count == 0)
+            if (queues is not null && stuck && taken!.Conflicts.Count == 0)
             {
                 _failed[TakingInOf(plan)] = now;
             }
 
-            return (Mend(states.Of(log)), settled, null);
+            // Asked of both: the setting may be mended since it held the merge, and may hold a landing to be finished first.
+            // A fetch into a library moves no branch either.
+            var after = states.Of(log);
+            return (Mend(after), stuck && !taken!.ForSetting && !SettingUnresolved() && after.Conflict?.AwaitsFetch != true, null);
         }
 
         if (PlanSchedule.Reached(asked, document, Met) is { } gate)
@@ -812,6 +815,9 @@ public sealed class PlanScheduler(
         var given = told.Count == 0 ? "" : $"\n\n{Texts.Fill("step-choices", new Dictionary<string, string> { ["choices"] = string.Join('\n', told) }).TrimEnd()}";
         return $"{given}\n\n{Texts.Fill("step-no-guess", new Dictionary<string, string>()).TrimEnd()}";
     }
+
+    // Mending the setting moves no branch and no log, so what it may hold is never settled.
+    private bool SettingUnresolved() => _repository!.GivenLibraries()?.Unresolved is not null;
 
     // Kept from look to look for what it has read of the repository.
     private PlanBranches Branches() => _branches ??= planBranches.For(_repository!, resources: null, dataFolder: null);

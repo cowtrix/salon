@@ -180,7 +180,8 @@ internal sealed class CheckWait(TimeProvider time)
 /// <param name="Held">Why it was not moved; null when it was.</param>
 /// <param name="Conflicts">The paths the two conflict in, when that is why.</param>
 /// <param name="PutOff">Nothing was tried while a task has a place in the plan's branch's queue, or that cannot be told.</param>
-public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string> Conflicts, bool PutOff = false);
+/// <param name="ForSetting">It is held because <c>sharedSubmodules</c> does not resolve, which may be mended with no branch or log moving.</param>
+public sealed record TakenIn(string? Commit, string? Held, IReadOnlyList<string> Conflicts, bool PutOff = false, bool ForSetting = false);
 
 /// <summary>
 /// Keeps a plan's branch up with the branch the plan lands in. Nothing is checked out, and the repository's
@@ -245,7 +246,8 @@ public sealed partial class PlanBranches(
     internal TakenIn? TakeIn(PlanLog log, bool sparingLanding, IMergeQueues? queues)
     {
         TakenIn? taken = null;
-        log.AppendAfterLanding(repository, _time, posts, looks, plan =>
+        // Nothing is appended where the merge is refused: no conflict is recorded for what mending the setting clears.
+        void Append() => log.AppendAfterLanding(repository, _time, posts, looks, plan =>
         {
             if (plan is not { Approved: true, Declined: null, Rejected: null, Branch: { } branch, Into: { } into })
             {
@@ -309,9 +311,17 @@ public sealed partial class PlanBranches(
             else if (conflicts.Count > 0)
             {
                 taken = new TakenIn(null, $"{into} conflicts with {branch} in {string.Join(", ", conflicts)}.", conflicts);
-                return plan.Conflict is { } known && known.Tip == at && known.From == from
+                var standing = plan.Conflict is { } known && known.Tip == at && known.From == from ? known : null;
+                // A fetch into a library moves neither branch, so what one lacked is asked again.
+                if (standing?.AwaitsFetch == false)
+                {
+                    return null;
+                }
+
+                var pointers = PointersAmong(repository, at, from, conflicts);
+                return standing is not null && Lacked(standing.Pointers).SequenceEqual(Lacked(pointers))
                     ? null
-                    : new BranchConflicted { Tip = at, From = from, Paths = conflicts, Pointers = PointersAmong(repository, at, from, conflicts), ApprovalStands = plan.Approving is not null };
+                    : new BranchConflicted { Tip = at, From = from, Paths = conflicts, Pointers = pointers, ApprovalStands = plan.Approving is not null };
             }
             else if (repository.MergeCommits(at, from, CommitLines.Message(CommitKind.TakeIn, $"{into} at {from[..Math.Min(7, from.Length)]}") with { Plan = log.Plan }) is not { } merged)
             {
@@ -326,6 +336,15 @@ public sealed partial class PlanBranches(
 
             return null;
         }, why => taken = new TakenIn(null, why, []));
+
+        try
+        {
+            Append();
+        }
+        catch (UnresolvedLibrariesException e)
+        {
+            return new TakenIn(null, e.Message, [], ForSetting: true);
+        }
 
         return taken;
     }
@@ -343,13 +362,26 @@ public sealed partial class PlanBranches(
         }
     }
 
+    private static IEnumerable<string> Lacked(IReadOnlyList<PointerConflict> pointers) => pointers.SelectMany(pointer => pointer.Lacks ?? []);
+
     /// <summary>The submodules' pointers among the files two commits conflict in, with what each commit holds there.</summary>
     internal static IReadOnlyList<PointerConflict> PointersAmong(IRepository repository, string ours, string theirs, IReadOnlyList<string> conflicts)
     {
         var here = repository.SubmodulesAt(ours, conflicts).ToDictionary(pointer => pointer.Path, pointer => pointer.Commit, StringComparer.Ordinal);
         var there = repository.SubmodulesAt(theirs, conflicts).ToDictionary(pointer => pointer.Path, pointer => pointer.Commit, StringComparer.Ordinal);
-        return [.. conflicts.Where(path => here.ContainsKey(path) || there.ContainsKey(path))
-            .Select(path => new PointerConflict(path, here.GetValueOrDefault(path), there.GetValueOrDefault(path)))];
+        var libraries = repository.GivenLibraries()?.Libraries ?? [];
+        PointerConflict[] pointers = [.. conflicts.Where(path => here.ContainsKey(path) || there.ContainsKey(path))
+            .Select(path => new PointerConflict(path, here.GetValueOrDefault(path), there.GetValueOrDefault(path))
+            {
+                Library = libraries.FirstOrDefault(library => library.Path == path)?.Folder,
+            })];
+        if (pointers.All(pointer => pointer.Library is null))
+        {
+            return pointers;
+        }
+
+        var unmerged = repository.UnmergedPointers(ours, theirs).ToDictionary(pointer => pointer.Path, StringComparer.Ordinal);
+        return [.. pointers.Select(pointer => unmerged.TryGetValue(pointer.Path, out var why) ? pointer with { Lacks = why.Lacks } : pointer)];
     }
 
     /// <summary>

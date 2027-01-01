@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
@@ -205,10 +207,10 @@ public sealed class SubmoduleTests : IDisposable
 
     private string Pointer(string commit) => _repo.Git("rev-parse", $"{commit}:Modules/X").Trim();
 
-    /// <summary><c>direct</c>, with its author given <paramref name="pattern"/> to write as well.</summary>
-    private static Workflow Writing(string pattern) => Direct with
+    /// <summary><c>direct</c>, or <paramref name="of"/>, with its author given <paramref name="pattern"/> to write as well.</summary>
+    private static Workflow Writing(string pattern, Workflow? of = null) => (of ?? Direct) with
     {
-        Steps = [.. Direct.Steps.Select(step => step.Id == "implement" ? step with { WriteScope = [.. step.WriteScope, pattern] } : step)],
+        Steps = [.. (of ?? Direct).Steps.Select(step => step.Id == "implement" ? step with { WriteScope = [.. step.WriteScope, pattern] } : step)],
     };
 
     [Fact]
@@ -476,16 +478,20 @@ public sealed class SubmoduleTests : IDisposable
         return (new LibrarySourceControl(_repo.Source, _data.Path), consumer);
     }
 
+    /// <summary>The configuration that <see cref="OptIn"/> wrote.</summary>
+    private SalonConfig _optedIn = DefaultConfig;
+
     private void OptIn(string library)
     {
-        _repo.WriteConfig(_config with
+        _optedIn = _config with
         {
             SharedSubmodules = new Dictionary<string, SharedSubmoduleConfig> { ["Modules/X"] = new() { Repository = library } },
-        });
+        };
+        _repo.WriteConfig(_optedIn);
         _repo.Commit("Share the library");
     }
 
-    private Driver Sharing(LibrarySourceControl source, IAgentProvider provider)
+    private Driver Sharing(ISourceControl source, IAgentProvider provider)
     {
         var driver = TestEngine.Driver(_repo.Root, provider, source);
         driver.DataFolder = _data.Path;
@@ -655,6 +661,667 @@ public sealed class SubmoduleTests : IDisposable
         Assert.Equal(newer, Pointer("HEAD"));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_plan_takes_no_moved_pointers_in_while_the_setting_is_broken_and_does_once_it_is_mended(bool unparseable)
+    {
+        var plan = new Address("TST", "PL", 1);
+        // At its gate, where nothing starts on the branch as it is.
+        _repo.Write("docs/salon/plans/TST-PL-1-a-plan.md", "# A plan\n\n- [x] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
+        _repo.Commit("A plan");
+        AddSubmodules("Modules/X");
+        var (one, other) = Diverged();
+        var (source, _) = Share();
+        PlanApprovals.Approve(_repo.Root, _repo.Source, plan, 100_000, ["Modules/**"], TimeProvider.System);
+        var log = new PlanLog(_repo.Root, plan);
+        var branch = log.State().Branch!;
+        var main = Checkout();
+        _repo.Git("checkout", "--quiet", branch);
+        Commit(one);
+        _repo.Git("checkout", "--quiet", main);
+        Commit(other);
+        var repository = source.Open(_repo.Root, new Signature("a", "a@example.com"));
+        var tip = repository.ResolveBranch(branch);
+        var config = Path.Combine(_repo.Root, SalonConfig.RelativePath);
+        var whole = File.ReadAllText(config);
+        if (unparseable)
+        {
+            File.WriteAllText(config, "{ broken");
+        }
+        else
+        {
+            _repo.WriteConfig(_optedIn with
+            {
+                SharedSubmodules = new Dictionary<string, SharedSubmoduleConfig> { ["Modules/X"] = new() { Repository = "gone" } },
+            });
+        }
+
+        var held = TestEngine.Branches(repository, _repo.Source).TakeIn(log)!;
+
+        Assert.Contains("sharedSubmodules", held.Held);
+        Assert.Empty(held.Conflicts);
+        Assert.Null(log.State().Conflict);
+        Assert.Equal(tip, repository.ResolveBranch(branch));
+
+        // A look holds the plan too, and the plan's page names the setting.
+        var scheduler = TestEngine.PlanScheduler(_repo.Root, source);
+        scheduler.Next(DateTimeOffset.UtcNow);
+        Assert.Equal(tip, repository.ResolveBranch(branch));
+        var state = log.State();
+        var document = Plans.Read(plan, repository.ReadFileAt(tip, state.Document!)!);
+        static bool Met(After after) => false;
+        var shown = PlanActivityReading.Tell(repository, source, PlanView.Of(document, state, "", Met), document, state, Met,
+            tip, repository.ResolveBranch(main), _data.Path, "key");
+        Assert.Contains("sharedSubmodules", shown.Doing?.Tip);
+
+        // Mending moves no branch and no log, and the next look takes the branch in.
+        File.WriteAllText(config, whole);
+        scheduler.Next(DateTimeOffset.UtcNow);
+
+        Assert.True(repository.IsAncestor(repository.ResolveBranch(main), repository.ResolveBranch(branch)));
+    }
+
+    [Fact]
+    public async Task A_merge_made_by_hand_is_recorded_as_made_though_the_setting_broke_after_it()
+    {
+        AddSubmodules("Modules/X");
+        var (one, other) = Diverged();
+        var provider = new Hands([new() { Tool = MoveSubmodule.Tool, Select = ["Modules/X", one] }]);
+        var driver = TestEngine.Driver(_repo.Root, provider, _repo.Source);
+        await driver.StartAsync(Writing("Modules/X"), new TaskOptions { TaskId = "t" });
+        Commit(other);
+        var there = _repo.Git("rev-parse", "HEAD").Trim();
+        var escalated = await driver.DecideAsync("t", approve: true);
+        Assert.Equal(TaskOutcome.Escalated, escalated.Outcome);
+        // The merge keeps the task's pointer.
+        var merge = _repo.Git("commit-tree", $"{escalated.TaskBranch}^{{tree}}", "-p", escalated.TaskBranch, "-p", there, "-m", "by hand").Trim();
+        _repo.Git("update-ref", $"refs/heads/{escalated.TaskBranch}", merge);
+        _repo.WriteConfig(DefaultConfig with
+        {
+            SharedSubmodules = new Dictionary<string, SharedSubmoduleConfig> { ["Modules/X"] = new() { Repository = "gone" } },
+        });
+
+        await Sharing(new LibrarySourceControl(_repo.Source, _data.Path), provider).BringUpToDateAsync("t");
+
+        var events = _repo.Events("t");
+        Assert.Empty(events.OfType<UpToDateHeld>());
+        var recorded = Assert.Single(events.OfType<BroughtUpToDate>());
+        Assert.Equal((there, merge), (recorded.Base, recorded.Head));
+    }
+
+    [Fact]
+    public void A_squashed_landing_is_left_to_be_finished_while_the_setting_is_broken()
+    {
+        AddSubmodules("Modules/X");
+        var (one, other) = Diverged();
+        var main = Checkout();
+        // The plan's branch has moved the pointer since the landing's commits were made.
+        _repo.Git("checkout", "--quiet", "-b", One.Branch);
+        Commit(one);
+        var at = _repo.Git("rev-parse", "HEAD").Trim();
+        _repo.Git("checkout", "--quiet", main);
+        Commit(other);
+        var landing = _repo.Git("rev-parse", "HEAD").Trim();
+        _repo.WriteConfig(DefaultConfig with
+        {
+            SharedSubmodules = new Dictionary<string, SharedSubmoduleConfig> { ["Modules/X"] = new() { Repository = "gone" } },
+        });
+        var repository = new LibrarySourceControl(_repo.Source, _data.Path).Open(_repo.Root, new Signature("a", "a@example.com"));
+        var state = PlanState.Fold(
+        [
+            new PlanApproved
+            {
+                Seq = 1, At = DateTimeOffset.UnixEpoch, Plan = One.ToString(), Branch = One.Branch, Document = "docs/salon/plans/TST-PL-1-a-plan.md",
+                Base = at, Into = main, Steps = [], Budget = 1000, Territory = ["Modules/**"],
+            },
+            new LandingSquashed { Seq = 2, At = DateTimeOffset.UnixEpoch, Gate = "b", Approved = at, Stretch = at, Commit = landing, Join = landing, From = landing },
+        ]);
+        Assert.True(PlanSquashes.CutOff(repository, state));
+
+        Assert.Null(PlanSquashes.Finish(repository, One, state, out var blocked));
+
+        Assert.Contains("sharedSubmodules", blocked);
+        Assert.Equal(at, repository.ResolveBranch(One.Branch));
+    }
+
+    [Fact]
+    public void A_broken_configuration_refuses_nothing_where_the_repository_has_not_opted_in()
+    {
+        AddSubmodules("Modules/X");
+        var (one, other) = Diverged();
+        var start = _repo.Git("rev-parse", "HEAD").Trim();
+        Commit(one);
+        var ours = _repo.Git("rev-parse", "HEAD").Trim();
+        _repo.Git("reset", "--quiet", "--hard", start);
+        Commit(other);
+        File.WriteAllText(Path.Combine(_repo.Root, SalonConfig.RelativePath), "{ broken");
+        var repository = new LibrarySourceControl(_repo.Source, _data.Path).Open(_repo.Root, new Signature("a", "a@example.com"));
+
+        Assert.Equal(["Modules/X"], repository.Conflicts("HEAD", ours));
+    }
+
+    private static FakeToolCall Edit(string path, string before, string after) =>
+        new() { Tool = ToolCommands.EditFile, Select = [path, before, after] };
+
+    /// <summary>A file of the library in the commit that <paramref name="branch"/>'s pointer names.</summary>
+    private string InLibrary(string branch, string file) => GitTemplate.Run(_library, "show", $"{Pointer(branch)}:{file}").Trim();
+
+    [Fact]
+    public async Task A_task_of_no_plan_writes_inside_a_library_which_is_reviewed_and_landed_by_one_approval()
+    {
+        File.WriteAllText(Path.Combine(_library, SalonConfig.RelativePath), """{ "protectedPaths": ["keep.txt"], "contextFiles": ["notes.md"] }""");
+        File.WriteAllText(Path.Combine(_library, "notes.md"), "The library's own notes.\n");
+        GitTemplate.Run(_library, [.. FromFolders, "submodule", "add", "--quiet", _library, "Nested"]);
+        GitTemplate.Run(_library, "add", "--all");
+        GitTemplate.Run(_library, "commit", "--quiet", "--message", "rules, notes and a submodule");
+        AddSubmodules("Modules/X");
+        var (_, consumer) = Share();
+        // The program's own source control, so that one it never gave the libraries to would be caught.
+        using var salon = Composition.Inside(_repo.Root, _data.Path, TextWriter.Null, TextWriter.Null).BuildServiceProvider();
+        var source = salon.GetRequiredService<ISourceControl>();
+        var main = Checkout();
+        var older = Pointer("HEAD");
+        var libraryHead = GitTemplate.Run(_library, "rev-parse", "HEAD").Trim();
+        var provider = new Hands(
+        [
+            Edit("Modules/X/ok.txt", "pass", "changed"),
+            Edit("Modules/X/keep.txt", "", "no"),
+            Edit("Modules/X/Nested/new.txt", "", "no"),
+        ])
+        {
+            // The second attempt writes in a library that salon has already committed to.
+            Later = [Edit("Modules/X/again.txt", "", "again")],
+            RejectsOnce = true,
+        };
+        var driver = Sharing(source, provider);
+
+        var result = await driver.StartAsync(Writing("Modules/X/**", Templates.Load("reviewed")), new TaskOptions { TaskId = "t" });
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        var events = _repo.Events("t");
+        Assert.Equal(2, events.OfType<ToolCallRefused>().Count());
+        Assert.Contains("own repository", provider.Answers[2]);
+        Assert.Empty(events.OfType<FilesPutBack>());
+        Assert.Equal("changed", InLibrary(result.TaskBranch, "ok.txt"));
+        Assert.Equal("again", InLibrary(result.TaskBranch, "again.txt"));
+        Assert.All([provider.Prompts["implement"], provider.Prompts["review"]], prompt =>
+        {
+            Assert.Contains("Libraries that this task can change: `Modules/X`", prompt);
+            Assert.Contains("The library's own notes.", prompt);
+            Assert.Contains("Modules/X/keep.txt", prompt);
+        });
+        Assert.Contains("Modules/X/again.txt", provider.Diff);
+        var head = _repo.Git("rev-parse", result.TaskBranch).Trim();
+        var shown = new TaskArchive(_repo.Root, source).Change(TaskState.Fold(events).BaseCommit!, head);
+        Assert.Contains("Modules/X/again.txt", shown);
+
+        var landed = await driver.DecideAsync("t", approve: true);
+
+        Assert.Equal(TaskOutcome.Approved, landed.Outcome);
+        Assert.Empty(_repo.Events("t").OfType<MergeHeld>());
+        Assert.Equal("pass", _repo.Show("HEAD", "src/ok.txt").Trim());
+        var pointer = Pointer("HEAD");
+        Assert.NotEqual(older, pointer);
+        Assert.Equal("changed", InLibrary("HEAD", "ok.txt"));
+        Assert.Equal("again", InLibrary("HEAD", "again.txt"));
+        Assert.Equal([$"consumer/{consumer}/{main} {pointer}"], ConsumerBranches());
+        Assert.Equal(libraryHead, GitTemplate.Run(_library, "rev-parse", "HEAD").Trim());
+
+        // The landing was squashed, so nothing of the task's own branch holds the library's commit.
+        _repo.Git("branch", "--quiet", "-D", result.TaskBranch);
+        GitTemplate.Run(_library, "gc", "--quiet", "--prune=now");
+        GitTemplate.Run(_library, "cat-file", "-e", $"{pointer}^{{commit}}");
+    }
+
+    /// <summary>Writes both ways where a resolving attempt left <c>src/shared.txt</c> marked.</summary>
+    private static void Resolve(string folder)
+    {
+        var file = Path.Combine(folder, "src", "shared.txt");
+        if (File.Exists(file) && File.ReadAllText(file).Contains("<<<<<<<", StringComparison.Ordinal))
+        {
+            File.WriteAllText(file, "both\n");
+        }
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(SalonConfig.Merge, false)]
+    [InlineData(null, true)]
+    public async Task Two_tasks_from_one_commit_both_land_their_library_changes(string? landAs, bool conflictHere)
+    {
+        _config = DefaultConfig with { LandAs = landAs };
+        AddSubmodules("Modules/X");
+        var (source, consumer) = Share();
+        var main = Checkout();
+        Driver Writer(string name) => Sharing(source, new Hands(
+        [
+            Edit($"Modules/X/{name}.txt", "", name),
+            .. conflictHere ? [Edit("src/shared.txt", "", name)] : Array.Empty<FakeToolCall>(),
+        ])
+        {
+            Itself = Resolve,
+        });
+        var (first, second) = (Writer("first"), Writer("second"));
+        // Its conflict goes back to an author, which direct has no loop for.
+        var reviewed = Writing("Modules/X/**", Templates.Load("reviewed"));
+        await first.StartAsync(reviewed, new TaskOptions { TaskId = "a" });
+        await second.StartAsync(reviewed, new TaskOptions { TaskId = "b" });
+
+        await first.DecideAsync("a", approve: true);
+        var result = await second.DecideAsync("b", approve: true);
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal("first", InLibrary("HEAD", "first.txt"));
+        Assert.Equal("second", InLibrary("HEAD", "second.txt"));
+        Assert.Equal([$"consumer/{consumer}/{main} {Pointer("HEAD")}"], ConsumerBranches());
+        var events = _repo.Events("b");
+        Assert.Equal(conflictHere ? 1 : 0, events.OfType<ConflictBegun>().Count());
+        // The resolving author is not answerable for what the other task wrote in the library.
+        Assert.Empty(events.OfType<FilesPutBack>());
+        Assert.Empty(events.OfType<Escalated>());
+        if (conflictHere)
+        {
+            Assert.Equal("both", _repo.Show("HEAD", "src/shared.txt").Trim());
+        }
+    }
+
+    [Fact]
+    public async Task Two_changes_of_one_library_line_are_the_persons_to_merge_and_then_land()
+    {
+        AddSubmodules("Modules/X");
+        // The main checkout's submodule holds neither of the two commits: it was never initialised.
+        _repo.Git("submodule", "deinit", "--force", "--quiet", "Modules/X");
+        GitTemplate.Remove(Path.Combine(_repo.Root, ".git", "modules"));
+        var (source, consumer) = Share();
+        var main = Checkout();
+        var first = Sharing(source, new Hands([Edit("Modules/X/ok.txt", "pass", "one way")]));
+        var second = Sharing(source, new Hands([Edit("Modules/X/ok.txt", "pass", "another way")]));
+        await first.StartAsync(Writing("Modules/X/**"), new TaskOptions { TaskId = "a" });
+        var started = await second.StartAsync(Writing("Modules/X/**"), new TaskOptions { TaskId = "b" });
+        await first.DecideAsync("a", approve: true);
+        var head = _repo.Git("rev-parse", "HEAD").Trim();
+        var (ours, theirs) = (Pointer(started.TaskBranch), Pointer("HEAD"));
+
+        var result = await second.DecideAsync("b", approve: true);
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Equal(head, _repo.Git("rev-parse", "HEAD").Trim());
+        Assert.Equal(ours, Pointer(result.TaskBranch));
+        Assert.Equal([$"consumer/{consumer}/{main} {theirs}"], ConsumerBranches());
+        var events = _repo.Events("b");
+        Assert.Empty(events.OfType<ConflictBegun>());
+        var reason = events.OfType<Escalated>().Last().Reason;
+        var folder = source.Open(_repo.Root, new Signature("a", "a@example.com")).GivenLibraries()!.Libraries.Single().Folder;
+        Assert.Contains(PointerConflict.Told([new("Modules/X", ours, theirs) { Library = folder }], result.TaskBranch, main), reason);
+        Assert.Contains($"listed at `{folder}`", reason);
+        Assert.DoesNotContain("push, and fetch", reason);
+
+        // What the text says, step by step. In the library, the two commits by their ids.
+        var was = GitTemplate.Run(_library, "branch", "--show-current").Trim();
+        GitTemplate.Run(_library, "checkout", "--quiet", "-b", "by-hand", ours);
+        Assert.NotEqual(0, GitTemplate.TryRun(_library, "merge", "--quiet", theirs).ExitCode);
+        File.WriteAllText(Path.Combine(_library, "ok.txt"), "both ways\n");
+        GitTemplate.Run(_library, "commit", "--quiet", "--all", "--no-edit");
+        var merged = GitTemplate.Run(_library, "rev-parse", "HEAD").Trim();
+        GitTemplate.Run(_library, "checkout", "--quiet", was);
+        // Here, the merge of the branches, with the command it gives for the pointer.
+        _repo.Git("checkout", "--quiet", result.TaskBranch);
+        Assert.NotEqual(0, _repo.TryGit("merge", main).ExitCode);
+        _repo.Git("update-index", "--cacheinfo", $"160000,{merged},Modules/X");
+        _repo.Git("commit", "--quiet", "--no-edit");
+        _repo.Git("checkout", "--quiet", main);
+        await second.BringUpToDateAsync("b");
+
+        Assert.Equal(TaskOutcome.AwaitingGate, (await second.RetryAsync("b")).Outcome);
+
+        var approved = await second.DecideAsync("b", approve: true);
+
+        Assert.Equal(TaskOutcome.Approved, approved.Outcome);
+        Assert.Equal(merged, Pointer("HEAD"));
+        Assert.Equal("both ways", InLibrary("HEAD", "ok.txt"));
+        Assert.Equal([$"consumer/{consumer}/{main} {merged}"], ConsumerBranches());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_task_landing_cut_off_before_its_library_branch_was_set_lands_once_and_sets_it(bool recorded)
+    {
+        AddSubmodules("Modules/X");
+        var (source, consumer) = Share();
+        var main = Checkout();
+        var older = Pointer("HEAD");
+        var driver = Sharing(source, new Hands([Edit("Modules/X/own.txt", "", "own")]));
+        await driver.StartAsync(Writing("Modules/X/**"), new TaskOptions { TaskId = "t" });
+        await driver.DecideAsync("t", approve: true);
+        var head = _repo.Git("rev-parse", "HEAD").Trim();
+        // Cut off between the two moves: the library's branch is still where the task's start set it.
+        GitTemplate.Run(_library, "branch", "--quiet", "--force", $"consumer/{consumer}/{main}", older);
+
+        if (recorded)
+        {
+            await Sharing(source, new FakeProvider(Script(Passing))).StartAsync(Direct, new TaskOptions { TaskId = "next" });
+        }
+        else
+        {
+            var log = Path.Combine(_repo.TasksDirectory, "t", "events.jsonl");
+            File.WriteAllLines(log, File.ReadAllLines(log).Where(line => !line.Contains("\"type\":\"merged\"", StringComparison.Ordinal)));
+            Assert.True((await driver.MergeAsync("t")).Merge!.Done);
+            // Nothing landed a second time.
+            Assert.Equal(head, _repo.Git("rev-parse", "HEAD").Trim());
+        }
+
+        Assert.Single(_repo.Events("t").OfType<Merged>());
+        Assert.Equal([$"consumer/{consumer}/{main} {Pointer("HEAD")}"], ConsumerBranches());
+        Assert.NotEqual(older, Pointer("HEAD"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_desk_is_told_which_submodules_one_task_may_change(bool another)
+    {
+        AddSubmodules(another ? ["Modules/X", "Modules/Y"] : ["Modules/X"]);
+        Share();
+        var room = TestEngine.DeskRoom(_data.Path, "atlas", _repo.Root, ["direct"], "model-a", sourceControl: _repo.Source);
+
+        var told = (await room.Tools(TestEngine.Conversations()).CallAsync(Desk.RepositoryState, [], CancellationToken.None)).Text;
+
+        const string together = "One task of no plan may change a library and the files here together";
+        const string apart = "A change to a library is a task in the library's repository.";
+        Assert.Contains(another ? $"Of Modules/X: {together}" : together, told);
+        Assert.Contains("A plan's task may not change a library.", told);
+        if (another)
+        {
+            Assert.Contains($"Of Modules/Y: {apart}", told);
+        }
+        else
+        {
+            Assert.DoesNotContain(apart, told);
+        }
+    }
+
+    private const string WholeTests = "run every test";
+    private const string FailedWidget = """
+          Failed A.WidgetTests.One [3 ms]
+          Error Message:
+           no
+
+        Failed!  - Failed: 1, Passed: 3, Skipped: 0, Total: 4, Duration: 1 s - A.Tests.dll (net10.0)
+        """;
+    private const string OnePassed = "Passed!  - Failed: 0, Passed: 1, Skipped: 0, Total: 1, Duration: 1 s - A.Tests.dll (net10.0)";
+
+    [Theory]
+    [InlineData("written", "WidgetTests", false)]
+    [InlineData("written", "Notes", true)]
+    [InlineData("moved", "WidgetTests", false)]
+    [InlineData("moved", "Notes", true)]
+    [InlineData("taken in", "WidgetTests", false)]
+    [InlineData("taken in", "Notes", true)]
+    public async Task A_failed_test_named_after_a_changed_library_file_is_not_run_again(string how, string file, bool again)
+    {
+        _config = DefaultConfig with
+        {
+            Checks = new Dictionary<string, string> { ["build"] = "echo ok", ["test"] = WholeTests },
+            CheckReaders = new Dictionary<string, string?> { ["test"] = DotnetTestReader.ReaderName },
+            Tools = new ToolsConfig { Test = new ToolCommand { Selected = "run only {selection}", Each = "{name}", Join = "|" } },
+        };
+        AddSubmodules("Modules/X");
+        var (source, _) = Share();
+        var checks = new SimulatedChecks();
+        checks.Table.AnswersMatching("^run only", 0, OnePassed);
+        Driver Checked(SimulatedChecks by, params FakeToolCall[] calls)
+        {
+            var driver = Sharing(source, new Hands([.. calls]) { Itself = Resolve });
+            driver.Commands = by;
+            return driver;
+        }
+
+        if (how == "taken in")
+        {
+            // Another task's library file comes in as this one resolves a conflict in a file of the repository's own.
+            var passing = new SimulatedChecks();
+            passing.Table.Answers(WholeTests, 0, OnePassed);
+            checks.Table.Answers(WholeTests, 0, OnePassed);
+            var first = Checked(passing, Edit($"Modules/X/{file}.cs", "", "new"), Edit("src/shared.txt", "", "a"));
+            var second = Checked(checks, Edit("src/shared.txt", "", "b"));
+            var reviewed = Writing("Modules/X/**", Templates.Load("reviewed"));
+            await first.StartAsync(reviewed, new TaskOptions { TaskId = "a" });
+            await second.StartAsync(reviewed, new TaskOptions { TaskId = "t" });
+            await first.DecideAsync("a", approve: true);
+            checks.Table.Answers(WholeTests, 1, FailedWidget);
+
+            await second.DecideAsync("t", approve: true);
+
+            Assert.NotEmpty(_repo.Events("t").OfType<ConflictBegun>());
+        }
+        else
+        {
+            checks.Table.Answers(WholeTests, 1, FailedWidget);
+            var moved = how == "moved";
+            var call = moved
+                ? new FakeToolCall { Tool = MoveSubmodule.Tool, Select = ["Modules/X", Commit(file, Pointer("HEAD"))] }
+                : Edit($"Modules/X/{file}.cs", "", "new");
+
+            await Checked(checks, call).StartAsync(Writing(moved ? "Modules/X" : "Modules/X/**"), new TaskOptions { TaskId = "t" });
+        }
+
+        Assert.Contains(WholeTests, checks.Table.CommandLines);
+        Assert.Equal(again, checks.Table.CommandLines.Any(line => line.StartsWith("run only", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void A_plans_branch_counts_the_library_files_it_moved_and_none_it_only_took_in()
+    {
+        var log = ApprovedPlan("Modules/**");
+        var (source, _) = Share();
+        var branch = log.State().Branch!;
+        var main = Checkout();
+        var taken = Commit("taken", Pointer("HEAD"));
+        var moved = Commit("moved", taken);
+        Commit(taken);
+        _repo.Git("checkout", "--quiet", branch);
+        _repo.Git("merge", "--quiet", "--no-ff", "--no-edit", main);
+        Commit(moved);
+        var repository = source.Open(_repo.Root, new Signature("a", "a@example.com"));
+        IReadOnlyList<string>? Changed() => CheckReruns.Changed(repository, log.State(), repository.ResolveBranch(branch));
+
+        var changed = Changed()!;
+
+        Assert.Contains("Modules/X/moved.txt", changed);
+        Assert.DoesNotContain("Modules/X/taken.txt", changed);
+        // A commit that the library lacks: its files cannot be told, so no failed test is run again alone.
+        Commit(new string('1', 40));
+        Assert.Null(Changed());
+    }
+
+    /// <summary>
+    /// A commit of the library that only a clone of it in <paramref name="clone"/> holds, adding
+    /// <c>elsewhere.txt</c> to what the library has checked out.
+    /// </summary>
+    private string CommitElsewhere(string clone)
+    {
+        GitTemplate.Run(_library, "clone", "--quiet", _library, clone);
+        File.WriteAllText(Path.Combine(clone, "elsewhere.txt"), "elsewhere\n");
+        GitTemplate.Run(clone, "add", "--all");
+        GitTemplate.Run(clone, "-c", "user.name=a", "-c", "user.email=a@example.com", "-c", "commit.gpgsign=false", "commit", "--quiet", "--message", "elsewhere");
+        return GitTemplate.Run(clone, "rev-parse", "HEAD").Trim();
+    }
+
+    private void FetchIntoLibrary(string clone) => GitTemplate.Run(_library, "fetch", "--quiet", clone, "HEAD:elsewhere");
+
+    [Fact]
+    public void A_plans_conflict_over_a_commit_the_library_lacks_says_to_fetch_it_and_is_merged_once_fetched()
+    {
+        var log = ApprovedPlan("Modules/**");
+        var (source, _) = Share();
+        var branch = log.State().Branch!;
+        var main = Checkout();
+        var start = Pointer("HEAD");
+        using var clone = new TempFolder();
+        var theirs = CommitElsewhere(clone.Path);
+        var one = Commit("one", start);
+        _repo.Git("checkout", "--quiet", branch);
+        Commit(one);
+        _repo.Git("checkout", "--quiet", main);
+        Commit(theirs);
+        var repository = source.Open(_repo.Root, new Signature("a", "a@example.com"));
+        var scheduler = TestEngine.PlanScheduler(_repo.Root, source);
+        // Past the interval within which a ready step starts on the plan's branch as it is.
+        var later = DateTimeOffset.UtcNow.AddDays(1);
+
+        scheduler.Next(later);
+
+        var pointer = Assert.Single(log.State().Conflict!.Pointers);
+        var folder = repository.GivenLibraries()!.Libraries.Single().Folder;
+        Assert.Equal(folder, pointer.Library);
+        Assert.Equal([theirs], pointer.Lacks);
+        var told = PointerConflict.ToldOfPlan(log.State().Conflict!.Pointers, branch, main);
+        Assert.Contains($"lacks commit {theirs}", told);
+        Assert.Contains($"fetch into the library's folder, `{folder}`, first", told);
+        Assert.Equal(told, Assert.Throws<SalonSetupException>(() => PlanTasks.ForMend(repository, One.ToString())).Message);
+
+        // Looked at again before the fetch, nothing more is recorded.
+        scheduler.Next(later);
+        Assert.Single(log.Read().OfType<BranchConflicted>());
+
+        FetchIntoLibrary(clone.Path);
+        scheduler.Next(later);
+
+        Assert.Null(log.State().Conflict);
+        Assert.Equal("elsewhere", InLibrary(branch, "elsewhere.txt"));
+        Assert.Equal("one", InLibrary(branch, "one.txt"));
+    }
+
+    [Fact]
+    public async Task A_task_held_for_a_commit_the_library_lacks_merges_when_retried_after_a_fetch()
+    {
+        AddSubmodules("Modules/X");
+        var (source, _) = Share();
+        var start = Pointer("HEAD");
+        using var clone = new TempFolder();
+        var theirs = CommitElsewhere(clone.Path);
+        var one = Commit("one", start);
+        var driver = Sharing(source, new Hands([new() { Tool = MoveSubmodule.Tool, Select = ["Modules/X", one] }]));
+        await driver.StartAsync(Writing("Modules/X"), new TaskOptions { TaskId = "t" });
+        Commit(theirs);
+
+        var held = await driver.DecideAsync("t", approve: true);
+
+        Assert.Equal(TaskOutcome.Escalated, held.Outcome);
+        Assert.Contains($"lacks commit {theirs}", _repo.Events("t").OfType<Escalated>().Last().Reason);
+
+        FetchIntoLibrary(clone.Path);
+        var result = await driver.RetryAsync("t");
+
+        Assert.Equal(TaskOutcome.Approved, result.Outcome);
+        Assert.Equal("elsewhere", InLibrary("HEAD", "elsewhere.txt"));
+        Assert.Equal("one", InLibrary("HEAD", "one.txt"));
+    }
+
+    [Fact]
+    public async Task A_library_of_which_every_path_is_protected_is_not_named_as_writable()
+    {
+        File.WriteAllText(Path.Combine(_library, SalonConfig.RelativePath), """{ "protectedPaths": ["**"] }""");
+        GitTemplate.Run(_library, "commit", "--quiet", "--all", "--message", "nothing to write");
+        AddSubmodules("Modules/X");
+        var (source, _) = Share();
+        var provider = new Hands([]);
+
+        await Sharing(source, provider).StartAsync(Writing("Modules/X/**"), new TaskOptions { TaskId = "t" });
+
+        Assert.DoesNotContain("Libraries that this task can change", provider.Prompts["implement"]);
+        Assert.Contains("- Read-only submodules: `Modules/X`", provider.Prompts["implement"]);
+    }
+
+    [Fact]
+    public async Task A_plans_task_cannot_change_a_library()
+    {
+        ApprovedPlan("Modules/**");
+        var (source, _) = Share();
+        var older = Pointer("HEAD");
+        var provider = new Hands([Edit("Modules/X/ok.txt", "pass", "changed")])
+        {
+            // As an agent with file tools of its own writes.
+            Itself = folder => File.WriteAllText(Path.Combine(folder, "Modules", "X", "own.txt"), "own\n"),
+        };
+
+        var result = await Sharing(source, provider)
+            .StartAsync(Writing("Modules/X/**"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
+
+        Assert.Contains("a plan's tasks cannot change a library yet", Assert.Single(_repo.Events("t").OfType<ToolCallRefused>()).Reason);
+        Assert.Contains("Modules/X/own.txt", _repo.Events("t").OfType<FilesPutBack>().SelectMany(put => put.Paths));
+        Assert.Equal(older, Pointer(result.TaskBranch));
+    }
+
+    [Fact]
+    public async Task A_task_whose_library_is_no_longer_shared_escalates_rather_than_leave_its_change_out()
+    {
+        AddSubmodules("Modules/X");
+        var (source, _) = Share();
+        var provider = new Hands([Edit("Modules/X/ok.txt", "pass", "changed")])
+        {
+            Itself = _ =>
+            {
+                _repo.WriteConfig(_config);
+                _repo.Commit("Stop sharing");
+            },
+        };
+
+        var result = await Sharing(source, provider).StartAsync(Writing("Modules/X/**"), new TaskOptions { TaskId = "t" });
+
+        Assert.Equal(TaskOutcome.Escalated, result.Outcome);
+        Assert.Contains("The task started with the libraries Modules/X", _repo.Events("t").OfType<Escalated>().Single().Reason);
+        // Stopped before its commit, which would have held the rest of the attempt's work without the library's.
+        Assert.Null(Assert.Single(_repo.Events("t").OfType<StepFinished>(), step => step.StepId == "implement").Commit);
+    }
+
+    [Fact]
+    public async Task A_pointer_moved_and_a_file_written_in_one_attempt_are_both_kept()
+    {
+        AddSubmodules("Modules/X");
+        var (source, _) = Share();
+        var newer = Commit("newer", Pointer("HEAD"));
+        var provider = new Hands(
+        [
+            new() { Tool = MoveSubmodule.Tool, Select = ["Modules/X", newer] },
+            Edit("Modules/X/own.txt", "", "own"),
+        ]);
+
+        var result = await Sharing(source, provider).StartAsync(Writing("Modules/X/**", Writing("Modules/X")), new TaskOptions { TaskId = "t" });
+
+        Assert.Equal(TaskOutcome.AwaitingGate, result.Outcome);
+        Assert.Empty(_repo.Events("t").OfType<ToolCallRefused>());
+        Assert.Equal("newer", InLibrary(result.TaskBranch, "newer.txt"));
+        Assert.Equal("own", InLibrary(result.TaskBranch, "own.txt"));
+    }
+
+    [Fact]
+    public async Task A_delegated_grant_of_a_librarys_files_needs_none_of_its_pointer()
+    {
+        AddSubmodules("Modules/X");
+        var (source, _) = Share();
+        var older = Pointer("HEAD");
+        _repo.WriteConfig(_optedIn with { Scopes = new Dictionary<string, ScopeConfig> { ["given"] = new() { Paths = ["src/**", "Modules/X/**"] } } });
+        _repo.Write("docs/salon/specialists/writer.json", """
+            { "name": "writer", "parent": "desk", "goal": "Document.", "progress": "Covered.", "territory": "given",
+              "workflows": ["direct"], "cap": 1000000 }
+            """);
+        _repo.Commit("define a specialist");
+        var repository = _repo.Source.Open(_repo.Root, new Signature("a", "a@example.com"));
+        var activations = new SpecialistActivations(_data.Path);
+        Assert.Null(activations.Activate(repository, "writer", activations.Look(repository, "writer").Difference!).Refusal);
+        var driver = Sharing(source, new Hands([Edit("Modules/X/ok.txt", "pass", "changed")]));
+        driver.Limit = new(_repo.Root, _repo.Source, TimeProvider.System, null, Path.Combine(_data.Path, SpendingLimit.AllowedFileName), plansFolder: null,
+            new SpecialistFolders(_data.Path, "submodule-tests"));
+
+        var result = await driver.StartAsync(Writing("Modules/X/**"), new TaskOptions { TaskId = "t", Specialist = "writer" });
+
+        Assert.Empty(_repo.Events("t").OfType<Escalated>());
+        Assert.NotEqual(older, Pointer(result.TaskBranch));
+    }
+
     /// <summary>A plan whose one task moved the pointer to a commit that the library alone holds, its gate shown.</summary>
     private async Task<(PlanLog Log, LibrarySourceControl Source, string Consumer, string Newer)> ShownPlan()
     {
@@ -689,18 +1356,42 @@ public sealed class SubmoduleTests : IDisposable
         /// <summary>What each call was answered, in order.</summary>
         public List<string> Answers { get; } = [];
 
+        /// <summary>The calls of an implement attempt after the first.</summary>
+        public IReadOnlyList<FakeToolCall> Later { get; init; } = [];
+
+        /// <summary>What the implement step writes in its folder without a call.</summary>
+        public Action<string>? Itself { get; init; }
+
+        public bool RejectsOnce { get; init; }
+
+        /// <summary>The diff the reviewer was last given.</summary>
+        public string Diff { get; private set; } = "";
+
         public async IAsyncEnumerable<AgentEvent> RunStepAsync(
             StepRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
         {
             Prompts[request.StepId] = request.Prompt;
             if (request.StepId == "implement")
             {
-                foreach (var call in calls)
+                foreach (var call in request.Attempt == 1 ? calls : Later)
                 {
                     Answers.Add((await request.Tools!.CallAsync(call.Tool, call.Select, cancellationToken)).Text);
                 }
 
-                await request.Tools!.CallAsync(ToolCommands.EditFile, ["src/ok.txt", "", "pass"], cancellationToken);
+                Itself?.Invoke(request.WorkingDirectory);
+                if (request.Attempt == 1)
+                {
+                    await request.Tools!.CallAsync(ToolCommands.EditFile, ["src/ok.txt", "", "pass"], cancellationToken);
+                }
+            }
+            else if (request.StepId == "review")
+            {
+                Diff = File.ReadAllText(Path.Combine(request.ScratchDirectory, PromptBuilder.DiffFileName));
+                if (RejectsOnce && request.Attempt == 1)
+                {
+                    yield return new AgentFinished("not yet", false);
+                    yield break;
+                }
             }
 
             yield return new AgentFinished("pass", true);

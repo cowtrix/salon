@@ -317,15 +317,16 @@ the new commit, or an ignored file would be overwritten. It is also left where t
 removes it, or where it is not initialised. The merge succeeds all the same, and `git status`
 shows a submodule left behind its pointer.
 
-A task cannot change the files of a submodule. Git sees nothing written inside one, so the
-change would be lost. Salon's tools `edit_file`, `delete`, `copy` and `move` refuse such a
+A task cannot change the files of a submodule, but for a library that it can change, as below.
+Git sees nothing written inside another one, so the change would be lost. Salon's tools
+`edit_file`, `delete`, `copy` and `move` refuse such a
 write, and `move` also refuses a folder that holds a submodule. A step may read a submodule's
 folder and copy out of it. The step's prompt names each submodule as read-only, and each empty
 one as empty. An agent with file tools of its own, such as Claude Code's `Edit` and `Write`,
 does not pass through salon's tools. For such an agent the prompt is the only guard.
 
-A task can move a submodule's pointer. So a library is changed in its own repository, and a
-second task brings the change here:
+A task can move a submodule's pointer. So a library that is not opted in is changed in its own
+repository, and a second task brings the change here:
 
 1. Run a task in the library's repository that makes the change, and approve it there.
 2. Push the library's commit. Salon pushes nothing.
@@ -361,12 +362,14 @@ repository, not here. The tool refuses these, and changes nothing:
 
 For a submodule that is opted in, these differ, as below.
 
-The Desk's answer on the repository's state names each submodule, and says that a change to a
-library is a task in the library's repository, then a task here that moves the pointer.
+The Desk's answer on the repository's state names each submodule. For one that is not opted in
+it says that a change to the library is a task in the library's repository, then a task here
+that moves the pointer. For an opted-in one it says that one task of no plan may change both
+sides, and that a plan's task may not.
 
-Where two branches move one pointer and one commit holds the other, git takes the later one,
-and the merge goes on as any other. Git calls it a conflict where neither holds the other, and
-also where it cannot read both commits: the submodule of the main checkout lacks one, or was
+Where two branches move one pointer of a submodule that is not opted in, and one commit holds
+the other, git takes the later one, and the merge goes on as any other. Git calls it a conflict
+where neither holds the other, and also where it cannot read both commits: the submodule of the main checkout lacks one, or was
 never initialised there. One side removing the submodule, or putting files at its path, while
 the other moves the pointer is a conflict too. Such a conflict is the person's: salon starts no
 resolving author and no mend for it. A task that meets one escalates, and so does a plan whose
@@ -379,6 +382,36 @@ branch cannot take in the repository's branch. To merge one:
    a plan, merge the repository's branch into the plan's branch, in one merge commit, and not
    the other way round, which would land the plan's work without its gate. The server finds
    the merge on the plan's branch.
+
+For an opted-in submodule, salon first merges the library's two commits itself, as "Landing a
+library's change" says below. Where they conflict in the library, the conflict is the person's,
+and the escalation names the listed library's folder. To merge one:
+
+1. In that folder, merge the two commits that the escalation names, on a branch of your own.
+   Name them by their ids: no branch there may show them. Push and fetch nothing.
+2. Merge the branches here by hand, with the pointer at the library's merge. After the merge
+   has stopped at the conflict, `git update-index --cacheinfo 160000,<commit>,<path>` puts
+   the pointer there, also where the submodule here has neither commit. Then commit.
+3. Record the merge and retry the task, or leave the server to find a plan's, as above.
+
+Salon does not merge the two either in these cases, and the escalation says which it is:
+
+- The listed library lacks one of the commits, or the one the pointer started from. The
+  escalation names it. Fetch it into the library's folder first; salon fetches nothing. Once the
+  folder has it, salon merges the two itself: retry the task, and the server takes the branch in
+  to a plan's by itself. Only where the two then conflict is there anything to merge by hand.
+- The merge bases of the two branches record different commits of the submodule, so which side
+  moved it cannot be told. Merge by hand, as above.
+
+A conflict that has both kinds of submodule gets both sets of words. An escalation recorded
+before salon wrote which submodules are opted in reads as for one that is not.
+
+A check's failed test is not run again alone where its class is named after a file that changed,
+and an opted-in library's files count: those that differ between the pointer the work started
+from and the one checked, and for a plan's branch those it moved, not those it only took in.
+Where they cannot be told, as where the library lacks one of the two commits or
+`sharedSubmodules` cannot be resolved and such a pointer differs, no failed test is run again
+alone.
 
 A repository can opt in, per submodule, to sharing it with the listed repository behind it, with
 `sharedSubmodules` in its `salon.json`. Each entry names a submodule's path, as `.gitmodules`
@@ -405,16 +438,85 @@ main checkout for another:
 - A worktree's files come from the library's folder, also where the main checkout never
   initialised the submodule. Where the library lacks the recorded commit, the message names the
   `git fetch` to run in the library's folder. Salon still fetches nothing into the library.
+  Line ends and filters follow the `.gitattributes` of the commit that is written, not those of
+  the branch checked out in that folder.
 - A merge that moves the pointer checks out the new commit in the main checkout's submodule as
   above, and first fetches the commit into it from the library's folder where it lacks it.
 - `move_submodule` looks the name up in the library's folder, so the main checkout need not have
   initialised the submodule. It takes a commit that the branch checked out in that folder holds,
   or a remote-tracking branch there, or a branch `consumer/<key>/…` there, and refuses any other,
-  with or without a remote. It also refuses where the library lacks the commit the pointer is at.
+  with or without a remote. It also refuses where the library lacks the commit the pointer is at,
+  and where the submodule's folder holds a changed, deleted or new file that is not committed
+  and that the library does not ignore.
   So a commit made in the library and not pushed can be taken. Where the pointer already names
   the commit, the answer names the library instead of the main checkout: a commit made in the
   library's folder, or fetched into it, is what brings a newer one.
 - A step's prompt names the submodule as taking its commits from the listed library.
+- A file changed, deleted or new in the submodule's folder, by a tool that is not salon's, is
+  one of the step's changes, named by its path from the top. The library's ignore rules apply to
+  it, not this repository's. What salon keeps of such changes it commits into the library, on top
+  of the commit the pointer names, holds by `refs/salon/<key>/<commit>` and records as the
+  pointer. A reviewer's diff shows the library's files under the submodule's path.
+
+A task of no plan can change the files of an opted-in submodule, which salon calls a library:
+
+- `edit_file`, `delete`, `copy` and `move` allow a write inside the library that the step's
+  write scope covers, such as `Modules/X/**`. The scope need not cover the pointer,
+  `Modules/X`: the pointer that salon moves as it commits the library's files is not judged
+  against the write scope or a delegated grant, and is not put back. A pointer moved in any
+  other way is judged as above.
+- A path in the library is protected by this repository's protected paths as written, and, from
+  the library's root, by salon's built-in ones and the `protectedPaths` of the library's
+  `salon.json` in the commit the task started from. Where salon cannot read that file, the whole
+  library is protected.
+- A submodule within a library stays read-only.
+- The prompt of a step whose write scope reaches into a library, and of its reviewer, names the
+  library as writable, lists its protected paths and carries the files that the library's
+  `contextFiles` names, read at the commit the task started from. A library of which every path
+  is protected is named as read-only.
+- A task of a plan cannot change a library yet. Salon's tools refuse the write, and what an
+  agent writes there with tools of its own is put back. Make the change with a task outside the
+  plan.
+- A task records its libraries as it starts, and writes in no other. Where a later attempt or
+  the merge is given other libraries, as after a change to `sharedSubmodules` or to the
+  machine's list, the task escalates, and approving it at a gate is refused.
+
+### Landing a library's change
+
+One approval lands both sides. The merge moves this repository's branch, with the pointer at a
+commit that holds the library's files of the task. In order:
+
+1. The library's commit, and the ref under `refs/salon/<key>/` that holds it.
+2. This repository's branch.
+3. The library's branch `consumer/<key>/<branch>`, described below.
+
+The library's own checked-out branch does not move.
+
+Where both this repository's branch and the task moved a pointer, salon merges the library's two
+commits three ways, with the pointer of the merge base as their base. So two tasks that changed
+different lines of a library both land. It does so also where one commit holds the other, so
+that what was reverted between them does not come back. A conflict in this repository's own files
+is resolved by the task's author as for any task. A conflict in the library is the person's, as
+above.
+
+That needs the setting. Where `sharedSubmodules` cannot be read or resolved and both sides of a
+merge moved a submodule's pointer to different commits, salon does not make the merge, since git
+may take the later pointer. The task's held merge, or the waiting plan's page, says why and names
+the setting. Mend it in `docs/salon/salon.json` or the machine's list and the merge goes on: a
+plan takes the branch in by itself, and a task's held merge is tried again as any other. A merge
+where at most one side moved the pointer is made as usual, as is every merge of a repository
+without the setting.
+
+A squashed landing is one commit here, which records the pointer at the library's tip. The
+library keeps its own commits, unsquashed.
+
+A run cut off between the second and the third move lands nothing twice. Where the merge was not
+yet recorded, `salon merge <task>` records it and sets the library's branch. Where it was, the
+next task of no plan that starts from the branch sets it.
+
+To undo a landing by hand, `git revert` its commit here, which puts the pointer back. Salon sets
+the library's branch back the next time it sets it, and keeps the commit it stood at under
+`refs/salon/<key>/`. The other way is a task that changes the files back. Salon pushes nothing.
 
 The library also gets a branch `consumer/<key>/<branch>` for this repository: `<key>` is this
 repository's key on the machine's list, and `<branch>` is a branch here. It names the commit
@@ -422,7 +524,8 @@ that the pointer is at on the tip of that branch, so that the library shows what
 repository uses. Salon sets it after a task of no plan is merged into the branch, after a plan
 lands into it, and as a task of no plan starts from it. Where the pointer is not ahead of the
 commit the library's branch stood at, that commit is kept under `refs/salon/<key>/` first.
-Salon writes nothing else in the library, and pushes nothing.
+Beside these and the commits above, salon writes nothing else in the library, and pushes
+nothing.
 
 A library's branch that cannot be set stops nothing: a merge or landing stays merged, and the
 task starts. The reason is recorded in the task's log, or the plan's, and a command that made

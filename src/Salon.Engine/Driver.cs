@@ -405,8 +405,8 @@ public sealed class Driver
 
         var head = plan?.Tip ?? _repo.Head();
         var list = DataFolder is null ? null : new RepositoryList(DataFolder, _sourceControl);
-        if (SharedSubmodules.Resolve(config.SharedSubmodules, _repo.MainRootFolder, list, () => _repo.ReadFileAt(head, ".gitmodules"))
-            is SharedSubmodules.Unresolved unresolved)
+        var shared = SharedSubmodules.Resolve(config.SharedSubmodules, _repo.MainRootFolder, list, () => _repo.ReadFileAt(head, ".gitmodules"));
+        if (shared is SharedSubmodules.Unresolved unresolved)
         {
             throw new SalonSetupException(SetupError.ConfigInvalid, unresolved.Reason);
         }
@@ -544,6 +544,7 @@ public sealed class Driver
                 Plan = plan?.State.Plan,
                 Territory = plan?.State.Territory,
                 Mend = plan?.Mend?.From,
+                Libraries = LibrariesAt(shared, head),
                 Address = address.ToString(),
                 WritesPlan = writes?.ToString(),
                 Concept = concept?.ToString(),
@@ -578,6 +579,19 @@ public sealed class Driver
         Driving?.Invoke(taskId, task.Directory);
         task.Holding(held);
         return await task.LoopAsync(cancellationToken);
+    }
+
+    /// <summary>The libraries a starting task is given, each with its pointer at <paramref name="head"/>; null where it is given none.</summary>
+    private IReadOnlyList<TaskLibrary>? LibrariesAt(SharedSubmodules? shared, string head)
+    {
+        if (shared is not SharedSubmodules.Resolved resolved)
+        {
+            return null;
+        }
+
+        var pointers = _repo.SubmodulesAt(head, [.. resolved.Libraries.Select(library => library.Path)]);
+        return [.. resolved.Libraries.Select(library =>
+            new TaskLibrary(library.Path, library.Folder, pointers.FirstOrDefault(pointer => pointer.Path == library.Path)?.Commit))];
     }
 
     /// <summary>
@@ -1799,7 +1813,100 @@ public sealed class Driver
         }
 
         private readonly EventStore _store = new(Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId, "events.jsonl"));
-        private readonly IReadOnlyList<string> _protectedPaths = SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), SpecialistDrafting.Is(workflow));
+        private IReadOnlyList<string>? _guarded;
+
+        // The repository's, and for each library the task started with, those of the commit its pointer named then.
+        private IReadOnlyList<string> Guarded => _guarded ??= State.Libraries.Aggregate(
+            (IReadOnlyList<string>)SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), SpecialistDrafting.Is(workflow)),
+            (patterns, library) => Policy.ProtectedPathsWithLibrary(patterns, library.Path, ConfigAt(library), config.Registered));
+
+        // The text of the library's configuration at the task's start, never as its checkout has it now. Null protects the whole library.
+        private string? ConfigAt(TaskLibrary library) => FileAt(library, SalonConfig.RelativePath);
+
+        private string? FileAt(TaskLibrary library, string path)
+        {
+            if (library.Start is not { } start)
+            {
+                return null;
+            }
+
+            try
+            {
+                return driver._sourceControl.Open(library.Folder, new Signature(SalonAuthor.Name, SalonAuthor.Email)).ReadFileAt(start, path);
+            }
+            catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        private IReadOnlyList<SubmoduleLibrary> GivenLibraries() =>
+            driver.DataFolder is { } data ? LibrarySourceControl.Given(Repo, driver._sourceControl, data)?.Libraries ?? [] : [];
+
+        /// <summary>The libraries the task may write in: those it started with, and none for a task of a plan.</summary>
+        private IReadOnlyList<TaskLibrary> WritableLibraries => Plan is null ? State.Libraries : [];
+
+        /// <summary>
+        /// The writable libraries that the step's write scope reaches inside. A step that writes nothing has the scopes
+        /// of the steps that do, whose work it reads. A library of which every path is protected is none of them, so
+        /// that no prompt calls it writable.
+        /// </summary>
+        private IEnumerable<TaskLibrary> Reached(Step step)
+        {
+            var scopes = step.Kind == StepKind.Author
+                ? step.WriteScope
+                : [.. workflow.Steps.Where(other => other.Kind == StepKind.Author).SelectMany(other => other.WriteScope)];
+            // A scope that is the submodule's own path is the pointer's and no file's.
+            return WritableLibraries.Where(library => scopes.Any(scope => Globs.Normalize(scope) != library.Path && Globs.Overlaps(scope, $"{library.Path}/**"))
+                && !Policy.ProtectedPathsWithLibrary([], library.Path, ConfigAt(library), config.Registered).Contains($"{library.Path}/**"));
+        }
+
+        /// <summary>The <c>contextFiles</c> of each library, as they were at the task's start, under its submodule's path.</summary>
+        private IEnumerable<ContextFile> LibraryContext(IEnumerable<TaskLibrary> libraries)
+        {
+            foreach (var library in libraries)
+            {
+                if (ConfigAt(library) is not { } text)
+                {
+                    continue;
+                }
+
+                IReadOnlyList<string> files;
+                try
+                {
+                    files = SalonJson.ParseConfig(text, config.Registered).ContextFiles;
+                }
+                catch (Exception)
+                {
+                    // Whatever the parser refuses it for, what the library gives its agents is not known.
+                    continue;
+                }
+
+                foreach (var file in files.Select(path => path.Replace('\\', '/')))
+                {
+                    if (FileAt(library, file) is { } content)
+                    {
+                        yield return new ContextFile($"{library.Path}/{file}", content);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Why the task cannot go on: it started with libraries and would now be given others. Null otherwise.</summary>
+        private string? OtherLibraries()
+        {
+            if (State.Libraries.Count == 0)
+            {
+                return null;
+            }
+
+            var given = GivenLibraries();
+            var started = State.Libraries.Select(library => (library.Path, library.Folder)).ToHashSet();
+            return started.SetEquals(given.Select(library => (library.Path, library.Folder)))
+                ? null
+                : $"The task started with the libraries {Desk.Paths([.. State.Libraries.Select(library => library.Path)])}, and the repository now gives it "
+                    + $"{(given.Count == 0 ? "none" : "others")}. Put back the setting sharedSubmodules in {SalonConfig.RelativePath} and the list that 'salon repos' shows, then retry the task.";
+        }
 
         /// <summary>
         /// What landing's check says of the draft in a step's working copy: what differs there from the task's base,
@@ -1824,20 +1931,33 @@ public sealed class Driver
             SpecialistDrafting.Is(workflow) ? SpecialistLoader.Landing(Repo, State.BaseCommit!, State.Head!) : null;
 
         /// <summary>
-        /// Why a delegated task may not go on or land as things stand now: its workflow, its rights or what it has
-        /// changed is beyond what every bound on it allows. Null when it may, and for every other task.
+        /// Why the task may not go on or land as things stand now: its libraries are not those it started with, or a
+        /// delegated task's workflow, rights or changes are beyond what every bound on it allows. Null when it may.
         /// </summary>
         public string? Unauthorised() =>
-            State.Specialist is { } specialist
-                ? DelegatedWork.Refusal(driver.Limit, Repo, specialist, taskId, State, workflow, _protectedPaths, Plan?.State().Document)
-                : null;
+            OtherLibraries() ?? (State.Specialist is { } specialist
+                ? DelegatedWork.Refusal(driver.Limit, Repo, specialist, taskId, State, workflow, Guarded, Plan?.State().Document)
+                : null);
 
-        /// <summary><see cref="WriteDecision.Outside"/> for this task, under its grant as it stands now.</summary>
-        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document) =>
-            WriteDecision.Outside(
-                step, _protectedPaths, changedPaths, State.Territory, State.Specialist is not null,
-                State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null,
+        /// <summary>
+        /// <see cref="WriteDecision.Outside"/> for this task, under its grant as it stands now, and with the files of a
+        /// library that the task may not write in.
+        /// </summary>
+        private IReadOnlyList<string> Outside(Step step, IEnumerable<string> changedPaths, PlanDocumentChange? document)
+        {
+            var changed = changedPaths.ToList();
+            var outside = WriteDecision.Outside(
+                step, Guarded, changed, State.Territory, State.Specialist is not null,
+                State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, Guarded).Authority : null,
                 document);
+            var closed = GivenLibraries().Select(library => library.Path)
+                .Union(State.Libraries.Select(library => library.Path), StringComparer.Ordinal)
+                .Except(WritableLibraries.Select(library => library.Path), StringComparer.Ordinal)
+                .ToList();
+            return closed.Count == 0
+                ? outside
+                : [.. outside.Union(changed.Where(path => closed.Any(library => path.StartsWith(library + "/", StringComparison.OrdinalIgnoreCase))), StringComparer.Ordinal)];
+        }
 
         public string Directory { get; } = Path.Combine(TasksDirectory(driver._repo.RootFolder), taskId);
 
@@ -2759,7 +2879,7 @@ public sealed class Driver
                     }
 
                     // Cut off between moving the branch and saying so. A branch moved by anyone else is the merge's to refuse.
-                    if (ConflictMergeAt(tip, head, branch) is not { } begun || Repo.Conflicts(head, begun) is not { Count: > 0 } found || AuthorToResolve() is not { } again)
+                    if (ConflictMergeAt(tip, head, branch) is not { } begun || ConflictsOfMade(head, begun) is not { Count: > 0 } found || AuthorToResolve() is not { } again)
                     {
                         return false;
                     }
@@ -2836,6 +2956,11 @@ public sealed class Driver
                 Append(Begun(author.Id, branch, at, merged, conflicts, document));
                 return true;
             }
+            catch (UnresolvedLibrariesException)
+            {
+                // The merge is refused all the same where it is made, and holds the task with why.
+                return false;
+            }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
             {
                 return Escalates($"git could not say whether its work conflicts with {branch}, or merge it: {e.Message}");
@@ -2893,7 +3018,7 @@ public sealed class Driver
         private bool TakeUpTickMerge(string tip, string branch, string? document)
         {
             if (tip == State.Head || document is null || ConflictMergeAt(tip, State.Head!, branch) is not { } at
-                || Repo.Conflicts(State.Head!, at) is not { } conflicts || !DocumentAlone(document, State.Head!, at, conflicts))
+                || ConflictsOfMade(State.Head!, at) is not { } conflicts || !DocumentAlone(document, State.Head!, at, conflicts))
             {
                 return false;
             }
@@ -3722,7 +3847,7 @@ public sealed class Driver
         private void RecordMerge(string with, string tip, string head, string second, string by)
         {
             var at = $"Branch {State.TaskBranch} is at the merge {Short(tip)}";
-            if (Repo.Conflicts(head, second) is not { } conflicts)
+            if (ConflictsOfMade(head, second) is not { } conflicts)
             {
                 Append(new UpToDateHeld { With = with, Reason = $"{at}, and git could not say which files conflicted in it, so they cannot be read for marks. It needs git 2.38 or later, and a history shared with the branch." });
             }
@@ -3733,6 +3858,25 @@ public sealed class Driver
             else
             {
                 Append(new BroughtUpToDate { With = with, Base = second, Head = tip, By = by });
+            }
+        }
+
+        /// <summary>
+        /// The files a merge already made conflicted in: a setting that broke since says nothing against it. A pointer is
+        /// then left out, which holds no marks.
+        /// </summary>
+        private IReadOnlyList<string>? ConflictsOfMade(string head, string second)
+        {
+            try
+            {
+                return Repo.Conflicts(head, second);
+            }
+            catch (UnresolvedLibrariesException)
+            {
+                var plain = Repo.WithLibraries(() => null);
+                return plain.Conflicts(head, second) is { } found
+                    ? [.. found.Except(plain.SubmodulesAt(head, found).Select(pointer => pointer.Path))]
+                    : null;
             }
         }
 
@@ -4279,7 +4423,10 @@ public sealed class Driver
         {
             try
             {
-                return State.StartCommit is { } start && Repo.IsAncestor(start, commit) ? Repo.PathsChanged(start, commit) : null;
+                // The files the task wrote in a library are named even where its later commits put them back.
+                return State.StartCommit is { } start && Repo.IsAncestor(start, commit) && Repo.PathsChangedWithLibraries(start, commit) is { } changed
+                    ? [.. changed, .. State.LibraryFiles]
+                    : null;
             }
             catch (Exception e) when (e is GitException or SourceControlException or IOException or UnauthorizedAccessException)
             {
@@ -4417,6 +4564,7 @@ public sealed class Driver
                 .Select(path => (path, text: Repo.ReadFileAt(head, path.Replace('\\', '/'))))
                 .Where(file => file.text is not null)
                 .Select(file => new ContextFile(file.path, file.text!))
+                .Concat(LibraryContext(Reached(step)))
                 .ToList();
 
             var toolTimeout = driver.ToolTimeout ?? TimeSpan.FromMinutes(config.ToolTimeoutMinutes);
@@ -4456,7 +4604,8 @@ public sealed class Driver
                     worktree.PrivateEntry, cancellationToken),
                 address: kind => RequestAddress(step, action.Attempt, kind),
                 definition: SpecialistDrafting.Is(workflow) ? () => CheckDefinition(worktree, head) : null,
-                submodules: submodules);
+                submodules: submodules,
+                libraries: new StepLibraries([.. State.Libraries.Select(library => library.Path)], Plan is not null, Guarded));
             var board = step.Kind == StepKind.Author ? new StepBoard(driver.DataFolder, config, Repo, driver._sourceControl, driver._time) : null;
             tools.Board = board;
             tools.Posted = State.BoardPosts.GetValueOrDefault((step.Id, action.Attempt));
@@ -4629,6 +4778,13 @@ public sealed class Driver
                 return true;
             }
 
+            // Without its library, what was written there would be left out of the commit without a word.
+            if (OtherLibraries() is { } lost)
+            {
+                Append(new StepFinished { StepId = step.Id, Attempt = action.Attempt, Succeeded = false, Blocked = true, NoAnswer = noAnswer, StoppedAtTime = ranOut, Result = lost });
+                return;
+            }
+
             // Before either commit below: what may not be kept is put back, or the attempt fails.
             var changedPaths = Repo.ChangedPaths(worktree);
             var putBack = new List<string>();
@@ -4654,7 +4810,7 @@ public sealed class Driver
                     break;
                 }
 
-                if (outside.Count > 0 && !MayBePutBack(step, _protectedPaths, outside, document))
+                if (outside.Count > 0 && !MayBePutBack(step, Guarded, outside, document))
                 {
                     Violated(outside, $"scope violation: {PlanDocumentChange.Explain(outside, document)}");
                     return;
@@ -4804,10 +4960,13 @@ public sealed class Driver
         /// <param name="differing">For an author that goes on in its session, the files that differ from what it left; otherwise null.</param>
         private string Prompted(Step step, int attempt, IReadOnlyList<ContextFile> context, string? diffPath, IReadOnlyList<string> offered, ChangeSinceReview? since, IReadOnlyList<BoardPost>? board, IReadOnlyList<string>? listed, IReadOnlyList<Submodule> submodules, IReadOnlyList<string>? differing, bool compressed)
         {
-            var authority = State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, _protectedPaths).Authority : null;
+            var authority = State.Specialist is { } specialist ? driver.Delegation(specialist, State.Territory, Guarded).Authority : null;
             // The plan's territory is one of those bounds, and not the step's scope as it is for other tasks.
             var state = authority is null ? State : State with { Territory = null };
-            var inFolder = submodules.Select(s => new PromptSubmodule(s.Path, s.Filled)).ToList();
+            var writable = Reached(step).ToList();
+            var inFolder = submodules.Select(s => new PromptSubmodule(s.Path, s.Filled, writable.FirstOrDefault(library => library.Path == s.Path) is { } library
+                ? Policy.ProtectedPathsWithLibrary([], library.Path, ConfigAt(library), config.Registered)
+                : null)).ToList();
             var prompt = differing is null
                 ? PromptBuilder.Build(step, attempt, state, context, diffPath, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, since, board, listed, inFolder)
                 : PromptBuilder.BuildContinued(step, attempt, state, context, differing, compressed, offered, ToolCommands.CanSelect(config), config, workflow, inWorktree: true, board, listed, inFolder);
@@ -4819,7 +4978,7 @@ public sealed class Driver
         {
             // A delegated task's step writes a new concept only where every bound on it lets it.
             IReadOnlyList<Step> asking = State.Specialist is not { } specialist
-                || driver.Delegation(specialist, State.Territory, _protectedPaths).Authority?.Writes(step, AddressRequests.NewConceptFile(config)) == true
+                || driver.Delegation(specialist, State.Territory, Guarded).Authority?.Writes(step, AddressRequests.NewConceptFile(config)) == true
                     ? [step]
                     : [];
             if (AddressRequests.Refusal(kind, asking, config, State.WritesPlan is not null) is { } refusal)

@@ -83,7 +83,7 @@ public sealed partial class PlanBranches
     internal int Kept => merges.Count;
 
     // Null where the two would not merge cleanly. Kept: each asking of git for the merge makes a commit. Where git
-    // fails, it throws and nothing is kept.
+    // fails, it throws and nothing is kept. Null, and not kept, where the libraries cannot be told.
     private IReadOnlyList<string>? Incoming(string tip, string from)
     {
         var kept = merges.Under(repository.AncestryRecords());
@@ -96,8 +96,15 @@ public sealed partial class PlanBranches
                 kept.TryRemove(key, out _);
             }
 
-            var merged = repository.MergeCommits(tip, from, CommitLines.Message(CommitKind.TakeIn, from[..Math.Min(7, from.Length)]));
-            kept[(tip, from)] = paths = merged is null ? null : repository.PathsChanged(tip, merged);
+            try
+            {
+                var merged = repository.MergeCommits(tip, from, CommitLines.Message(CommitKind.TakeIn, from[..Math.Min(7, from.Length)]));
+                kept[(tip, from)] = paths = merged is null ? null : repository.PathsChanged(tip, merged);
+            }
+            catch (UnresolvedLibrariesException)
+            {
+                return null;
+            }
         }
 
         return paths;

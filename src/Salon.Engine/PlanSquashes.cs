@@ -28,7 +28,18 @@ internal static class PlanSquashes
         var branch = state.Branch!;
         var at = repository.ResolveBranch(branch);
         var message = CommitLines.Message(CommitKind.Land, $"join gate {squash.Gate}") with { Plan = plan };
-        if (repository.MergeCommits(at, squash.Join, message) is not { } moved)
+        string? moved;
+        try
+        {
+            moved = repository.MergeCommits(at, squash.Join, message);
+        }
+        catch (UnresolvedLibrariesException e)
+        {
+            blocked = $"Gate {squash.Gate} has landed, and {branch} is not yet joined to the landing. {e.Message}";
+            return null;
+        }
+
+        if (moved is null)
         {
             blocked = $"Gate {squash.Gate} has landed, and {branch} at {at} cannot be merged with {squash.Join}, which joins it to the landing.";
             return null;

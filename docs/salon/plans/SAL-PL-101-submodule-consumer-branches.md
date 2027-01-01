@@ -256,7 +256,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   - Read: account of SAL-PL-101c
   - Read: account of SAL-PL-101d
   - Read: account of SAL-PL-101e
-- [ ] [[g]] {after f; small} **Protected paths inside a library.** A function in `Salon.Core`
+- [x] [[g]] {after f; by SAL-TK-1220; small} **Protected paths inside a library.** A function in `Salon.Core`
   gives, from a consumer's protected paths, a submodule's path and the library's `salon.json` text
   at the task's starting pointer, the patterns that judge paths under the submodule: the
   consumer's as written, and salon's built-in paths, the harness folders and the library's
@@ -267,7 +267,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   the same where the task's own change to the library's `salon.json` unprotects it.
   - Files: `src/Salon.Core/WriteDecision.cs`, `src/Salon.Core/SalonConfig.cs`, `tests/Salon.Core.Tests/**`
   - Same file: the open steps of SAL-PL-85, SAL-PL-96, SAL-PL-98, SAL-PL-99 and SAL-PL-100 that list these files change sessions, icons, forks that hold work, pauses and a guard on construction. This step adds the patterns that judge paths inside a library.
-- [ ] [[h]] {after f; large} **Source control commits inside a library.** For a submodule opened
+- [x] [[h]] {after f; by SAL-TK-1221; large} **Source control commits inside a library.** For a submodule opened
   with its library, `ChangedPaths` lists the files changed inside the filled folder by their paths
   from the consumer's top, through an index of its own against the library's repository;
   `PutBack` restores them; `WouldIgnore` answers by the library's ignore rules; and `CommitAll`
@@ -280,7 +280,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   removes; a move that discards an edit.
   - Files: `src/Salon.SourceControl.Abstractions/**`, `src/Salon.SourceControl.Git/**`, `src/Salon.SourceControl.Simulated/SimulatedRepository.cs`, `tests/Salon.Core.Tests/SourceControl/**`
   - Same file: `SAL-PL-101g` adds tests of protected paths to `Salon.Core.Tests`, outside `SourceControl/`. The open steps of SAL-PL-99 and SAL-PL-100 that list these files change pauses and a guard on construction, not what source control commits.
-- [ ] [[j]] {after g, h; large} **A task writes inside a library.** For a task of no plan,
+- [x] [[j]] {after g, h; by SAL-TK-1227; large} **A task writes inside a library.** For a task of no plan,
   `StepTools` allows a write inside an opted-in submodule that the write scope covers, and judges
   it with the patterns of `SAL-PL-101g`; the driver judges, puts back and commits the same paths.
   A submodule within the library stays refused. Where committing allowed library files moves
@@ -304,7 +304,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   person reads on the page, lacks the library's change.
   - Files: `src/Salon.Engine/**`, `src/Salon.Core/Events.cs`, `src/Salon.Core/TaskState.cs`, `src/Salon.Core/PromptBuilder.cs`, `src/Salon.Core/Texts/submodules.md`, `tests/Salon.Engine.Tests/**`, `tests/Salon.Core.Tests/**`, `docs/salon/manual/**`
   - Same file: the open steps of SAL-PL-85, SAL-PL-86, SAL-PL-96, SAL-PL-98 and SAL-PL-99 that change these files do so for sessions, waits, icons, forks that hold work and pauses, and `SAL-PL-100c` belongs to the trial of a guard on where registered things are constructed. This step changes which writes are refused and what a task records at its start.
-- [ ] [[k]] {after h; large} **Source control merges library changes.** For a submodule opened
+- [x] [[k]] {after h; by SAL-TK-1228; large} **Source control merges library changes.** For a submodule opened
   with its library, where both sides of a merge moved its pointer from the merge base's,
   `Conflicts`, `MergeCommits` and `Merge` merge the two library commits three ways with the
   merge base's pointer as the base, commit the result in the library under a `refs/salon` ref,
@@ -321,7 +321,7 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   conflicting library merge landed.
   - Files: `src/Salon.SourceControl.Abstractions/**`, `src/Salon.SourceControl.Git/**`, `src/Salon.SourceControl.Simulated/SimulatedRepository.cs`, `tests/Salon.Core.Tests/SourceControl/**`
   - Same file: `SAL-PL-101j` adds tests of prompts and refusals to `Salon.Core.Tests`, outside `SourceControl/`. The open steps of SAL-PL-99 and SAL-PL-100 that list these files change pauses and a guard on construction, not what source control merges.
-- [ ] [[m]] {after j, k} **One approval lands a library change.** `MergeBack` no longer holds
+- [x] [[m]] {after j, k; by SAL-TK-1240} **One approval lands a library change.** `MergeBack` no longer holds
   a task with library changes. `MergeBack` and `Squash` land through the merge of
   `SAL-PL-101k` and then call the member of `SAL-PL-101d`. A conflict inside the library is
   escalated to the person, saying to merge the two commits in the listed library and then merge
@@ -336,15 +336,23 @@ Read on 2026-12-28 at `af9a3dc12607`. Nothing was run.
   branch's that lands the work twice or leaves the branch behind.
   - Files: `src/Salon.Engine/**`, `src/Salon.Core/Desk.cs`, `src/Salon.Core/PlanRun.cs`, `tests/Salon.Engine.Tests/**`, `tests/Salon.Core.Tests/**`, `docs/salon/manual/**`, `docs/salon/concepts/**`
   - Same file: the open steps of SAL-PL-85, SAL-PL-86, SAL-PL-96, SAL-PL-98, SAL-PL-99 and SAL-PL-100 that change `Driver.cs`, `Desk.cs`, `PlanRun.cs`, `SAL-CN-9` and `manual/**` change other behaviour.
-- [ ] [[n]] {after m; gate} **Libraries change and land in one task.** Judge from the accounts and
-  checks whether the request's "Done when" holds: one approval lands both sides; two tasks both
-  land; a cut-off run recovers with nothing unapproved; a library's protected paths and `main`
-  cannot be written; a repository that has not opted in is unchanged; and no required check or
-  review is weakened.
+- [x] [[q]] {after k; by SAL-TK-1238; small} **Library fill uses recorded attributes.** A submodule filled or refilled from its listed library has its files converted (line endings, filters) by the `.gitattributes` of the commit that is written, never by those of the branch the library has checked out. A test in `GitSourceControlTests` is written first: the library's checked-out branch and the recorded commit differ in `.gitattributes`, and after a fill and after a move `ChangedPaths` lists nothing inside the folder and the files' bytes are those the recorded commit's attributes give. Where the test shows no fault, it is kept and the code is not changed. A repository with no library starts the same git calls as today. A second test lists a linked worktree of the library as the library's folder, edits a file in the filled folder, calls `CommitAll`, and finds the commit under `refs/salon/<consumer's key>/` in the library.
+  - Files: `src/Salon.SourceControl.Git/GitSourceControl.cs`, `tests/Salon.Core.Tests/SourceControl/**`
+  - Same file: `SAL-PL-101j` and `SAL-PL-101m` add tests to `Salon.Core.Tests` outside `SourceControl/`. Open steps of other plans that list these files change other behaviour than how a library's files are written.
+- [x] [[r]] {after m, q; by SAL-TK-1250; small} **Unresolved library setting stops a merge.** Where `sharedSubmodules` is set and cannot be read or resolved as a merge is made, and both sides of the merge moved a submodule's pointer to different commits, salon does not make the merge and says why, naming the setting. Today it is then given no library, and git may take the later pointer, which can bring back what was reverted between the two. A merge in which at most one side moved the pointer is made as today, and so is every merge of a repository that has not opted in. A merge that was made is never reported as failed because the setting broke after it. Tests on real git catch: two moved pointers merged while the setting is broken; a merge with one moved pointer refused for a broken setting.
+  - Files: `src/Salon.Engine/LibrarySourceControl.cs`, `src/Salon.Engine/SharedSubmodules.cs`, `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/PlanBranches.cs`, `src/Salon.SourceControl.Abstractions/**`, `src/Salon.SourceControl.Git/GitSourceControl.cs`, `src/Salon.SourceControl.Simulated/SimulatedRepository.cs`, `tests/Salon.Engine.Tests/**`, `tests/Salon.Core.Tests/SourceControl/**`, `docs/salon/manual/workflows.md`
+  - Same file: open steps of other plans that list these files change other behaviour than what a merge does with a shared submodule's setting.
+- [x] [[s]] {after r; by SAL-TK-1254} **Library files count in reruns and advice.** A failed test named after a library file that differs between the pointer the work started from and the pointer checked is not run again as unrelated, whether the task wrote the file, moved the pointer or took it in with another task's work as it resolved a conflict; the same holds for the checks of a plan's branch. Where the files cannot be told, no failed test is run again alone. This is for opted-in submodules; others stay as today. Where salon cannot merge an opted-in pointer because the listed library lacks a commit, or because the merge bases record different pointers, what the person is told says so, and for a missing commit says to fetch it into the library's folder first. Tests catch: such a failed test run again after a resolved conflict; advice to merge commits that the library lacks; the words for a conflict with an opted-in and another submodule; a plan's recorded conflict that loses the library. `MergeBackTests` and `GitSourceControlTests` are run whole, with every tier, and the account gives the result.
+  - Files: `src/Salon.Engine/Driver.cs`, `src/Salon.Engine/CheckReruns.cs`, `src/Salon.Engine/PlanBranches.cs`, `src/Salon.Engine/PlanTasks.cs`, `src/Salon.Core/PlanRun.cs`, `src/Salon.SourceControl.Abstractions/**`, `src/Salon.SourceControl.Git/GitSourceControl.cs`, `src/Salon.SourceControl.Simulated/SimulatedRepository.cs`, `tests/Salon.Engine.Tests/**`, `tests/Salon.Core.Tests/**`, `docs/salon/manual/workflows.md`
+  - Same file: open steps of other plans that list these files change other behaviour than how a shared submodule's files are counted and its conflicts told.
+- [x] [[n]] {after m, q, r, s; gate} **Libraries change and land in one task.** Judge from the accounts and checks whether the request's "Done when" holds: one approval lands both sides; two tasks both land; a cut-off run recovers with nothing unapproved; a library's protected paths and `main` cannot be written; a repository that has not opted in is unchanged; and no required check or review is weakened.
   - Read: account of SAL-PL-101h
   - Read: account of SAL-PL-101j
   - Read: account of SAL-PL-101k
   - Read: account of SAL-PL-101m
+  - Read: account of SAL-PL-101q
+  - Read: account of SAL-PL-101r
+  - Read: account of SAL-PL-101s
 - [ ] [[p]] {after n; human} **Try a throwaway library and consumer.** Install the build. Make a
   small library and a small consumer that holds it as a submodule, list both, and opt the consumer
   in with `sharedSubmodules` in the consumer's `salon.json`. Run a task that changes both and

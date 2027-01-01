@@ -32,6 +32,9 @@ internal static class DelegatedWork
             }
 
             var outside = repository.PathsChanged(from, head)
+                // Where salon alone moved a library's pointer, its files are what was changed.
+                .Except(state.SalonsPointers, StringComparer.Ordinal)
+                .Concat(state.LibraryFiles)
                 .Where(path => !path.StartsWith(Driver.RecordPath(taskId, ""), StringComparison.Ordinal) && !salons.Contains(path)
                     && !workflow.Steps.Any(step => step.Kind == StepKind.Author && authority.Writes(step, path)))
                 .ToList();

@@ -50,6 +50,12 @@ internal sealed record RecordedCall(int Number, string Tool, string Check, strin
 /// <param name="DataFolder">Where the turns of checks that never run beside themselves are kept; null takes no turn.</param>
 internal sealed record StepChecks(IReadOnlyList<string> Names, string? DataFolder);
 
+/// <summary>The libraries a step's task started with, behind submodules of its worktree.</summary>
+/// <param name="Paths">Their submodules' paths.</param>
+/// <param name="OfPlan">The task is of a plan, so it writes in none of them.</param>
+/// <param name="ProtectedPaths">The patterns that judge the task's writes, with each library's own.</param>
+internal sealed record StepLibraries(IReadOnlyList<string> Paths, bool OfPlan, IReadOnlyList<string> ProtectedPaths);
+
 /// <summary>The repository's board as one attempt of an authoring step reaches it.</summary>
 /// <param name="dataFolder">Null where the machine keeps nothing for salon, so that there is no board.</param>
 internal sealed class StepBoard(
@@ -116,6 +122,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     private readonly string _description;
     private readonly IReadOnlyList<string> _sourceSteps;
     private readonly IReadOnlyList<Submodule> _submodules;
+    private readonly StepLibraries? _libraries;
     private readonly ICommandRunner _runner;
     private readonly SemaphoreSlim _turn = new(1, 1);
     private readonly CancellationTokenSource _closing = new();
@@ -218,8 +225,10 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         IReadOnlyList<string>? sourceSteps = null,
         IReadOnlyList<Submodule>? submodules = null,
         StepChecks? runChecks = null,
+        StepLibraries? libraries = null,
         Func<IReadOnlySet<string>>? spared = null)
     {
+        _libraries = libraries;
         _spared = spared;
         _runChecks = runChecks;
         _submodules = submodules ?? [];
@@ -259,7 +268,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _afterStarted = afterStarted;
         _files = files;
         // Only a drafting task is given a definition to check.
-        _protectedPaths = SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), definition is not null);
+        _protectedPaths = libraries?.ProtectedPaths ?? SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), definition is not null);
         Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null, sources: _sourceSteps.Count > 0, submodules: _submodules.Count > 0, runnable: runChecks?.Names);
 
         _ignored = Names.Count == 0 ? [] : Ignored();
@@ -2290,11 +2299,27 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
 
     private const string LibraryElsewhere = $"Change the library in the library's own repository, then move the pointer here with {MoveSubmodule.Tool}.";
 
-    /// <summary>Why a path that is a submodule's, or in one, is not written. Git sees nothing written there, so it would be lost.</summary>
-    private string? InSubmodule(string path) =>
-        _submodules.FirstOrDefault(submodule => Within(path, submodule.Path)) is { } found
-            ? $"'{path}' is in the submodule '{found.Path}'. {LibraryElsewhere}"
-            : null;
+    /// <summary>
+    /// Why a path that is a submodule's, or in one, is not written: git sees nothing written there, so it would be lost.
+    /// Null for any other path, and for a file of a library the task may write in.
+    /// </summary>
+    private string? InSubmodule(string path)
+    {
+        // The innermost one, as a submodule inside a library stays read-only.
+        if (_submodules.Where(submodule => Within(path, submodule.Path)).MaxBy(submodule => submodule.Path.Length) is not { } found)
+        {
+            return null;
+        }
+
+        if (path.Length > found.Path.Length && _libraries?.Paths.Contains(found.Path, StringComparer.Ordinal) == true)
+        {
+            return _libraries.OfPlan
+                ? $"'{path}' is in the library '{found.Path}', and a plan's tasks cannot change a library yet. Make the change with a task outside the plan."
+                : null;
+        }
+
+        return $"'{path}' is in the submodule '{found.Path}'. {LibraryElsewhere}";
+    }
 
     /// <summary>
     /// Those of the paths that may not be removed. The plan's document is one even where the scope's question lets

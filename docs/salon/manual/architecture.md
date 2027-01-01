@@ -78,6 +78,12 @@ given the same text:
    reviews
 8. what else the step needs: what sent the work back, its own last account, answers, commits
 
+In a repository with git submodules, the prompt also names which are read-only and which are
+empty. Where a step's write scope reaches into a library that the task can change, its prompt
+and its reviewer's name the library as writable, list the paths of the library that are
+protected, and carry the files that the library's `contextFiles` names, read at the commit the
+task started from. See "Git submodules" in [workflows.md](workflows.md).
+
 An author that goes on is not given again what its session holds: items 1 to 5, how to use its
 tools and send its report, and its own last account. It is given the rest as it now stands, and
 then the files that differ from what its last attempt left. An author whose session salon

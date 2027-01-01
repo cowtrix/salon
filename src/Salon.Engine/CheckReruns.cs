@@ -105,7 +105,7 @@ internal static class CheckReruns
             var into = repository.ResolveBranch(state.Into);
             // Against the merge of the two, what the other branch changed since it was last taken in does not differ.
             var merged = repository.MergeCommits(commit, into, CommitLines.Message(CommitKind.TakeIn, state.Into));
-            return merged is null ? null : repository.PathsChanged(into, merged);
+            return merged is null ? null : repository.PathsChangedWithLibraries(into, merged);
         }
         catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
         {

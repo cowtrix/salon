@@ -188,6 +188,7 @@ public class PlanActivityTests
             (new() { Full = 4 }, PlanDoingKind.Waiting, "Waiting for a free place", "No free place"),
             (new() { Unbriefed = both }, PlanDoingKind.Waiting, "Waiting for the owner's brief", "Owner's brief"),
             (new() { CheckedOut = true }, PlanDoingKind.Stopped, "Plan's branch is checked out, main not taken in", "Branch checked out"),
+            (new() { Unshared = "why" }, PlanDoingKind.Stopped, "sharedSubmodules does not resolve, main not taken in", "Shared setting"),
             (new() { SpentOut = true }, PlanDoingKind.Stopped, "Budget used up", "Budget used up"),
         ];
 
@@ -211,6 +212,8 @@ public class PlanActivityTests
         [
             (Approved, spent, PlanDoingKind.Waiting, "Checks due for the landing at d"),
             (Approved, new() { CheckedOut = true }, PlanDoingKind.Stopped, "Plan's branch is checked out, main not taken in"),
+            (Approved, new() { Unshared = "why" }, PlanDoingKind.Stopped, "sharedSubmodules does not resolve, main not taken in"),
+            (Approved with { Landing = shown, Approving = shown }, new() { Unshared = "why" }, PlanDoingKind.Stopped, "sharedSubmodules does not resolve, main not taken in"),
             (Approved with { Landing = shown }, spent, PlanDoingKind.Stopped, "Gate d waits on you"),
             (Approved with { Landing = shown, Approving = shown }, spent, PlanDoingKind.Waiting, "Landing at d approved, not merged"),
             (Approved with { Landing = shown, Approving = shown, Refusal = new LandingRefusal("d", "Not merged.", ["src/a.cs"]) }, spent, PlanDoingKind.Stopped, "Landing at d approved, not merged. Commit, stash or discard src/a.cs in the folder, and salon merges by itself."),

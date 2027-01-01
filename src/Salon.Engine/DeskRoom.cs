@@ -1050,7 +1050,10 @@ public sealed class DeskRoom
                 IReadOnlyList<string> submodules = repository.ReadFileAt(id, ".gitmodules") is { } named
                     ? [.. repository.SubmodulesAt(id, Desk.SubmodulePaths(named)).Select(submodule => submodule.Path)]
                     : [];
-                return new ToolCallResult(Desk.RepositoryStateText(branch, head, last.Subject, last.Time, repository.UnderWay(), repository.UncommittedPaths(), submodules), 0);
+                IReadOnlyList<string> shared = submodules.Count > 0
+                    ? [.. LibrarySourceControl.Given(repository, room._sourceControl, room._dataFolder)?.Libraries.Select(library => library.Path) ?? []]
+                    : [];
+                return new ToolCallResult(Desk.RepositoryStateText(branch, head, last.Subject, last.Time, repository.UnderWay(), repository.UncommittedPaths(), submodules, shared), 0);
             }
             catch (Salon.SourceControl.SourceControlException e)
             {

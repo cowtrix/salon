@@ -19,7 +19,11 @@ public static class Clip
 public sealed record ChangeSinceReview(string Path, bool Empty, bool MergedIn);
 
 /// <summary>A submodule in the step's folder, by its path from the top. One not filled is an empty folder.</summary>
-public sealed record PromptSubmodule(string Path, bool Filled);
+/// <param name="Protected">
+/// Set for a library the task may write in where the step's scope reaches inside: the patterns under it that are never
+/// changed. Null for a submodule that is read-only to the step.
+/// </param>
+public sealed record PromptSubmodule(string Path, bool Filled, IReadOnlyList<string>? Protected = null);
 
 /// <summary>Builds the prompt for one attempt of a step. Every provider receives this text unchanged.</summary>
 public static class PromptBuilder
@@ -96,15 +100,24 @@ public static class PromptBuilder
         if (submodules is { Count: > 0 })
         {
             var empty = submodules.Where(submodule => !submodule.Filled).Select(submodule => submodule.Path).ToList();
-            sb.Append("\n## Submodules\n\n").Append(Texts.Fill("submodules", new Dictionary<string, string>
+            var writable = submodules.Where(submodule => submodule.Protected is not null).ToList();
+            var readOnly = submodules.Where(submodule => submodule.Protected is null).Select(submodule => submodule.Path).ToList();
+            var values = new Dictionary<string, string>
             {
                 // A reviewer reads the same section and has no tool to move a pointer with.
                 ["pointer"] = tools?.Contains(MoveSubmodule.Tool) == true
                     ? $"To move a submodule's pointer here, call `{MoveSubmodule.Tool}` with the submodule's path and the commit."
                     : "A task in this repository then moves the submodule's pointer.",
-                ["all"] = Listed(submodules.Select(submodule => submodule.Path)),
+                ["all"] = readOnly.Count > 0 ? Listed(readOnly) : "none",
                 ["empty"] = empty.Count > 0 ? Listed(empty) : "none",
-            })).Append('\n');
+            };
+            if (writable.Count > 0)
+            {
+                values["writable"] = Listed(writable.Select(submodule => submodule.Path));
+                values["protected"] = Listed(writable.SelectMany(submodule => submodule.Protected!));
+            }
+
+            sb.Append("\n## Submodules\n\n").Append(Texts.Fill(writable.Count > 0 ? "submodules-writable" : "submodules", values)).Append('\n');
 
             var shared = submodules.Select(submodule => submodule.Path).Where(path => config?.SharedSubmodules?.ContainsKey(path) == true).ToList();
             if (shared.Count > 0)

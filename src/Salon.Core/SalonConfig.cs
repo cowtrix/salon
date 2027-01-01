@@ -418,6 +418,45 @@ public static class Policy
     public static IReadOnlyList<string> ProtectedPaths(SalonConfig config) =>
         [.. ProtectedPaths(config.Registered), .. config.ProtectedPaths];
 
+    /// <summary>
+    /// The patterns that judge writes where a submodule's files may be written: <paramref name="protectedPaths"/>, the
+    /// consumer's, as they are, then salon's own paths, the harness folders and the library's protected paths under the
+    /// submodule's path. Where the library's configuration cannot be read, everything under that path is protected. The
+    /// path itself, which is the submodule's pointer, is not.
+    /// </summary>
+    /// <param name="submodule">The submodule's path in the consumer.</param>
+    /// <param name="libraryConfig">
+    /// The text of the library's <see cref="SalonConfig.RelativePath"/> in the commit that the task's starting pointer
+    /// names, or null where that commit has none. Never the file in the working copy: a task could then unprotect a path
+    /// by its own change.
+    /// </param>
+    public static IReadOnlyList<string> ProtectedPathsWithLibrary(
+        IReadOnlyList<string> protectedPaths, string submodule, string? libraryConfig, RegisteredProviders registered)
+    {
+        var folder = Globs.Normalize(submodule).TrimEnd('/');
+
+        // A pattern is tidied only at its start, so the library's is tidied before the folder goes in front of it.
+        return [.. protectedPaths, .. LibraryPaths(libraryConfig, registered).Select(pattern => $"{folder}/{Globs.Normalize(pattern)}")];
+    }
+
+    /// <summary>The library's protected paths from its own root: every path where its configuration cannot be read.</summary>
+    private static IReadOnlyList<string> LibraryPaths(string? config, RegisteredProviders registered)
+    {
+        if (config is not null)
+        {
+            try
+            {
+                return ProtectedPaths(SalonJson.ParseConfig(config, registered));
+            }
+            catch (Exception)
+            {
+                // Whatever the parser refuses it for, what the library protects is not known.
+            }
+        }
+
+        return ["**"];
+    }
+
     public static bool IsProtected(IReadOnlyList<string> protectedPaths, string path) =>
         Globs.MatchesAny(protectedPaths, path, ignoreCase: true);
 }

@@ -142,6 +142,9 @@ public sealed record PlanHeldBy
     /// <summary>The plan's branch is checked out and lacks what the repository's branch holds, so it cannot take that in.</summary>
     public bool CheckedOut { get; init; }
 
+    /// <summary>Why the plan's branch cannot take in what the repository's branch holds while <c>sharedSubmodules</c> does not resolve.</summary>
+    public string? Unshared { get; init; }
+
     /// <summary>The forks that hold each unticked step and part that one holds, by its letter.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<ForkWait>> Forked { get; init; } = new Dictionary<string, IReadOnlyList<ForkWait>>();
 
@@ -178,6 +181,7 @@ public static class PlanActivity
         string? Holding(string letter) => !marked.Contains(letter) ? null
             : held.SpentOut ? "Budget used up"
             : held.CheckedOut ? "Branch checked out"
+            : held.Unshared is not null ? "Shared setting"
             : held.Unbriefed.Contains(letter) ? "Owner's brief"
             : held.Full is not null ? "No free place"
             : Next;
@@ -249,6 +253,7 @@ public static class PlanActivity
 
         static PlanDoing Waits(string what, string? said = null) => new(PlanDoingKind.Waiting, what) { State = said };
         static PlanDoing Stops(string what) => new(PlanDoingKind.Stopped, what);
+        PlanDoing Unshared() => Stops($"sharedSubmodules does not resolve, {into} not taken in") with { Tip = held.Unshared };
 
         // Where the plan waits on its owner's turn and the limit holds that, the limit is what it waits on.
         PlanDoing OnOwner(PlanDoing doing) => held.OwnerLimit is not { } limit ? doing : doing with
@@ -315,7 +320,7 @@ public static class PlanActivity
 
         // What ran them is gone, or they have not begun. They hold no step, so where something does hold what is next,
         // that is said instead.
-        if ((state.Owed ?? state.HeldChecks.LastOrDefault()?.Commit) is { } owed && !(next.Count > 0 && (held.SpentOut || held.CheckedOut || held.Full is not null || next.All(step => held.Unbriefed.Contains(step.Letter)))))
+        if ((state.Owed ?? state.HeldChecks.LastOrDefault()?.Commit) is { } owed && !(next.Count > 0 && (held.SpentOut || held.CheckedOut || held.Unshared is not null || held.Full is not null || next.All(step => held.Unbriefed.Contains(step.Letter)))))
         {
             var due = state.Owed is null ? "Checks due after a task's merge" : $"Checks due after {into} moved";
             return Starting(Waits(due) with { State = "Checks due", Tip = $"Commit {PlanChecksText.Short(owed)}" });
@@ -325,6 +330,7 @@ public static class PlanActivity
         {
             return !landing.Approved ? Stops($"Gate {landing.Gate} waits on you")
                 : held.CheckedOut ? Stops(checkedOut)
+                : held.Unshared is not null ? Unshared()
                 : landing.Refused is { } refused ? Stops($"Landing at {landing.Gate} approved, not merged. {refused.Clears}")
                 : Waits($"Landing at {landing.Gate} approved, not merged", "Merge pending");
         }
@@ -344,6 +350,7 @@ public static class PlanActivity
             return state.HeldGate?.Gate == gate ? OnOwner(Waits($"Gate {gate} held for the owner", "Owner's turn"))
                 : state.LandingEscalation is { } landingFailed && landingFailed.Commit == tip ? Mended($"{landingFailed.Check} failed for the landing at {gate}")
                 : held.CheckedOut ? Starting(Stops(checkedOut))
+                : held.Unshared is not null ? Starting(Unshared())
                 : tip is not null && state.LandingDue(gate, tip) ? Waits($"Checks due for the landing at {gate}", "Checks due")
                 : null;
         }
@@ -353,6 +360,7 @@ public static class PlanActivity
             // A used-up budget holds only what would start: a landing and owed checks go on.
             return held.SpentOut ? Starting(Stops("Budget used up"))
                 : held.CheckedOut ? Starting(Stops(checkedOut))
+                : held.Unshared is not null ? Starting(Unshared())
                 : next.All(step => held.Unbriefed.Contains(step.Letter)) ? Starting(OnOwner(Waits("Waiting for the owner's brief", "Owner's brief")))
                 : held.Full is { } most ? Starting(Waits("Waiting for a free place", "No free place") with { Tip = most == 1 ? "1 task may run at once" : $"{most} tasks may run at once" })
                 : null;

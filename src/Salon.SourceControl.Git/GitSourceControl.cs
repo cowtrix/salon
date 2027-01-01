@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace Salon.SourceControl;
@@ -350,14 +351,22 @@ internal sealed class GitRepository(
     public IReadOnlyList<string>? Conflicts(string ours, string theirs)
     {
         var (a, b) = (Resolve(ours), Resolve(theirs));
-        var result = git.Run(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", a, b], _main);
+        var moved = MovedBothWays(libraries(), a, b);
+        // The pointers that do not merge are named here, as git is given none of them to merge.
+        var (x, y) = Standing(a, b, moved);
+        var result = git.Run(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", x, y], _main);
+        var refused = moved.Where(pointer => pointer.Refused is not null).Select(pointer => pointer.Path);
         return result.ExitCode switch
         {
-            0 => [],
-            1 => [.. result.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1).Select(path => OwnName(path, a, b)).Distinct()],
+            0 => [.. refused],
+            1 => [.. Named(result, x, y).Concat(refused).Distinct()],
             _ => null,
         };
     }
+
+    /// <summary>The conflicted paths of a <c>merge-tree --name-only -z</c> of the two commits.</summary>
+    private IEnumerable<string> Named(GitResult merge, string a, string b) =>
+        merge.Stdout.Split('\0', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1).Select(path => OwnName(path, a, b)).Distinct();
 
     // Where the other commit has files at a submodule's path, git names the pointer `path~commit`.
     private string OwnName(string conflict, string a, string b)
@@ -383,6 +392,64 @@ internal sealed class GitRepository(
         [.. Must(checkout, environment, "diff", "--name-only", "-z", "--no-renames", "--no-relative", "--ignore-submodules=none", from, to, "--")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Order(StringComparer.Ordinal)];
+
+    public IReadOnlyList<string>? PathsChangedWithLibraries(string from, string to)
+    {
+        var (a, b) = (Resolve(from), Resolve(to));
+        var own = Changed(_main, null, a, b);
+        var given = libraries();
+        if (given is not ({ Libraries.Count: > 0 } or { Unresolved: not null }))
+        {
+            return own;
+        }
+
+        var unresolved = given.Unresolved;
+        IReadOnlyList<string>? paths = unresolved is null ? [.. given.Libraries.Select(library => library.Path)] : unresolved.Paths;
+        var before = PointersAt(a, paths);
+        var after = PointersAt(b, paths);
+        var differing = before.Keys.Union(after.Keys).Where(path => before.GetValueOrDefault(path) != after.GetValueOrDefault(path)).ToList();
+        if (differing.Count == 0)
+        {
+            return own;
+        }
+
+        if (unresolved is not null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return [.. own, .. differing.SelectMany(path => LibraryChanged(FolderOf(given, path)!, path, before.GetValueOrDefault(path), after.GetValueOrDefault(path)))];
+        }
+        catch (SourceControlException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The files that differ between two pointers of a library, by their paths from the top; all of one where the other is null.</summary>
+    private IEnumerable<string> LibraryChanged(string library, string path, string? from, string? to)
+    {
+        foreach (var commit in new[] { from, to }.OfType<string>())
+        {
+            RequireHeld(library, commit, path, inLibrary: true);
+        }
+
+        var files = from is not null && to is not null
+            ? Changed(library, NoFetch, from, to)
+            : Must(library, NoFetch, "ls-tree", "-r", "-z", "--name-only", "--full-tree", from ?? to!).Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        return files.Select(file => $"{path}/{file}");
+    }
+
+    /// <summary>The pointers that a commit of the repository records at <paramref name="paths"/>, at any path where null.</summary>
+    private Dictionary<string, string> PointersAt(string commit, IReadOnlyList<string>? paths) =>
+        Pointers(_main, NoFetch, commit, paths).ToDictionary(pointer => pointer.Path, pointer => pointer.Commit, StringComparer.Ordinal);
+
+    public IReadOnlyList<UnmergedPointer> UnmergedPointers(string ours, string theirs) =>
+        [.. MovedBothWays(libraries(), Resolve(ours), Resolve(theirs))
+            .Where(pointer => pointer.Lacks is not null)
+            .Select(pointer => new UnmergedPointer(pointer.Path, pointer.Lacks!))];
 
     public string? UnderWay()
     {
@@ -425,6 +492,35 @@ internal sealed class GitRepository(
             return $"There is no commit '{commit}' to merge.";
         }
 
+        var given = libraries();
+        string? LibraryOf(string path) => FolderOf(given, path);
+        if (given is { Libraries.Count: > 0 } or { Unresolved: not null })
+        {
+            string? whole = null;
+            try
+            {
+                var head = Head();
+                if (MovedBothWays(given, head, id) is { Count: > 0 } moved)
+                {
+                    (whole, var refused) = WholeMerge(head, id, moved, text);
+                    if (refused is not null)
+                    {
+                        return refused;
+                    }
+                }
+            }
+            catch (SourceControlException e)
+            {
+                return e.Message;
+            }
+
+            // The branch is moved only to a commit that is made, so a run cut off before this changes none.
+            if (whole is not null)
+            {
+                return MoveTo(whole, LibraryOf);
+            }
+        }
+
         var before = HeadBeforeMove();
         // The options are spelled out so that none set for the branch in the person's configuration leaves the merge unmade.
         var result = git.Run(
@@ -433,7 +529,7 @@ internal sealed class GitRepository(
             Identity());
         if (result.ExitCode == 0 && IsAncestor(id, "HEAD"))
         {
-            FollowPointers(before);
+            FollowPointers(before, LibraryOf);
             return null;
         }
 
@@ -513,20 +609,225 @@ internal sealed class GitRepository(
             return b;
         }
 
+        if (MovedBothWays(libraries(), a, b) is { Count: > 0 } moved)
+        {
+            return WholeMerge(a, b, moved, text).Commit;
+        }
+
         var tree = git.Run(["merge-tree", "--write-tree", "--no-messages", a, b], _main);
-        return tree.ExitCode == 0
-            ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", tree.Stdout.Trim(), "-p", a, "-p", b, "-m", text).Trim()
-            : null;
+        return tree.ExitCode == 0 ? CommitMerge(_main, tree.Stdout.Trim(), a, b, text) : null;
     }
 
     public string? MergeMarked(string ours, string theirs, CommitMessage message)
     {
         var text = Text(message);
         var (a, b) = (Resolve(ours), Resolve(theirs));
-        var tree = git.Run(["merge-tree", "--write-tree", "--no-messages", a, b], _main);
+        var moved = MovedBothWays(libraries(), a, b);
+        // A marked commit would hold one side's pointer, which reads as merged once the files' marks are gone.
+        if (moved.Any(pointer => pointer.Refused is not null))
+        {
+            return null;
+        }
+
+        var (x, y) = Standing(a, b, moved);
+        var tree = git.Run(["merge-tree", "--write-tree", "--no-messages", x, y], _main);
         return tree.ExitCode == 1 && tree.Stdout.Split('\n', 2)[0].Trim() is { Length: > 0 } marked
-            ? Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", marked, "-p", a, "-p", b, "-m", text).Trim()
+            ? CommitPointed(marked, moved, a, b, text)
             : null;
+    }
+
+    /// <summary>
+    /// The commit of a merge whose files are <paramref name="files"/>, its pointers those of <paramref name="moved"/>
+    /// merged. The libraries are committed in only here, so a merge that is not made leaves no ref in one.
+    /// </summary>
+    private string CommitPointed(string files, IReadOnlyList<MovedPointer> moved, string ours, string theirs, string text) =>
+        CommitMerge(_main, Recording(files, CommitInLibraries(moved, text)), ours, theirs, text);
+
+    private string CommitMerge(string checkout, string tree, string ours, string theirs, string text) =>
+        Must(checkout, Identity(), "-c", "commit.gpgsign=false", "commit-tree", tree, "-p", ours, "-p", theirs, "-m", text).Trim();
+
+    /// <summary>
+    /// A submodule with a library whose pointer both sides of a merge moved from the merge base's, to two commits: the
+    /// library's tree that merges the two, or why there is none. <see cref="Lacks"/> is
+    /// <see cref="UnmergedPointer.Lacks"/> where the merge is refused before the files are compared.
+    /// </summary>
+    private sealed record MovedPointer(string Consumer, string Path, string Library, string Ours, string Theirs, string? Tree, string? Refused, IReadOnlyList<string>? Lacks);
+
+    /// <summary>
+    /// Those of two commits of the consumer, which git must not be left to merge: it takes the later of two commits
+    /// where one holds the other, which brings back what was reverted between them. No branch or ref is written.
+    /// </summary>
+    /// <exception cref="UnresolvedLibrariesException">The libraries cannot be told, and both moved a pointer that one may stand for.</exception>
+    private IReadOnlyList<MovedPointer> MovedBothWays(SubmoduleLibraries? given, string ours, string theirs)
+    {
+        if (given is not ({ Libraries.Count: > 0 } or { Unresolved: not null }))
+        {
+            return [];
+        }
+
+        var unresolved = given.Unresolved;
+        IReadOnlyList<string>? paths = unresolved is null ? [.. given.Libraries.Select(library => library.Path)] : unresolved.Paths;
+        Dictionary<string, string> At(string commit) => PointersAt(commit, paths);
+
+        var (here, there) = (At(ours), At(theirs));
+        var differing = here.Keys.Where(path => there.TryGetValue(path, out var other) && other != here[path]).ToList();
+        if (differing.Count == 0)
+        {
+            return [];
+        }
+
+        string[] arguments = ["merge-base", "--all", ours, theirs];
+        var found = git.Run(arguments, _main);
+        // 1 says that the two share no history.
+        if (found.ExitCode is not (0 or 1))
+        {
+            throw Failed(arguments, found);
+        }
+
+        var bases = found.Stdout.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(At).ToList();
+        var moved = new List<MovedPointer>();
+        foreach (var path in differing)
+        {
+            if (bases.Count == 0 || !bases.All(at => at.ContainsKey(path)))
+            {
+                continue;
+            }
+
+            var was = bases.Select(at => at[path]).Distinct().ToList();
+            if (was is [var one] && (one == here[path] || one == there[path]))
+            {
+                continue;
+            }
+
+            if (unresolved is not null)
+            {
+                throw new UnresolvedLibrariesException(unresolved.Reason);
+            }
+
+            var library = FolderOf(given, path)!;
+            var (tree, refused, lacks) = was is [var from]
+                ? MergeInLibrary(library, path, from, here[path], there[path])
+                : (null, $"The merge bases record different commits of the submodule '{path}', so which side moved it cannot be told.", []);
+            moved.Add(new(given.Consumer, path, library, here[path], there[path], tree, refused, lacks));
+        }
+
+        return moved;
+    }
+
+    /// <summary>
+    /// Merges the files of two commits of a library with those of <paramref name="from"/> as their base, whatever the
+    /// library's history makes of the three. Git before 2.40 takes no base, so it is given commits made for this.
+    /// </summary>
+    private (string? Tree, string? Refused, IReadOnlyList<string>? Lacks) MergeInLibrary(string library, string path, string from, string ours, string theirs)
+    {
+        string[] lacks = [];
+        try
+        {
+            lacks = [.. new[] { from, ours, theirs }.Where(commit => !HasCommit(library, commit))];
+            if (lacks.Length > 0)
+            {
+                // Throws, with the words for the first of them.
+                RequireHeld(library, lacks[0], path, inLibrary: true);
+            }
+
+            var environment = new Dictionary<string, string>(Identity()) { ["GIT_NO_LAZY_FETCH"] = "1" };
+            string Made(string files, params string[] parent) =>
+                Must(library, environment, ["-c", "commit.gpgsign=false", "commit-tree", $"{files}^{{tree}}", .. parent, "-m", "salon: made to merge"]).Trim();
+
+            var root = Made(from);
+            string[] arguments = ["merge-tree", "--write-tree", "--no-messages", Made(ours, "-p", root), Made(theirs, "-p", root)];
+            var result = git.Run(arguments, library, environment);
+            return result.ExitCode switch
+            {
+                0 => (result.Stdout.Trim(), null, null),
+                1 => (null, $"The commits {ours} and {theirs} of the submodule '{path}' conflict in the library '{library}'.", null),
+                _ => throw Failed(arguments, result),
+            };
+        }
+        catch (SourceControlException e)
+        {
+            return (null, e.Message, lacks.Length > 0 ? lacks : null);
+        }
+    }
+
+    /// <summary>Commits each merged tree on the two pointers in its library and holds it by a ref, before anything records it.</summary>
+    private List<(string Path, string Commit)> CommitInLibraries(IReadOnlyList<MovedPointer> moved, string text)
+    {
+        var made = new List<(string Path, string Commit)>();
+        foreach (var pointer in moved)
+        {
+            var commit = CommitMerge(pointer.Library, pointer.Tree!, pointer.Ours, pointer.Theirs, text);
+            Must(pointer.Library, NoFetch, "update-ref", KeptAs(pointer.Consumer, commit), commit);
+            made.Add((pointer.Path, commit));
+        }
+
+        return made;
+    }
+
+    /// <summary>
+    /// What git is to merge in place of two commits so that it merges their files and no pointer of
+    /// <paramref name="moved"/>: a commit on each that records the same pointer, ours, which leaves the merge base as it
+    /// is. The two commits themselves where there are none.
+    /// </summary>
+    private (string Ours, string Theirs) Standing(string ours, string theirs, IReadOnlyList<MovedPointer> moved)
+    {
+        if (moved.Count == 0)
+        {
+            return (ours, theirs);
+        }
+
+        (string Path, string Commit)[] pointers = [.. moved.Select(pointer => (pointer.Path, pointer.Ours))];
+        string On(string side) =>
+            Must(_main, Identity(), "-c", "commit.gpgsign=false", "commit-tree", Recording(side, pointers), "-p", side, "-m", "salon: made to merge").Trim();
+
+        return (On(ours), On(theirs));
+    }
+
+    /// <summary>The tree of <paramref name="files"/> with these pointers in it; <paramref name="files"/> itself where there are none.</summary>
+    private string Recording(string files, IReadOnlyList<(string Path, string Commit)> pointers)
+    {
+        if (pointers.Count == 0)
+        {
+            return files;
+        }
+
+        var index = Path.Combine(Path.GetTempPath(), $"salon-merge-{Guid.NewGuid():N}");
+        var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = index, ["GIT_NO_LAZY_FETCH"] = "1" };
+        try
+        {
+            Must(_main, environment, "read-tree", files);
+            foreach (var (path, commit) in pointers)
+            {
+                Must(_main, environment, "update-index", "--add", "--cacheinfo", $"160000,{commit},{path}");
+            }
+
+            return Must(_main, environment, "write-tree").Trim();
+        }
+        finally
+        {
+            File.Delete(index);
+        }
+    }
+
+    /// <summary>
+    /// The commit that merges <paramref name="theirs"/> into <paramref name="ours"/> with the pointers of
+    /// <paramref name="moved"/> merged, or why there is none.
+    /// </summary>
+    private (string? Commit, string? Refused) WholeMerge(string ours, string theirs, IReadOnlyList<MovedPointer> moved, string text)
+    {
+        if (moved.Select(pointer => pointer.Refused).OfType<string>().ToList() is { Count: > 0 } refused)
+        {
+            return (null, string.Join(' ', refused));
+        }
+
+        var (x, y) = Standing(ours, theirs, moved);
+        var tree = git.Run(["merge-tree", "--write-tree", "--name-only", "--no-messages", "-z", x, y], _main);
+        return tree.ExitCode switch
+        {
+            0 => (CommitPointed(tree.Stdout.Split('\0')[0].Trim(), moved, ours, theirs, text), null),
+            1 => (null, $"The merge conflicts in {string.Join(", ", Named(tree, x, y))}."),
+            _ => (null, $"git could not merge the two: {tree.Output.Trim()}"),
+        };
     }
 
     public string CommitAs(string files, IReadOnlyList<string> parents, CommitMessage message)
@@ -549,12 +850,17 @@ internal sealed class GitRepository(
             return $"There is no commit '{commit}' to move to.";
         }
 
+        return MoveTo(id, LibraryFolders());
+    }
+
+    private string? MoveTo(string id, Func<string, string?> libraryOf)
+    {
         var before = HeadBeforeMove();
         // --ff-only stands over merge.ff; the rest are spelled out for the same reason as in Merge.
         var result = git.Run(["merge", "--ff-only", "--no-squash", "--no-autostash", "--no-verify-signatures", id], _main);
         if (result.ExitCode == 0 && IsAncestor(id, "HEAD"))
         {
-            FollowPointers(before);
+            FollowPointers(before, libraryOf);
             return null;
         }
 
@@ -568,7 +874,7 @@ internal sealed class GitRepository(
     /// Has the submodules' checkouts follow the pointers that the main checkout's move from <paramref name="before"/> changed.
     /// The move is made, so nothing here fails it: a submodule that cannot follow is left, and git's status shows it.
     /// </summary>
-    private void FollowPointers(string? before)
+    private void FollowPointers(string? before, Func<string, string?> libraryOf)
     {
         if (before is null)
         {
@@ -577,7 +883,7 @@ internal sealed class GitRepository(
 
         try
         {
-            Follow(_main, before, Head(), LibraryFolders());
+            Follow(_main, before, Head(), libraryOf);
         }
         catch (SourceControlException)
         {
@@ -956,12 +1262,107 @@ internal sealed class GitRepository(
     }
 
     /// <summary>
-    /// The difference between two commits: written to <paramref name="file"/> where one is given, and returned where not.
+    /// The difference between two commits, and after it that of each library whose pointer the two record differently:
+    /// written to <paramref name="file"/> where one is given, and returned where not. A library that lacks one of its two
+    /// commits throws where a file is given, and is left out where not.
+    /// </summary>
+    private string Difference(string from, string to, string? file)
+    {
+        // Looked into before anything is written, so that a library that cannot be read leaves no diff that seems whole.
+        var inside = LibraryTrees(from, to, everyOne: file is not null);
+        var own = Difference(_main, null, from, to, file);
+        if (file is null)
+        {
+            return own + string.Concat(inside.Select(library => Difference(library.Folder, NoFetch, library.From, library.To, null)));
+        }
+
+        foreach (var (folder, old, now) in inside)
+        {
+            var part = Path.Combine(Path.GetTempPath(), $"salon-diff-{Guid.NewGuid():N}");
+            try
+            {
+                Difference(folder, NoFetch, old, now, part);
+                // As bytes: a library's file may hold what is no UTF-8.
+                using var into = new FileStream(file, FileMode.Append);
+                using var written = File.OpenRead(part);
+                written.CopyTo(into);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                throw new SourceControlException($"The file '{file}' cannot be written: {e.Message}");
+            }
+            finally
+            {
+                File.Delete(part);
+            }
+        }
+
+        return "";
+    }
+
+    /// <summary>
+    /// For each library whose pointer the two commits both record, and differently: its folder, and a tree for each of the
+    /// two pointers that has the library's files under the submodule's path. So git names every line of their difference
+    /// by the path from the consumer's top, which its prefixes would not do for a rename or a copy.
+    /// </summary>
+    private List<(string Folder, string From, string To)> LibraryTrees(string from, string to, bool everyOne)
+    {
+        var trees = new List<(string Folder, string From, string To)>();
+        if (libraries() is not { Libraries.Count: > 0 } given)
+        {
+            return trees;
+        }
+
+        string[] paths = [.. given.Libraries.Select(library => library.Path)];
+        var before = Pointers(_main, NoFetch, from, paths).ToDictionary(pointer => pointer.Path, pointer => pointer.Commit, StringComparer.Ordinal);
+        foreach (var (path, now) in Pointers(_main, NoFetch, to, paths))
+        {
+            if (!before.TryGetValue(path, out var old) || old == now)
+            {
+                continue;
+            }
+
+            var library = FolderOf(given, path)!;
+            try
+            {
+                RequireHeld(library, old, path, inLibrary: true);
+                RequireHeld(library, now, path, inLibrary: true);
+            }
+            catch (SourceControlException) when (!everyOne)
+            {
+                continue;
+            }
+
+            trees.Add((library, Under(library, path, old), Under(library, path, now)));
+        }
+
+        return trees;
+    }
+
+    /// <summary>Makes, in a library, the tree that holds the files of a commit under <paramref name="path"/> and nothing else.</summary>
+    private string Under(string library, string path, string commit)
+    {
+        var index = Path.Combine(Path.GetTempPath(), $"salon-diff-{Guid.NewGuid():N}");
+        var environment = new Dictionary<string, string>(NoFetch) { ["GIT_INDEX_FILE"] = index };
+        try
+        {
+            Must(library, environment, "read-tree", $"--prefix={path}/", commit);
+            return Must(library, environment, "write-tree").Trim();
+        }
+        finally
+        {
+            File.Delete(index);
+        }
+    }
+
+    /// <summary>
+    /// The difference between two commits or trees of the repository <paramref name="checkout"/> is a checkout of: written
+    /// to <paramref name="file"/> where one is given, and returned where not.
     /// Git holds renames and copies to one likeness, so no one run gives exact copies and also renames of edited files.
     /// And where it looks for copies, it can take a file that is still there for a moved file's source.
     /// So unchanged moves are found first, then copies among the other new files, and last the renames without the copies.
     /// </summary>
-    private string Difference(string from, string to, string? file)
+    private string Difference(string checkout, IReadOnlyDictionary<string, string>? also, string from, string to, string? file)
     {
         // Spelled out so that no setting of the person's has a say.
         string[] diff = ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", "-l0", "--ignore-submodules=none", "--submodule=short"];
@@ -970,21 +1371,21 @@ internal sealed class GitRepository(
 
         // An index of its own holds the second commit without the paths a run is to leave out.
         var index = Path.Combine(Path.GetTempPath(), $"salon-diff-{Guid.NewGuid():N}");
-        var environment = new Dictionary<string, string> { ["GIT_INDEX_FILE"] = index };
+        var environment = new Dictionary<string, string>(also ?? new Dictionary<string, string>()) { ["GIT_INDEX_FILE"] = index };
         string Compare(string[] without, params string[] arguments)
         {
             if (without.Length == 0)
             {
-                return Must(_main, null, [.. arguments, from, to, "--"]);
+                return Must(checkout, also, [.. arguments, from, to, "--"]);
             }
 
-            Must(_main, environment, "read-tree", to);
+            Must(checkout, environment, "read-tree", to);
             foreach (var batch in without.Chunk(50))
             {
-                Must(_main, environment, ["update-index", "--force-remove", "--", .. batch]);
+                Must(checkout, environment, ["update-index", "--force-remove", "--", .. batch]);
             }
 
-            return Must(_main, environment, [.. arguments, "--cached", from, "--"]);
+            return Must(checkout, environment, [.. arguments, "--cached", from, "--"]);
         }
 
         string[] NewPaths(string[] without, string[] arguments) =>
@@ -1029,9 +1430,10 @@ internal sealed class GitRepository(
 
     /// <summary>
     /// Writes the files of a commit of the repository <paramref name="checkout"/> is a checkout of into
-    /// <paramref name="target"/>, a full path, which is made if missing.
+    /// <paramref name="target"/>, a full path, which is made if missing. <paramref name="inLibrary"/> says that the checkout
+    /// is a library's or lies within one; <paramref name="target"/> must then be empty.
     /// </summary>
-    private void WriteFiles(string checkout, string id, string target, IReadOnlyDictionary<string, string>? also = null)
+    private void WriteFiles(string checkout, string id, string target, IReadOnlyDictionary<string, string>? also = null, bool inLibrary = false)
     {
         try
         {
@@ -1044,11 +1446,15 @@ internal sealed class GitRepository(
 
         // A temporary index keeps the repository's own, and so the checkout, as it is.
         var index = Path.Combine(Path.GetTempPath(), $"salon-export-{Guid.NewGuid():N}");
-        var environment = new Dictionary<string, string>(also ?? new Dictionary<string, string>()) { ["GIT_INDEX_FILE"] = index };
+        // Git takes .gitattributes from its work tree before its index. A library's files are of whatever is checked out
+        // there, so the target is made the work tree, which holds none but those of the commit.
+        var runIn = inLibrary ? target : checkout;
+        var environment = inLibrary ? OnLibrary(checkout, target) : new Dictionary<string, string>(also ?? new Dictionary<string, string>());
+        environment["GIT_INDEX_FILE"] = index;
         try
         {
-            Must(checkout, environment, "read-tree", id);
-            Must(checkout, environment, "checkout-index", "--all", "--force", $"--prefix={target.Replace('\\', '/').TrimEnd('/')}/");
+            Must(runIn, environment, "read-tree", id);
+            Must(runIn, environment, "checkout-index", "--all", "--force", $"--prefix={target.Replace('\\', '/').TrimEnd('/')}/");
         }
         finally
         {
@@ -1094,18 +1500,29 @@ internal sealed class GitRepository(
     /// </summary>
     private void RequireHeld(string source, string recorded, string path, bool inLibrary)
     {
-        string[] arguments = ["rev-parse", "--verify", "--quiet", $"{recorded}^{{commit}}"];
-        var found = git.Run(arguments, source, NoFetch);
-        if (found.ExitCode != 0)
+        if (!HasCommit(source, recorded))
         {
-            // 1 is git's own "no"; anything else is a failure to say.
-            throw found.ExitCode != 1
-                ? Failed(arguments, found)
-                : new SourceControlException($"The submodule '{path}' is recorded at commit {recorded}, which " + (inLibrary
-                    ? $"the repository in '{source}' does not hold. Run 'git -C \"{source}\" fetch'."
-                    : $"its repository does not hold. Run 'git -C {path} fetch' in the main checkout."));
+            throw new SourceControlException($"The submodule '{path}' is recorded at commit {recorded}, which " + (inLibrary
+                ? $"the repository in '{source}' does not hold. Run 'git -C \"{source}\" fetch'."
+                : $"its repository does not hold. Run 'git -C {path} fetch' in the main checkout."));
         }
     }
+
+    private bool HasCommit(string source, string commit)
+    {
+        string[] arguments = ["rev-parse", "--verify", "--quiet", $"{commit}^{{commit}}"];
+        var found = git.Run(arguments, source, NoFetch);
+        // 1 is git's own "no"; anything else is a failure to say.
+        return found.ExitCode switch
+        {
+            0 => true,
+            1 => false,
+            _ => throw Failed(arguments, found),
+        };
+    }
+
+    /// <summary>The ref that holds a commit in a library for a consumer, whatever its branches there come to.</summary>
+    private static string KeptAs(string consumer, string commit) => $"refs/salon/{consumer}/{commit}";
 
     /// <summary>What the name of every branch a consumer has in a library begins with.</summary>
     private static string BranchesOf(string consumer) => $"consumer/{consumer}/";
@@ -1170,7 +1587,7 @@ internal sealed class GitRepository(
             var fromLibrary = inLibrary || library is not null;
             RequireHeld(source, recorded, fromTop, fromLibrary);
             var within = Path.Combine(target, path);
-            WriteFiles(source, recorded, within, NoFetch);
+            WriteFiles(source, recorded, within, NoFetch, fromLibrary);
             answered.Add(new Submodule(fromTop, true));
             Fill(source, recorded, within, fromTop + "/", answered, NoLibrary, fromLibrary);
         }
@@ -1182,6 +1599,8 @@ internal sealed class GitRepository(
     public IReadOnlyList<SubmodulePointer> SubmodulesAt(string commit, IReadOnlyList<string> paths) => Pointers(_main, null, Resolve(commit), paths);
 
     public IRepository WithLibraries(Func<SubmoduleLibraries?> libraries) => new GitRepository(git, kept, author, root, main, commonDirectory, libraries);
+
+    public SubmoduleLibraries? GivenLibraries() => libraries();
 
     public IReadOnlyList<LibraryBranchNotSet> SetLibraryBranches(string branch)
     {
@@ -1268,7 +1687,7 @@ internal sealed class GitRepository(
             // Kept before the branch moves, so that a run cut off between the two loses nothing.
             if (ahead.ExitCode == 1)
             {
-                Must(library, NoFetch, "update-ref", $"refs/salon/{consumer}/{was}", was);
+                Must(library, NoFetch, "update-ref", KeptAs(consumer, was), was);
             }
         }
 
@@ -1295,11 +1714,11 @@ internal sealed class GitRepository(
         return null;
     }
 
-    private IReadOnlyList<SubmodulePointer> Pointers(string checkout, IReadOnlyDictionary<string, string>? environment, string id, IReadOnlyList<string> paths)
+    private IReadOnlyList<SubmodulePointer> Pointers(string checkout, IReadOnlyDictionary<string, string>? environment, string id, IReadOnlyList<string>? paths)
     {
-        var wanted = paths.ToHashSet(StringComparer.Ordinal);
+        var wanted = paths?.ToHashSet(StringComparer.Ordinal);
         var entries = Entries(Must(checkout, environment, "ls-tree", "-r", "-z", "--full-tree", id));
-        var pointers = entries.Where(entry => entry.Held[0] == "160000" && wanted.Contains(entry.Path)).ToList();
+        var pointers = entries.Where(entry => entry.Held[0] == "160000" && wanted?.Contains(entry.Path) != false).ToList();
         if (pointers.Count == 0 || !entries.Any(entry => entry.Path == ".gitmodules"))
         {
             return [];
@@ -1353,6 +1772,16 @@ internal sealed class GitRepository(
         }
 
         WorkingCopyFolders.RequireNoLink(copy.Folder, [path]);
+        if (library is not null)
+        {
+            var submodule = new LibrarySubmodule(given!.Consumer, path, library, Path.Combine(copy.Folder, path), from);
+            if (Filled(copy, submodule) && LibraryChanges(copy, submodule) is { Count: > 0 } changed)
+            {
+                var named = string.Join(", ", changed.Take(20).Select(file => $"'{path}/{file}'")) + (changed.Count > 20 ? ", …" : "");
+                throw new SourceControlException(
+                    $"The folder of the submodule '{path}' holds changes that are not committed, which a move would discard: {named}. Put them back first, or move after they are committed.");
+            }
+        }
 
         // How many commits only the old one has, and how many only the new one.
         var sides = Must(source, NoFetch, "rev-list", "--left-right", "--count", $"{from}...{to}", "--").Split('\t', StringSplitOptions.TrimEntries);
@@ -1388,7 +1817,7 @@ internal sealed class GitRepository(
 
             if (library is not null || Initialised(source))
             {
-                WriteFiles(source, recorded, fresh, NoFetch);
+                WriteFiles(source, recorded, fresh, NoFetch, inLibrary: library is not null);
                 Fill(source, recorded, fresh, path + "/", [], NoLibrary, inLibrary: library is not null);
             }
 
@@ -1534,13 +1963,174 @@ internal sealed class GitRepository(
     public IReadOnlyList<string> ChangedPaths(WorkingCopy copy)
     {
         var environment = InCopy(copy);
-        var seen = Must(copy.Folder, environment, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=none")
+        var status = Must(copy.Folder, environment, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--ignore-submodules=none")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Where(entry => entry.Length > 3)
-            .Select(entry => entry[3..]);
+            .Where(entry => entry.Length > 3);
         // Status does not see a rename of nothing but case, where the file system takes the two names for one.
-        var renamed = CaseRenamed(copy.Folder, environment, Staged(copy.Folder, environment));
-        return [.. seen.Concat(renamed.SelectMany(rename => new[] { rename.Was, rename.Now })).Distinct(StringComparer.Ordinal)];
+        var staged = Staged(copy.Folder, environment);
+        var renamed = CaseRenamed(copy.Folder, environment, staged, "HEAD");
+
+        var shared = LibrarySubmodules(copy, () => staged);
+        // " D" is a folder that is gone with the pointer staged as before.
+        var absent = Absent(copy, shared).Select(submodule => submodule.Path).ToHashSet(StringComparer.Ordinal);
+        var seen = status.Where(entry => !(entry.StartsWith(" D", StringComparison.Ordinal) && absent.Contains(entry[3..]))).Select(entry => entry[3..]);
+        var inside = shared.Where(submodule => Filled(copy, submodule))
+            .SelectMany(submodule => LibraryChanges(copy, submodule).Select(path => $"{submodule.Path}/{path}"));
+        return [.. seen.Concat(renamed.SelectMany(rename => new[] { rename.Was, rename.Now })).Concat(inside).Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// A submodule of a working copy that has a library: its path from the top, the library's folder, the submodule's
+    /// folder in the copy, and the commit the pointer staged in the copy records.
+    /// </summary>
+    private sealed record LibrarySubmodule(string Consumer, string Path, string Library, string Folder, string Recorded);
+
+    /// <summary>Those among the copy's staged pointers. <paramref name="staged"/> is asked only where there is a library.</summary>
+    private IReadOnlyList<LibrarySubmodule> LibrarySubmodules(WorkingCopy copy, Func<List<(string[] Held, string Path)>> staged)
+    {
+        if (libraries() is not { Libraries.Count: > 0 } given)
+        {
+            return [];
+        }
+
+        return [.. staged()
+            .Where(entry => entry.Held[0] == "160000" && FolderOf(given, entry.Path) is not null)
+            .Select(entry => new LibrarySubmodule(given.Consumer, entry.Path, FolderOf(given, entry.Path)!, Path.Combine(copy.Folder, entry.Path), entry.Held[1]))];
+    }
+
+    // An empty or absent folder was never filled, and would read as every file of the library deleted. A link is not followed.
+    private static bool Filled(WorkingCopy copy, LibrarySubmodule submodule) =>
+        !WorkingCopyFolders.ThroughLink(copy.Folder, submodule.Path + "/")
+        && Directory.Exists(submodule.Folder)
+        && Directory.EnumerateFileSystemEntries(submodule.Folder).Any();
+
+    /// <summary>
+    /// Those that the copy's <c>.gitmodules</c> still names and whose folder is not there. Git takes such a one for a
+    /// removed submodule, which it is only where its name is gone too.
+    /// </summary>
+    private IReadOnlyList<LibrarySubmodule> Absent(WorkingCopy copy, IReadOnlyList<LibrarySubmodule> submodules)
+    {
+        var gone = submodules.Where(submodule => !Path.Exists(submodule.Folder)).ToList();
+        var modules = Path.Combine(copy.Folder, ".gitmodules");
+        if (gone.Count == 0 || !File.Exists(modules))
+        {
+            return [];
+        }
+
+        var named = ModulePaths("--file", modules);
+        return [.. gone.Where(submodule => named.Contains(submodule.Path))];
+    }
+
+    /// <summary>
+    /// The variables that run git on the repository of a library, or of a folder within one, with <paramref name="folder"/>
+    /// as its work tree.
+    /// </summary>
+    private Dictionary<string, string> OnLibrary(string library, string folder)
+    {
+        var environment = Identity();
+        environment["GIT_DIR"] = Must(library, NoFetch, "rev-parse", "--absolute-git-dir").Trim();
+        environment["GIT_WORK_TREE"] = folder;
+        environment["GIT_NO_LAZY_FETCH"] = "1";
+
+        // Settings of the library that would have git answer from the files of its own folder, pass entries over, or run
+        // its hooks on the copy. They come after any the process was given this way.
+        var count = int.TryParse(Environment.GetEnvironmentVariable("GIT_CONFIG_COUNT"), NumberStyles.None, CultureInfo.InvariantCulture, out var had) ? had : 0;
+        foreach (var (key, value) in new[] { ("core.fsmonitor", "false"), ("core.sparseCheckout", "false"), ("core.hooksPath", "/dev/null") })
+        {
+            environment[$"GIT_CONFIG_KEY_{count}"] = key;
+            environment[$"GIT_CONFIG_VALUE_{count}"] = value;
+            environment["GIT_CONFIG_COUNT"] = (++count).ToString(CultureInfo.InvariantCulture);
+        }
+
+        return environment;
+    }
+
+    /// <summary>
+    /// The variables that run git on the library's repository with the submodule's folder as its work tree, and an index
+    /// of its own that holds the recorded commit. Nothing asked through them may be answered by the library's HEAD, which
+    /// stands for whatever is checked out in the library's folder.
+    /// <para>
+    /// The index is kept in the working copy's git folder, so that a file is hashed again only once its times change, and
+    /// is set to the recorded commit at each use. Each recorded commit has an index of its own: the files written for
+    /// another may be of other sizes, by its attributes, and git calls a file of another size changed without reading it.
+    /// </para>
+    /// </summary>
+    private Dictionary<string, string> InLibrary(WorkingCopy copy, LibrarySubmodule submodule)
+    {
+        // Without a repository of its own, git would answer from the one around the folder.
+        if (!Initialised(submodule.Library))
+        {
+            throw new SourceControlException($"The library '{submodule.Library}' of the submodule '{submodule.Path}' holds no repository.");
+        }
+
+        var environment = OnLibrary(submodule.Library, submodule.Folder);
+        var name = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes($"{submodule.Path}\0{submodule.Recorded}")))[..16];
+        environment["GIT_INDEX_FILE"] = Path.Combine(copy.Token, $"salon-library-{name}");
+
+        try
+        {
+            Directory.CreateDirectory(submodule.Folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new SourceControlException($"The folder of the submodule '{submodule.Path}' cannot be made: {e.Message}");
+        }
+
+        string[] arguments = ["read-tree", "--reset", submodule.Recorded];
+        var read = git.Run(arguments, submodule.Folder, environment);
+        if (read.ExitCode != 0)
+        {
+            RequireHeld(submodule.Library, submodule.Recorded, submodule.Path, inLibrary: true);
+            throw Failed(arguments, read);
+        }
+
+        return environment;
+    }
+
+    /// <summary>
+    /// The paths, from the submodule's folder, of the files there that are changed, deleted or new against the recorded
+    /// commit. A submodule within the library is not looked into.
+    /// </summary>
+    private IReadOnlyList<string> LibraryChanges(WorkingCopy copy, LibrarySubmodule submodule)
+    {
+        var environment = InLibrary(copy, submodule);
+        Must(submodule.Folder, environment, "update-index", "-q", "--refresh");
+        var staged = Staged(submodule.Folder, environment);
+        var seen = Must(submodule.Folder, environment, "ls-files", "-z", "--modified", "--others", "--exclude-standard")
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries);
+        var renamed = CaseRenamed(submodule.Folder, environment, staged, submodule.Recorded);
+        var nested = staged.Where(entry => entry.Held[0] == "160000").Select(entry => entry.Path).ToList();
+        return [.. seen.Concat(renamed.SelectMany(rename => new[] { rename.Was, rename.Now }))
+            .Where(path => !nested.Any(within => path == within || path.StartsWith($"{within}/", StringComparison.Ordinal)))
+            .Distinct(StringComparer.Ordinal)];
+    }
+
+    /// <summary>
+    /// Commits the submodule's folder into its library, on top of the recorded commit, and holds the commit by a ref.
+    /// Null, with no commit made, where the files are those of the recorded commit.
+    /// </summary>
+    private string? CommitInLibrary(WorkingCopy copy, LibrarySubmodule submodule, string text)
+    {
+        var environment = InLibrary(copy, submodule);
+        var folder = submodule.Folder;
+        StageCaseRenames(folder, environment, submodule.Recorded);
+        var nested = Staged(folder, environment).Where(entry => entry.Held[0] == "160000").ToList();
+        Must(folder, environment, "add", "--all");
+        // A submodule within the library keeps the pointer recorded, also where its folder is gone.
+        foreach (var (held, path) in nested)
+        {
+            Must(folder, environment, "update-index", "--add", "--cacheinfo", $"160000,{held[1]},{path}");
+        }
+
+        var tree = Must(folder, environment, "write-tree").Trim();
+        if (tree == Must(folder, environment, "rev-parse", "--verify", $"{submodule.Recorded}^{{tree}}").Trim())
+        {
+            return null;
+        }
+
+        var commit = Must(folder, environment, "-c", "commit.gpgsign=false", "commit-tree", tree, "-p", submodule.Recorded, "-m", text).Trim();
+        Must(folder, environment, "update-ref", KeptAs(submodule.Consumer, commit), commit);
+        return commit;
     }
 
     public void PutBack(WorkingCopy copy, IReadOnlyList<string> paths)
@@ -1548,35 +2138,9 @@ internal sealed class GitRepository(
         // git follows a junction as it would a folder.
         WorkingCopyFolders.RequireNoLink(copy.Folder, paths);
         var environment = InCopy(copy);
-        var held = Committed(copy.Folder, environment);
-        var committed = held.Select(entry => entry.Path).ToHashSet(StringComparer.Ordinal);
-
-        // A rename of nothing but case is one file under two names, so either of them given is both.
-        var given = paths.ToHashSet(StringComparer.Ordinal);
-        var renamed = CaseRenamed(copy.Folder, environment, held)
-            .Where(rename => given.Contains(rename.Was) || given.Contains(rename.Now))
-            .ToList();
-        var spelledAnew = renamed.Select(rename => rename.Now).ToHashSet(StringComparer.Ordinal);
-        string[] all = [.. paths.Concat(renamed.SelectMany(rename => new[] { rename.Was, rename.Now })).Distinct(StringComparer.Ordinal)];
-
-        // In batches, as a command line holds only so much.
-        void On(IEnumerable<string> some, params string[] command)
-        {
-            foreach (var batch in some.Chunk(50))
-            {
-                Must(copy.Folder, environment, ["--literal-pathspecs", .. command, "--", .. batch]);
-            }
-        }
-
-        // A submodule's folder holds no repository here, so git is told not to go into one, whatever the settings say.
-        On(all, "reset", "--quiet", "--no-recurse-submodules", "HEAD");
-        // New files go first, as one may stand where a committed file or folder was. A new spelling is no new file,
-        // though git takes it for one where it does not fold the case of its letters.
-        On(all.Where(path => !committed.Contains(path) && !spelledAnew.Contains(path)), "clean", "--quiet", "--force", "--force", "-d");
-        // Checkout writes into the file that is there, and leaves the name it has.
-        var twice = CaseRenames.HeldTwice(committed);
-        CaseRenames.Respell(copy.Folder, all.Where(path => committed.Contains(path) && !twice(path)));
-        On(all.Where(committed.Contains), "checkout", "--quiet", "--no-recurse-submodules", "HEAD");
+        var shared = LibrarySubmodules(copy, () => Staged(copy.Folder, environment));
+        // The consumer's git takes no path inside a submodule.
+        var (held, all) = PutBackTo(copy.Folder, environment, "HEAD", [.. paths.Where(path => !shared.Any(submodule => IsInside(submodule, path)))]);
 
         // Git puts a pointer back and leaves the folder's files, which salon wrote and writes again.
         var modules = Path.Combine(copy.Folder, ".gitmodules");
@@ -1591,6 +2155,61 @@ internal sealed class GitRepository(
                 Refill(copy.Folder, path, entry[2], libraryOf(path));
             }
         }
+
+        // A submodule whose own path was given is whole again, the files given inside it too.
+        foreach (var submodule in shared.Where(submodule => !put.Contains(submodule.Path)))
+        {
+            var within = Inside(submodule, paths);
+            if (within.Count > 0)
+            {
+                PutBackTo(submodule.Folder, InLibrary(copy, submodule), submodule.Recorded, within);
+            }
+        }
+    }
+
+    private static bool IsInside(LibrarySubmodule submodule, string path) => path.StartsWith($"{submodule.Path}/", PathComparison);
+
+    /// <summary>Those of the paths that are inside the submodule's folder, from that folder.</summary>
+    private static List<string> Inside(LibrarySubmodule submodule, IEnumerable<string> paths) =>
+        [.. paths.Where(path => IsInside(submodule, path)).Select(path => path[(submodule.Path.Length + 1)..])];
+
+    /// <summary>
+    /// Puts paths of a work tree back as <paramref name="commit"/> has them. Answers the commit's entries, and the paths
+    /// put back, which may be more than those given.
+    /// </summary>
+    private (List<(string[] Held, string Path)> Held, string[] All) PutBackTo(
+        string folder, IReadOnlyDictionary<string, string> environment, string commit, IReadOnlyList<string> paths)
+    {
+        var held = Committed(folder, environment, commit);
+        var committed = held.Select(entry => entry.Path).ToHashSet(StringComparer.Ordinal);
+
+        // A rename of nothing but case is one file under two names, so either of them given is both.
+        var given = paths.ToHashSet(StringComparer.Ordinal);
+        var renamed = CaseRenamed(folder, environment, held, commit)
+            .Where(rename => given.Contains(rename.Was) || given.Contains(rename.Now))
+            .ToList();
+        var spelledAnew = renamed.Select(rename => rename.Now).ToHashSet(StringComparer.Ordinal);
+        string[] all = [.. paths.Concat(renamed.SelectMany(rename => new[] { rename.Was, rename.Now })).Distinct(StringComparer.Ordinal)];
+
+        // In batches, as a command line holds only so much.
+        void On(IEnumerable<string> some, params string[] command)
+        {
+            foreach (var batch in some.Chunk(50))
+            {
+                Must(folder, environment, ["--literal-pathspecs", .. command, "--", .. batch]);
+            }
+        }
+
+        // A submodule's folder holds no repository here, so git is told not to go into one, whatever the settings say.
+        On(all, "reset", "--quiet", "--no-recurse-submodules", commit);
+        // New files go first, as one may stand where a committed file or folder was. A new spelling is no new file,
+        // though git takes it for one where it does not fold the case of its letters.
+        On(all.Where(path => !committed.Contains(path) && !spelledAnew.Contains(path)), "clean", "--quiet", "--force", "--force", "-d");
+        // Checkout writes into the file that is there, and leaves the name it has.
+        var twice = CaseRenames.HeldTwice(committed);
+        CaseRenames.Respell(folder, all.Where(path => committed.Contains(path) && !twice(path)));
+        On(all.Where(committed.Contains), "checkout", "--quiet", "--no-recurse-submodules", commit);
+        return (held, all);
     }
 
     public IReadOnlyList<string> IgnoredFiles(WorkingCopy copy) =>
@@ -1600,13 +2219,30 @@ internal sealed class GitRepository(
     public IReadOnlyList<string> WouldIgnore(WorkingCopy copy, IReadOnlyList<string> paths)
     {
         var environment = InCopy(copy);
+        var shared = LibrarySubmodules(copy, () => Staged(copy.Folder, environment));
+        var covered = new List<string>(Unkept(copy.Folder, environment, [.. paths.Where(path => !shared.Any(submodule => IsInside(submodule, path)))]));
+        foreach (var submodule in shared)
+        {
+            var within = Inside(submodule, paths);
+            if (within.Count > 0 && !WorkingCopyFolders.ThroughLink(copy.Folder, submodule.Path + "/"))
+            {
+                covered.AddRange(Unkept(submodule.Folder, InLibrary(copy, submodule), within).Select(path => $"{submodule.Path}/{path}"));
+            }
+        }
+
+        return covered;
+    }
+
+    /// <summary>Those of the paths of a work tree that an ignore rule covers and its index does not hold.</summary>
+    private List<string> Unkept(string folder, IReadOnlyDictionary<string, string> environment, IReadOnlyList<string> paths)
+    {
         var covered = new List<string>();
         // In batches, as a command line holds only so much.
         foreach (var batch in paths.Chunk(50))
         {
             // The rules alone: set against the index, git takes a path with a bracket in it for a pattern.
             string[] arguments = ["-c", "core.quotePath=false", "check-ignore", "--no-index", "--", .. batch];
-            var result = git.Run(arguments, copy.Folder, environment);
+            var result = git.Run(arguments, folder, environment);
             // 1 says that no path of them is ignored.
             if (result.ExitCode is not (0 or 1))
             {
@@ -1622,7 +2258,7 @@ internal sealed class GitRepository(
         }
 
         // A tracked file is committed whatever the rules say, also while it is deleted.
-        var tracked = Must(copy.Folder, environment, "ls-files", "-z")
+        var tracked = Must(folder, environment, "ls-files", "-z")
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .ToHashSet(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         return covered.Where(path => !tracked.Contains(path)).ToList();
@@ -1632,8 +2268,23 @@ internal sealed class GitRepository(
     {
         var text = Text(message);
         var environment = InCopy(copy);
-        StageCaseRenames(copy.Folder, environment);
+        // Asked before anything is staged: the pointer staged now is the one the folder's files were written from.
+        var shared = LibrarySubmodules(copy, () => Staged(copy.Folder, environment));
+        StageCaseRenames(copy.Folder, environment, "HEAD");
         Must(copy.Folder, environment, "add", "--all");
+        var absent = Absent(copy, shared);
+        foreach (var submodule in shared)
+        {
+            // "add" took an absent folder for a removed submodule.
+            var pointer = absent.Contains(submodule) ? submodule.Recorded
+                : Filled(copy, submodule) ? CommitInLibrary(copy, submodule, text)
+                : null;
+            if (pointer is not null)
+            {
+                Must(copy.Folder, environment, "update-index", "--add", "--cacheinfo", $"160000,{pointer},{submodule.Path}");
+            }
+        }
+
         if (git.Run(["diff", "--cached", "--quiet", "--ignore-submodules=none"], copy.Folder, environment).ExitCode == 0)
         {
             return null;
@@ -1649,11 +2300,11 @@ internal sealed class GitRepository(
     /// name on disk, with the mode and content it has: added afresh from disk, a file would lose its executable mode on
     /// Windows, and be left out where an ignore rule covers it. <c>add</c> then stages what the file holds.
     /// </summary>
-    private void StageCaseRenames(string folder, IReadOnlyDictionary<string, string> environment)
+    private void StageCaseRenames(string folder, IReadOnlyDictionary<string, string> environment, string commit)
     {
         // An unmerged path is listed once for each of its sides.
         var staged = Staged(folder, environment).DistinctBy(entry => entry.Path).ToList();
-        var renamed = CaseRenamed(folder, environment, staged);
+        var renamed = CaseRenamed(folder, environment, staged, commit);
         if (renamed.Count == 0)
         {
             return;
@@ -1676,8 +2327,8 @@ internal sealed class GitRepository(
     private List<(string[] Held, string Path)> Staged(string folder, IReadOnlyDictionary<string, string> environment) =>
         Entries(Must(folder, environment, "ls-files", "--stage", "-z"));
 
-    private List<(string[] Held, string Path)> Committed(string folder, IReadOnlyDictionary<string, string> environment) =>
-        Entries(Must(folder, environment, "ls-tree", "-r", "-z", "--full-tree", "HEAD"));
+    private List<(string[] Held, string Path)> Committed(string folder, IReadOnlyDictionary<string, string> environment, string commit) =>
+        Entries(Must(folder, environment, "ls-tree", "-r", "-z", "--full-tree", commit));
 
     /// <summary>The entries of the index or of a tree, each listed as "&lt;mode&gt; … …\t&lt;path&gt;".</summary>
     private static List<(string[] Held, string Path)> Entries(string listing) =>
@@ -1686,13 +2337,14 @@ internal sealed class GitRepository(
             .Select(entry => (Held: entry[0].Split(' '), Path: entry[1]))
             .ToList();
 
-    /// <summary>Those of the entries that are renamed only by case on disk.</summary>
-    private IReadOnlyList<(string Was, string Now)> CaseRenamed(string folder, IReadOnlyDictionary<string, string> environment, List<(string[] Held, string Path)> entries) =>
+    /// <summary>Those of the entries that are renamed only by case on disk, against what <paramref name="commit"/> holds.</summary>
+    private IReadOnlyList<(string Was, string Now)> CaseRenamed(
+        string folder, IReadOnlyDictionary<string, string> environment, List<(string[] Held, string Path)> entries, string commit) =>
         CaseRenames.Find(
             folder,
             // A submodule is a folder.
             entries.Select(entry => (entry.Path, entry.Held[0] == "160000")),
-            () => Committed(folder, environment).Select(entry => entry.Path));
+            () => Committed(folder, environment, commit).Select(entry => entry.Path));
 
     public string CommitFile(WorkingCopy copy, string relativePath, CommitMessage message)
     {

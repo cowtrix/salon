@@ -237,9 +237,10 @@ Separate repositories give an agent a smaller task and write scope. They also
 make a change across the boundary cost two reviews and two landings. Prefer
 one repository while both sides often have to move together.
 
-[A later proposal](../../plans/submodule_consumer_branches_plan.md) would
-lower that cost for a library listed with salon. A task in the consumer
-changes the library on the consumer's own branch of it, in one landing. The
+For a library listed with salon and
+[opted in](../workflows.md#git-submodules), that cost is lower. One task of no
+plan in the consumer changes both sides, and one approval lands them; the
+consumer's branch of the library follows. A plan's task cannot yet do so. The
 library's review moves to the merge into its `main`. Count that merge, and
 how far the consumers' branches drift apart, when comparing the costs.
 
@@ -323,15 +324,17 @@ between the driver and the adapter. Those are promises only the composition
 can make.
 
 [SAL-PL-92](../../plans/done/SAL-PL-92-git-submodules.md) gives us the
-[two tasks for a submodule change](../workflows.md#git-submodules).
-Land the library change first. Once its commit has been pushed and fetched
-into the consumer's checkout, a second task moves the pointer. Salon neither
-pushes nor fetches. Today the consumer's checks see the pinned files.
-Reusing a check from another repository is proposed here.
+[two tasks for a submodule change](../workflows.md#git-submodules), for a
+submodule that is not opted in. Land the library change first. Once its commit
+has been pushed and fetched into the consumer's checkout, a second task moves
+the pointer. Salon neither pushes nor fetches. Today the consumer's checks see
+the pinned files. Reusing a check from another repository is proposed here.
 
-Under the [proposal for consumer branches](../../plans/submodule_consumer_branches_plan.md),
-salon would hold the library's repository itself and run its checks there.
-That would let salon answer the second question below from its own runs.
+For an opted-in submodule, one task of no plan changes both sides, and its
+checks are the consumer's. Salon does not run the library's own checks, or
+carry a check's result between the repositories. A proposal to run them in the
+library's repository would let salon answer the second question below from its
+own runs.
 
 Before carrying a package result across repositories, salon would need to
 answer three questions.

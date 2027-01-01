@@ -312,8 +312,9 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         StepFiles? files = null,
         Func<string, (string Text, bool Refused)>? address = null,
         Func<string>? definition = null,
-        IReadOnlyList<Submodule>? submodules = null) =>
-        new(config, step, attempt, worktree, repository, timeout, outsideScope, append, sourceControl,
+        IReadOnlyList<Submodule>? submodules = null,
+        StepLibraries? libraries = null) =>
+        new(config, step, attempt, worktree, repository, timeout, outsideScope, append, sourceControl, libraries: libraries,
             head: head, afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
             planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
             description: description, budget: budget, files: files, address: address, definition: definition,

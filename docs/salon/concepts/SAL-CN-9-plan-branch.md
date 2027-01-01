@@ -56,10 +56,15 @@ does not count towards the two, and it needs no loop to an author. This holds be
 ends and again as salon merges the ended task. Where salon cannot write the document, the
 task escalates, or its merge is held.
 
-A submodule's pointer that git cannot merge is the person's (`workflows.md`, "Git
-submodules"). The task, of a plan or of none, escalates before anything is merged and before
-any author runs. The escalation names each submodule and its two commits, and then says how to
-merge by hand, record the merge and retry the task.
+Where both sides moved the pointer of an opted-in submodule, salon merges the library's two
+commits itself, three ways with the merge base's pointer as their base (`workflows.md`, "Git
+submodules"). So a task of no plan that changed a library resolves a conflict in this
+repository's files like any other. What salon cannot merge is the person's: a conflict inside
+the library, and a pointer of another submodule that git cannot merge. The task, of a plan or
+of none, then escalates before anything is merged and before any author runs. The escalation
+names each submodule and its two commits, and then says how to merge by hand, record the merge
+and retry the task. For an opted-in submodule it names the listed library to merge in and asks
+for no push.
 
 A task of no plan resolves its conflict with the repository's branch in the same way, without
 the plan's document. It looks for the conflict only at the head of that branch's merge queue,
@@ -101,7 +106,8 @@ no fork holds the plan. A fork that holds one step holds no mend.
 A conflict that has a submodule's pointer among its files is made by hand too, wherever the
 submodule lies. The plan's log records each such pointer with its commit on the two branches,
 neither the server, the owner nor `--mend` starts a mend, and the plan's escalation says which
-commits to merge in the library's repository. It says too that the merge by hand is of the
+commits to merge in the library: in the listed one for an opted-in submodule, whose pointers
+conflict only where the library's files do, and else in the library's repository. It says too that the merge by hand is of the
 repository's branch into the plan's branch, in one merge commit: the other way round would land
 the plan's work without its gate. A conflict that git resolves by itself, a pointer's too, is
 no conflict here.

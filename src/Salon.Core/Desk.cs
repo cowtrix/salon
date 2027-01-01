@@ -552,8 +552,9 @@ public static class Desk
     /// <param name="underWay">What the checkout is in the middle of, or null.</param>
     /// <param name="uncommitted">The uncommitted paths, sorted.</param>
     /// <param name="submodules">The paths of the last commit's submodules. Null or empty says nothing.</param>
+    /// <param name="shared">Those of them that are opted in as libraries a task may change.</param>
     public static string RepositoryStateText(string? branch, string? head, string subject, DateTimeOffset? made, string? underWay, IReadOnlyList<string> uncommitted,
-        IReadOnlyList<string>? submodules = null)
+        IReadOnlyList<string>? submodules = null, IReadOnlyList<string>? shared = null)
     {
         var lines = new List<string>
         {
@@ -574,7 +575,18 @@ public static class Desk
         {
             lines.Add("Submodules, each a library that has a repository of its own:");
             lines.AddRange(submodules.Select(path => $"- {path}"));
-            lines.Add("A change to a library is a task in the library's repository. A task here then moves the submodule's pointer.");
+            var listed = submodules.Where(path => shared?.Contains(path) == true).ToList();
+            var others = submodules.Except(listed).ToList();
+            string Of(List<string> paths) => listed.Count > 0 && others.Count > 0 ? $"Of {string.Join(", ", paths)}: " : "";
+            if (listed.Count > 0)
+            {
+                lines.Add($"{Of(listed)}One task of no plan may change a library and the files here together, and one approval lands both. A plan's task may not change a library.");
+            }
+
+            if (others.Count > 0)
+            {
+                lines.Add($"{Of(others)}A change to a library is a task in the library's repository. A task here then moves the submodule's pointer.");
+            }
         }
 
         if (uncommitted.Count == 0)

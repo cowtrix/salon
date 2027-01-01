@@ -243,7 +243,20 @@ public sealed record TaskStarted : TaskEvent
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Mend { get; init; }
+
+    /// <summary>
+    /// The libraries the task was given behind the submodules its repository shares. It writes in no other one. Null
+    /// where it was given none, and in a log written before this was recorded.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<TaskLibrary>? Libraries { get; init; }
 }
+
+/// <summary>A library a task was given.</summary>
+/// <param name="Path">The submodule's path, as <c>.gitmodules</c> spells it.</param>
+/// <param name="Folder">The folder of the listed library behind it.</param>
+/// <param name="Start">The commit the submodule's pointer named at the task's start; null where it had none.</param>
+public sealed record TaskLibrary(string Path, string Folder, string? Start);
 
 /// <summary>Something an agent of the task put to the person, with <see cref="Questions"/>. Its number is its <see cref="TaskEvent.Seq"/>.</summary>
 public abstract record QuestionPut : TaskEvent

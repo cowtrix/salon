@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text;
 using System.Text.RegularExpressions;
 using Salon.SourceControl;
 
@@ -814,7 +815,13 @@ public sealed class GitSourceControlTests : SourceControlContractTests
             var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
             repository.FillSubmodules(copy.Folder, commit);
             repository.MoveSubmodule(copy, "Modules/X", to);
+            File.WriteAllText(Path.Combine(copy.Folder, "a.txt"), "beta\n");
+            Assert.NotEmpty(repository.ChangedPaths(copy));
+            Assert.Empty(repository.WouldIgnore(copy, ["Modules/X/new.txt"]));
+            repository.PutBack(copy, ["a.txt"]);
             var moved = repository.CommitAll(copy, new(CommitKind.Merge, "moved"))!;
+            repository.WriteDiff(commit, moved, Path.Combine(copy.Folder, "change.diff"));
+            Assert.NotNull(repository.ReadDiff(commit, moved));
             Assert.Null(repository.Merge(moved, new(CommitKind.Merge, "merged")));
             Assert.Equal(to, fixture.Head(Path.Combine(folder, "Modules", "X")));
             return calls;
@@ -823,6 +830,563 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         var none = empty ? new SubmoduleLibraries("me", []) : null;
 
         Assert.Equal(Calls(repository => repository), Calls(repository => repository.WithLibraries(() => none)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void With_no_library_given_asking_about_a_merge_and_making_one_start_the_git_calls_they_did(bool empty)
+    {
+        List<string> Calls(Func<IRepository, IRepository> opened)
+        {
+            using var fixture = new GitSourceControlFixture();
+            var (folder, commit, library, inner) = WithSubmodules(fixture);
+            var to = Pushed(fixture, folder, library, inner);
+            var calls = new List<string>();
+            var repository = opened(new GitSourceControl(arguments =>
+            {
+                calls.Add(Regex.Replace(string.Join(' ', arguments), "[0-9a-f]{8,}", "*"));
+                return null;
+            }).Open(folder, Author));
+            string Side(string file, string content, string pointer)
+            {
+                var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+                fixture.CommitFile(copy.Folder, file, content);
+                return fixture.CommitPointer(copy.Folder, "Modules/X", pointer);
+            }
+
+            const string Other = "0123456789012345678901234567890123456789";
+            var (ours, theirs, clean) = (Side("a.txt", "ours\n", to), Side("a.txt", "theirs\n", Other), Side("new.txt", "new\n", to));
+            var message = new CommitMessage(CommitKind.Merge, "merged");
+            Assert.NotEmpty(repository.Conflicts(ours, theirs)!);
+            Assert.NotNull(repository.MergeMarked(ours, theirs, message));
+            Assert.Null(repository.MergeCommits(ours, theirs, message));
+            Assert.NotNull(repository.MergeCommits(ours, clean, message));
+            Assert.Null(repository.MergeMarked(ours, clean, message));
+            return calls;
+        }
+
+        var none = empty ? new SubmoduleLibraries("me", []) : null;
+
+        Assert.Equal(Calls(repository => repository), Calls(repository => repository.WithLibraries(() => none)));
+    }
+
+    /// <summary>
+    /// A commit on top of <paramref name="commit"/> that writes files, made as a task makes one: in a working copy filled
+    /// from the library, which gets a commit of what changed in the submodule.
+    /// </summary>
+    private static string Written(GitSourceControlFixture fixture, IRepository repository, string commit, params (string Path, string Content)[] files)
+    {
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        repository.FillSubmodules(copy.Folder, commit);
+        foreach (var (path, content) in files)
+        {
+            File.WriteAllText(Path.Combine(copy.Folder, path), content);
+        }
+
+        return repository.CommitAll(copy, new(CommitKind.Merge, "written"))!;
+    }
+
+    private static string PointerOf(IRepository repository, string commit) => Assert.Single(repository.SubmodulesAt(commit, ["Modules/X"])).Commit;
+
+    /// <summary>A file of the library as it is at the pointer that a commit of the consumer records.</summary>
+    private static string? FromPointer(GitSourceControlFixture fixture, IRepository repository, string library, string commit, string file) =>
+        fixture.SourceControl.Open(library, Author).ReadFileAt(PointerOf(repository, commit), file);
+
+    private static readonly CommitMessage Merged = new(CommitKind.Merge, "merged");
+
+    [Fact]
+    public void Two_library_changes_from_one_commit_are_both_merged_and_held_and_nothing_checked_out_in_the_library_changes()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var ours = Written(fixture, repository, commit, ("Modules/X/lib.txt", "ours\n"));
+        var theirs = Written(fixture, repository, commit, ("Modules/X/new.txt", "theirs\n"));
+        var (head, status, refs) = (fixture.Head(library), fixture.Status(library), RefLines(fixture, library));
+        string Parents(string repositoryFolder, string of) => fixture.Log(repositoryFolder, of).Split('\n')[0];
+        void HoldsBoth(string merged)
+        {
+            Assert.Equal("ours\n", FromPointer(fixture, repository, library, merged, "lib.txt"));
+            Assert.Equal("theirs\n", FromPointer(fixture, repository, library, merged, "new.txt"));
+        }
+
+        Assert.Empty(repository.Conflicts(ours, theirs)!);
+        Assert.Equal(refs, RefLines(fixture, library));
+
+        var made = repository.MergeCommits(ours, theirs, Merged)!;
+
+        var pointer = PointerOf(repository, made);
+        HoldsBoth(made);
+        Assert.Equal($"{ours} {theirs}", Parents(folder, made));
+        Assert.Equal($"{PointerOf(repository, ours)} {PointerOf(repository, theirs)}", Parents(library, pointer));
+        Assert.Equal(With(refs, ($"refs/salon/me/{pointer}", pointer)), RefLines(fixture, library));
+
+        Assert.Null(repository.FastForward(ours));
+        Assert.Null(repository.Merge(theirs, Merged));
+
+        var landed = repository.Head();
+        var module = Path.Combine(folder, "Modules", "X");
+        HoldsBoth(landed);
+        Assert.Equal($"{ours} {theirs}", Parents(folder, landed));
+        Assert.Equal(PointerOf(repository, landed), fixture.Head(module));
+        Assert.Equal("theirs\n", File.ReadAllText(Path.Combine(module, "new.txt")));
+        Assert.Empty(fixture.Status(folder));
+        Assert.Equal((head, status), (fixture.Head(library), fixture.Status(library)));
+        fixture.Gc(library);
+        HoldsBoth(landed);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_library_change_the_consumer_reverted_is_not_brought_back_by_work_begun_before_the_revert(bool checkedOut)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var landed = Written(fixture, repository, commit, ("Modules/X/lib.txt", "reverted later\n"));
+        var task = Written(fixture, repository, landed, ("Modules/X/new.txt", "the task's\n"));
+        var reverted = Pointing(fixture, repository, landed, PointerOf(repository, commit));
+
+        string merged;
+        if (checkedOut)
+        {
+            Assert.Null(repository.FastForward(reverted));
+            Assert.Null(repository.Merge(task, Merged));
+            merged = repository.Head();
+        }
+        else
+        {
+            merged = repository.MergeCommits(reverted, task, Merged)!;
+        }
+
+        Assert.Equal("one\n", FromPointer(fixture, repository, library, merged, "lib.txt"));
+        Assert.Equal("the task's\n", FromPointer(fixture, repository, library, merged, "new.txt"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Pointers_both_sides_moved_are_not_merged_while_the_libraries_cannot_be_told(bool pathsKnown)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var plain = fixture.SourceControl.Open(folder, Author);
+        var resolved = plain.WithLibraries(() => Listed(library));
+        var landed = Written(fixture, resolved, commit, ("Modules/X/lib.txt", "reverted later\n"));
+        var task = Written(fixture, resolved, landed, ("Modules/X/new.txt", "the task's\n"));
+        var reverted = Pointing(fixture, resolved, landed, PointerOf(resolved, commit));
+        var filesOnly = Written(fixture, resolved, landed, ("another.txt", "another\n"));
+        var repository = plain.WithLibraries(() => new SubmoduleLibraries("", []) { Unresolved = new("why", pathsKnown ? ["Modules/X"] : null) });
+        Assert.Null(repository.FastForward(reverted));
+
+        Assert.Equal("why", Assert.Throws<UnresolvedLibrariesException>(() => repository.Conflicts(reverted, task)).Message);
+        Assert.Throws<UnresolvedLibrariesException>(() => repository.MergeCommits(reverted, task, Merged));
+        Assert.Throws<UnresolvedLibrariesException>(() => repository.MergeMarked(reverted, task, Merged));
+        Assert.Equal("why", repository.Merge(task, Merged));
+        Assert.Equal(reverted, repository.Head());
+
+        Assert.Empty(repository.Conflicts(reverted, filesOnly)!);
+        Assert.NotNull(repository.MergeCommits(reverted, filesOnly, Merged));
+        Assert.Null(repository.MergeMarked(reverted, filesOnly, Merged));
+        Assert.Null(repository.Merge(filesOnly, Merged));
+        Assert.Equal(PointerOf(repository, reverted), PointerOf(repository, repository.Head()));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Changed_files_are_untold_only_where_a_pointer_differs_while_the_libraries_cannot_be_told(bool pathsKnown)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var plain = fixture.SourceControl.Open(folder, Author);
+        var resolved = plain.WithLibraries(() => Listed(library));
+        var moved = Written(fixture, resolved, commit, ("Modules/X/lib.txt", "moved\n"));
+        var filesOnly = Written(fixture, resolved, moved, ("another.txt", "another\n"));
+        var repository = plain.WithLibraries(() => new SubmoduleLibraries("", []) { Unresolved = new("why", pathsKnown ? ["Modules/X"] : null) });
+
+        Assert.Null(repository.PathsChangedWithLibraries(commit, moved));
+        Assert.Equal(["another.txt"], repository.PathsChangedWithLibraries(moved, filesOnly));
+    }
+
+    [Fact]
+    public void A_merge_is_reported_made_where_the_libraries_cannot_be_told_by_the_end_of_it()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var plain = fixture.SourceControl.Open(folder, Author);
+        var resolved = plain.WithLibraries(() => Listed(library));
+        var ours = Written(fixture, resolved, commit, ("Modules/X/lib.txt", "ours\n"));
+        var theirs = Written(fixture, resolved, commit, ("Modules/X/new.txt", "theirs\n"));
+        Assert.Null(resolved.FastForward(ours));
+        var asked = 0;
+        var repository = plain.WithLibraries(() => asked++ == 0 ? Listed(library) : new SubmoduleLibraries("", []) { Unresolved = new("why", null) });
+
+        Assert.Null(repository.Merge(theirs, Merged));
+
+        Assert.Equal("theirs\n", FromPointer(fixture, resolved, library, repository.Head(), "new.txt"));
+    }
+
+    [Fact]
+    public void A_marked_merge_of_the_consumer_s_files_holds_both_library_changes()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var ours = Written(fixture, repository, commit, ("a.txt", "ours\n"), ("Modules/X/lib.txt", "ours\n"));
+        var theirs = Written(fixture, repository, commit, ("a.txt", "theirs\n"), ("Modules/X/new.txt", "theirs\n"));
+
+        Assert.Equal(["a.txt"], repository.Conflicts(ours, theirs));
+        var marked = repository.MergeMarked(ours, theirs, Merged)!;
+
+        Assert.Equal("ours\n", FromPointer(fixture, repository, library, marked, "lib.txt"));
+        Assert.Equal("theirs\n", FromPointer(fixture, repository, library, marked, "new.txt"));
+        Assert.Contains("<<<<<<<", repository.ReadFileAt(marked, "a.txt"));
+    }
+
+    [Theory]
+    [InlineData("changes the same line", "conflict in the library")]
+    [InlineData("points at a commit the library lacks", "fetch")]
+    public void Library_commits_that_cannot_be_merged_are_a_conflict_and_nothing_is_taken(string theirsDoes, string said)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var ours = Written(fixture, repository, commit, ("a.txt", "ours\n"), ("Modules/X/lib.txt", "ours\n"));
+        var theirs = theirsDoes == "changes the same line"
+            ? Written(fixture, repository, commit, ("a.txt", "theirs\n"), ("Modules/X/lib.txt", "theirs\n"))
+            : Pointing(fixture, repository, Written(fixture, repository, commit, ("a.txt", "theirs\n")), "0123456789012345678901234567890123456789");
+        var refs = RefLines(fixture, library);
+
+        Assert.Equal(["Modules/X", "a.txt"], repository.Conflicts(ours, theirs)!.Order(StringComparer.Ordinal));
+        Assert.Null(repository.MergeCommits(ours, theirs, Merged));
+        Assert.Null(repository.MergeMarked(ours, theirs, Merged));
+        Assert.Null(repository.FastForward(ours));
+        var refused = repository.Merge(theirs, Merged)!;
+
+        Assert.All(["Modules/X", library, said], part => Assert.Contains(part, refused));
+        Assert.Equal(ours, repository.Head());
+        Assert.Equal(PointerOf(repository, ours), fixture.Head(Path.Combine(folder, "Modules", "X")));
+        Assert.Equal(refs, RefLines(fixture, library));
+
+        // Only a commit the library lacks is a cause of its own, and it also leaves the changed files untold.
+        if (theirsDoes == "changes the same line")
+        {
+            Assert.Empty(repository.UnmergedPointers(ours, theirs));
+            Assert.Contains("Modules/X/lib.txt", repository.PathsChangedWithLibraries(commit, ours)!);
+        }
+        else
+        {
+            var unmerged = Assert.Single(repository.UnmergedPointers(ours, theirs));
+            Assert.Equal(["0123456789012345678901234567890123456789"], unmerged.Lacks);
+            Assert.Null(repository.PathsChangedWithLibraries(ours, theirs));
+        }
+    }
+
+    [Fact]
+    public void A_library_that_only_one_of_two_commits_records_has_all_its_files_changed()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+
+        Assert.Contains("Modules/X/lib.txt", repository.PathsChangedWithLibraries($"{commit}~1", commit)!);
+        Assert.Contains("Modules/X/lib.txt", repository.PathsChangedWithLibraries(commit, $"{commit}~1")!);
+    }
+
+    // The refs are in the person's other repository, and salon removes none of them.
+    [Fact]
+    public void A_merge_that_the_consumer_s_files_leave_unmade_adds_no_ref_in_the_library()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var ours = Written(fixture, repository, commit, ("a.txt", "ours\n"), ("Modules/X/lib.txt", "ours\n"));
+        var theirs = Written(fixture, repository, commit, ("a.txt", "theirs\n"), ("Modules/X/new.txt", "theirs\n"));
+        var apart = Written(fixture, repository, commit, ("Modules/X/new.txt", "apart\n"));
+        var refs = RefLines(fixture, library);
+
+        Assert.Null(repository.MergeCommits(ours, theirs, Merged));
+        Assert.Null(repository.MergeMarked(ours, apart, Merged));
+        Assert.Null(repository.FastForward(ours));
+        Assert.Contains("a.txt", repository.Merge(theirs, Merged));
+
+        Assert.Equal(refs, RefLines(fixture, library));
+    }
+
+    [Fact]
+    public void A_merge_refused_for_an_uncommitted_change_leaves_branch_checkout_and_submodule_as_they_were()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var ours = Written(fixture, repository, commit, ("Modules/X/lib.txt", "ours\n"));
+        var theirs = Written(fixture, repository, commit, ("a.txt", "theirs\n"), ("Modules/X/new.txt", "theirs\n"));
+        Assert.Null(repository.FastForward(ours));
+        var file = Path.Combine(folder, "a.txt");
+        File.WriteAllText(file, "mine\n");
+        var module = Path.Combine(folder, "Modules", "X");
+        var (status, at) = (fixture.Status(folder), fixture.Head(module));
+
+        Assert.NotNull(repository.Merge(theirs, Merged));
+
+        Assert.Equal((ours, status, at), (repository.Head(), fixture.Status(folder), fixture.Head(module)));
+        Assert.Equal("mine\n", File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void Merge_bases_that_record_different_pointers_make_the_submodule_a_conflict()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var first = Written(fixture, repository, commit, ("Modules/X/lib.txt", "first\n"));
+        var second = Written(fixture, repository, commit, ("Modules/X/new.txt", "second\n"));
+        // Each has taken the other in and kept its own files.
+        var ours = repository.CommitAs(first, [first, second], Merged);
+        var theirs = repository.CommitAs(second, [second, first], Merged);
+
+        Assert.Equal(["Modules/X"], repository.Conflicts(ours, theirs));
+        Assert.Null(repository.MergeCommits(ours, theirs, Merged));
+        Assert.Empty(Assert.Single(repository.UnmergedPointers(ours, theirs)).Lacks);
+    }
+
+    /// <summary>
+    /// The library of <see cref="WithSubmodules"/> listed, its checked-out branch a commit past the pointer, and a working
+    /// copy filled from it.
+    /// </summary>
+    private static (IRepository Repository, WorkingCopy Copy, string Commit, string Library, string Recorded, string Inside) Shared(
+        GitSourceControlFixture fixture)
+    {
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var recorded = fixture.Head(library);
+        fixture.CommitFile(library, "theirs.txt", "theirs\n");
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        repository.FillSubmodules(copy.Folder, commit);
+        return (repository, copy, commit, library, recorded, Path.Combine(copy.Folder, "Modules", "X"));
+    }
+
+    /// <summary>The commit a diff's section of the moved pointer goes to.</summary>
+    private static string PointedAt(string diff) => Regex.Match(diff, @"\+Subproject commit ([0-9a-f]+)").Groups[1].Value;
+
+    [Fact]
+    public void A_change_inside_a_library_s_submodule_is_listed_committed_on_the_pointer_shown_and_held()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (repository, copy, commit, library, recorded, inside) = Shared(fixture);
+        Assert.Empty(repository.ChangedPaths(copy));
+        File.WriteAllText(Path.Combine(inside, "lib.txt"), "one\ntwo\n");
+        File.WriteAllText(Path.Combine(inside, "new.txt"), "new\n");
+        // The library's own rules.
+        Directory.CreateDirectory(Path.Combine(library, ".git", "info"));
+        File.AppendAllText(Path.Combine(library, ".git", "info", "exclude"), "*.log\n");
+        File.WriteAllText(Path.Combine(inside, "build.log"), "built\n");
+
+        Assert.Equal(["Modules/X/lib.txt", "Modules/X/new.txt"], repository.ChangedPaths(copy).Order(StringComparer.Ordinal));
+        Assert.Equal(["Modules/X/other.log"], repository.WouldIgnore(copy, ["Modules/X/other.log", "Modules/X/other.txt", "other.log"]));
+
+        var (head, status, refs) = (fixture.Head(library), fixture.Status(library), RefLines(fixture, library));
+        var made = repository.CommitAll(copy, new(CommitKind.Merge, "both"))!;
+
+        var diff = repository.ReadDiff(commit, made)!;
+        Assert.Equal(["Modules/X", "Modules/X/lib.txt", "Modules/X/new.txt"], ChangedFile.Parse(diff).Select(file => file.Path));
+        var file = Path.Combine(fixture.NewFolder("diff"), "change.diff");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        repository.WriteDiff(commit, made, file);
+        Assert.Equal(diff, File.ReadAllText(file));
+
+        var pointed = PointedAt(diff);
+        var log = fixture.Log(library, pointed);
+        Assert.StartsWith($"{recorded}\n{Author.Name} <{Author.Email}>\n", log);
+        Assert.Contains("both", log);
+        Assert.Equal(With(refs, ($"refs/salon/me/{pointed}", pointed)), RefLines(fixture, library));
+        Assert.Equal((head, status), (fixture.Head(library), fixture.Status(library)));
+        Assert.Empty(repository.ChangedPaths(copy));
+        Assert.Null(repository.CommitAll(copy, new(CommitKind.Merge, "none")));
+
+        fixture.Gc(library);
+        Assert.Equal(log, fixture.Log(library, pointed));
+    }
+
+    [Fact]
+    public void A_rename_inside_a_library_is_read_from_the_diff_by_paths_from_the_top()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (repository, copy, commit, _, _, inside) = Shared(fixture);
+        // A name git quotes.
+        File.Move(Path.Combine(inside, "lib.txt"), Path.Combine(inside, "löst.txt"));
+
+        var made = repository.CommitAll(copy, new(CommitKind.Merge, "renamed"))!;
+
+        var diff = repository.ReadDiff(commit, made)!;
+        Assert.Equal(
+            [("Modules/X", ChangeKind.Edited), ("Modules/X/löst.txt", ChangeKind.Renamed)],
+            ChangedFile.Parse(diff).Select(file => (file.Path, file.Kind)));
+        Assert.Contains("rename from Modules/X/lib.txt\n", diff);
+    }
+
+    [Fact]
+    public void A_move_refuses_an_edit_inside_and_a_commit_after_a_staged_move_stands_on_the_new_pointer()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (repository, copy, commit, library, _, inside) = Shared(fixture);
+        var to = fixture.Head(library);
+        fixture.CommitFile(library, "later.txt", "later\n");
+        File.WriteAllText(Path.Combine(inside, "lib.txt"), "edited\n");
+
+        var thrown = Assert.Throws<SourceControlException>(() => repository.MoveSubmodule(copy, "Modules/X", to));
+
+        Assert.Contains("'Modules/X/lib.txt'", thrown.Message);
+        Assert.Equal("edited\n", File.ReadAllText(Path.Combine(inside, "lib.txt")));
+        Assert.Equal(["Modules/X/lib.txt"], repository.ChangedPaths(copy));
+
+        repository.PutBack(copy, ["Modules/X/lib.txt"]);
+        repository.MoveSubmodule(copy, "Modules/X", to);
+
+        // Only the pointer moved.
+        Assert.Equal(["Modules/X"], repository.ChangedPaths(copy));
+        File.WriteAllText(Path.Combine(inside, "lib.txt"), "after\n");
+        var made = repository.CommitAll(copy, new(CommitKind.Merge, "after the move"))!;
+
+        Assert.StartsWith($"{to}\n", fixture.Log(library, PointedAt(repository.ReadDiff(commit, made)!)));
+    }
+
+    [Fact]
+    public void Files_put_back_inside_a_library_s_submodule_are_those_of_the_pointer()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (repository, copy, _, library, _, inside) = Shared(fixture);
+        File.Delete(Path.Combine(inside, "lib.txt"));
+        File.WriteAllText(Path.Combine(inside, "new.txt"), "new\n");
+        File.WriteAllText(Path.Combine(inside, "kept.txt"), "kept\n");
+        var files = FilesUnder(library);
+
+        repository.PutBack(copy, ["Modules/X/lib.txt", "Modules/X/new.txt"]);
+
+        Assert.Equal("one\n", File.ReadAllText(Path.Combine(inside, "lib.txt")));
+        Assert.False(File.Exists(Path.Combine(inside, "new.txt")));
+        Assert.Equal(["Modules/X/kept.txt"], repository.ChangedPaths(copy));
+        Assert.Equal(files, FilesUnder(library));
+    }
+
+    [Fact]
+    public void A_submodule_folder_that_was_never_filled_has_nothing_to_list_or_commit()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (repository, filled, commit, _, _, _) = Shared(fixture);
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        var inside = Path.Combine(copy.Folder, "Modules", "X");
+        Directory.CreateDirectory(inside);
+
+        Assert.Empty(repository.ChangedPaths(copy));
+        Assert.Null(repository.CommitAll(copy, new(CommitKind.Merge, "empty")));
+
+        Directory.Delete(inside);
+
+        Assert.Empty(repository.ChangedPaths(copy));
+        Assert.Null(repository.CommitAll(copy, new(CommitKind.Merge, "absent")));
+
+        File.WriteAllText(Path.Combine(copy.Folder, "a.txt"), "beta\n");
+        var made = repository.CommitAll(copy, new(CommitKind.Merge, "beside"))!;
+
+        Assert.Equal(["a.txt"], ChangedFile.Parse(repository.ReadDiff(commit, made)).Select(file => file.Path));
+    }
+
+    [Fact]
+    public void A_diff_over_a_commit_the_library_lacks_is_not_written_and_is_read_with_the_pointer_alone()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (repository, _, commit, _, _, _) = Shared(fixture);
+        var lacked = new string('1', 40);
+        var made = Pointing(fixture, repository, commit, lacked);
+        var file = fixture.NewFolder("change.diff");
+
+        var thrown = Assert.Throws<SourceControlException>(() => repository.WriteDiff(commit, made, file));
+
+        Assert.Contains(lacked, thrown.Message);
+        Assert.False(File.Exists(file));
+        Assert.Equal(lacked, PointedAt(repository.ReadDiff(commit, made)!));
+    }
+
+    // The branch checked out in the library says other attributes than the commit written. One file sorts before
+    // .gitattributes, so it is written while the folder has none yet, and Inner is filled from the library's own checkout.
+    [Theory]
+    [InlineData("checked-out branch", "fill")]
+    [InlineData("checked-out branch", "move")]
+    [InlineData("commit written", "fill")]
+    [InlineData("commit written", "move")]
+    public void A_library_s_files_are_converted_by_the_attributes_of_the_commit_written(string crlfIn, string by)
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, added, library, _) = WithSubmodules(fixture);
+        const string Crlf = "*.txt text eol=crlf\n";
+        const string Unsaid = "*.md text\n";
+        var (written, checkedOut) = crlfIn == "commit written" ? (Crlf, Unsaid) : (Unsaid, Crlf);
+        var inner = Path.Combine(library, "Inner");
+        Directory.CreateDirectory(Path.Combine(library, "sub"));
+        File.WriteAllText(Path.Combine(library, "-first.txt"), "first\n");
+        File.WriteAllText(Path.Combine(library, "sub", "below.txt"), "below\n");
+        // The subfolder's own, the other way round from the top.
+        File.WriteAllText(Path.Combine(library, "sub", ".gitattributes"), written == Crlf ? "*.txt eol=lf\n" : "*.txt eol=crlf\n");
+        fixture.CommitFile(inner, ".gitattributes", written);
+        var to = fixture.CommitFile(library, ".gitattributes", written);
+        fixture.CommitFile(inner, ".gitattributes", checkedOut);
+        File.WriteAllText(Path.Combine(library, ".gitattributes"), checkedOut);
+        File.WriteAllText(Path.Combine(library, "later.md"), "later\n");
+        fixture.CommitFile(library, "sub/.gitattributes", "*.md text\n");
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(library));
+        // A move starts from the first commit of the library, which has no attributes.
+        var commit = by == "fill" ? Pointing(fixture, repository, added, to) : added;
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        repository.FillSubmodules(copy.Folder, commit);
+        var (status, refs) = (fixture.Status(library), RefLines(fixture, library));
+
+        if (by == "move")
+        {
+            repository.MoveSubmodule(copy, "Modules/X", to);
+        }
+
+        var inside = Path.Combine(copy.Folder, "Modules", "X");
+        var (top, below) = written == Crlf ? ("\r\n", "\n") : ("\n", "\r\n");
+        foreach (var (file, content) in new[]
+        {
+            ("-first.txt", $"first{top}"), ("lib.txt", $"one{top}"), ("Inner/inner.txt", $"deep{top}"), ("sub/below.txt", $"below{below}"),
+        })
+        {
+            // Latin-1 gives each byte its own character, so nothing is lost and a failure shows the line ends.
+            Assert.Equal((file, content), (file, Encoding.Latin1.GetString(File.ReadAllBytes(Path.Combine(inside, file)))));
+        }
+
+        // After a move the pointer alone is listed.
+        Assert.Equal(by == "move" ? ["Modules/X"] : [], repository.ChangedPaths(copy));
+        Assert.Equal(status, fixture.Status(library));
+        Assert.Equal(refs, RefLines(fixture, library));
+    }
+
+    // A linked working copy's .git is a file that names its git folder.
+    [Fact]
+    public void A_change_under_a_library_that_is_a_linked_working_copy_is_committed_and_held_in_the_library()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var (folder, commit, library, _) = WithSubmodules(fixture);
+        var recorded = fixture.Head(library);
+        var linked = fixture.NewFolder("linked");
+        fixture.UpdateRef(library, "refs/heads/linked", recorded);
+        fixture.AddWorktree(library, linked, "linked");
+        var repository = fixture.SourceControl.Open(folder, Author).WithLibraries(() => Listed(linked));
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        repository.FillSubmodules(copy.Folder, commit);
+        File.WriteAllText(Path.Combine(copy.Folder, "Modules", "X", "lib.txt"), "edited\n");
+        var refs = RefLines(fixture, library);
+
+        var made = repository.CommitAll(copy, new(CommitKind.Merge, "through the linked copy"))!;
+
+        var pointed = PointedAt(repository.ReadDiff(commit, made)!);
+        Assert.StartsWith($"{recorded}\n", fixture.Log(library, pointed));
+        Assert.Equal(With(refs, ($"refs/salon/me/{pointed}", pointed)), RefLines(fixture, library));
     }
 
     private static List<(string File, string Content)> FilesUnder(params string[] folders) =>

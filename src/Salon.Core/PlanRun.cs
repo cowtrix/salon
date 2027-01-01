@@ -1406,6 +1406,9 @@ public sealed record BranchConflict(string Tip, string From, IReadOnlyList<strin
     /// <summary><see cref="BranchConflicted.Pointers"/>.</summary>
     public IReadOnlyList<PointerConflict> Pointers { get; init; } = [];
 
+    /// <summary>A library lacked a commit, which a fetch into it mends without either branch moving.</summary>
+    public bool AwaitsFetch => Pointers.Any(pointer => pointer.Lacks is { Count: > 0 });
+
     /// <summary>
     /// The first failed start of salon's own mend, kept as the repository's branch moves so that it is one matter
     /// throughout. Null where none failed since a mend last ran.
@@ -1419,18 +1422,67 @@ public sealed record BranchConflict(string Tip, string From, IReadOnlyList<strin
 /// </summary>
 public sealed record PointerConflict(string Path, string? Ours, string? Theirs)
 {
+    /// <summary>
+    /// The folder of the library behind the submodule, where it was opted in as the conflict was found; null otherwise,
+    /// as in a log written before this was recorded.
+    /// </summary>
+    public string? Library { get; init; }
+
+    /// <summary>
+    /// Why salon did not merge the two commits in <see cref="Library"/>, where the reason is not that their files
+    /// conflict: the commits the library lacked, or none where the merge bases record different pointers. Null otherwise,
+    /// as in a log written before this was recorded.
+    /// </summary>
+    public IReadOnlyList<string>? Lacks { get; init; }
+
     /// <summary>What is told of a conflict that holds pointers, which only a person merges.</summary>
     public static string Told(IReadOnlyList<PointerConflict> pointers, string ours, string theirs)
     {
         static string On(string? commit, string branch) => commit is null ? $"no pointer on {branch}" : $"commit {commit} on {branch}";
         var named = string.Join("; ", pointers.Select(p => $"`{p.Path}` has {On(p.Ours, ours)} and {On(p.Theirs, theirs)}"));
-        var two = pointers.Any(p => p is { Ours: not null, Theirs: not null });
+        var two = pointers.Where(p => p is { Ours: not null, Theirs: not null }).ToList();
+        var listed = two.Where(p => p.Library is not null).ToList();
+        var others = two.Where(p => p.Library is null).ToList();
         var one = pointers.Any(p => p.Ours is null || p.Theirs is null);
-        var merge = two
-            ? "Merge the two commits in the library's repository, push, and fetch into the submodule here. Where one commit already holds the other, it is that merge. "
-                + "A submodule that was never initialised needs `git submodule update --init <path>` first. Then merge the branches here by hand, with the pointer at the library's merge."
-            : "Merge the branches here by hand.";
-        return $"git could not merge a submodule's pointer: {named}. {merge}{(one ? " Where a side has no pointer, choose in that merge what the path holds." : "")}";
+
+        var steps = new List<string>();
+        foreach (var p in listed)
+        {
+            if (p.Lacks is { Count: > 0 } lacks)
+            {
+                steps.Add($"The library of `{p.Path}` lacks commit {string.Join(" and ", lacks)}, so salon did not merge: fetch into the library's folder, `{p.Library}`, first. "
+                    + "Salon merges the two commits itself once the folder has what it lacked, so the fetch may be all that is needed: retry a task then, and a plan's branch is tried again by itself. "
+                    + "Where they conflict there, merge them by hand as follows.");
+            }
+            else if (p.Lacks is not null)
+            {
+                steps.Add($"The merge bases record different commits of `{p.Path}`, so which side moved it cannot be told, and salon did not merge.");
+            }
+
+            steps.Add($"Merge the two commits of `{p.Path}` in its library, listed at `{p.Library}`, on a branch of your own there. "
+                + "Name them by their ids, as no branch there may show them. Nothing needs to be pushed.");
+        }
+
+        if (listed.Count > 0)
+        {
+            steps.Add("Where one commit already holds the other, git makes no merge: take the one that holds what both sides meant.");
+        }
+
+        if (others.Count > 0)
+        {
+            var of = listed.Count > 0 ? $"For {string.Join(" and ", others.Select(p => $"`{p.Path}`"))}: merge" : "Merge";
+            steps.Add($"{of} the two commits in the library's repository, push, and fetch into the submodule here. Where one commit already holds the other, it is that merge. "
+                + "A submodule that was never initialised needs `git submodule update --init <path>` first.");
+        }
+
+        steps.Add(two.Count > 0 ? "Then merge the branches here by hand, with the pointer at the library's merge." : "Merge the branches here by hand.");
+        if (listed.Count > 0)
+        {
+            steps.Add($"`git update-index --cacheinfo 160000,<the library's merge>,<path>` puts the pointer of {string.Join(" and ", listed.Select(p => $"`{p.Path}`"))} there, "
+                + "also where the submodule here has neither commit.");
+        }
+
+        return $"git could not merge a submodule's pointer: {named}. {string.Join(" ", steps)}{(one ? " Where a side has no pointer, choose in that merge what the path holds." : "")}";
     }
 
     /// <summary>

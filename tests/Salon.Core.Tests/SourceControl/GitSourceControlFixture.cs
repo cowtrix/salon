@@ -127,6 +127,12 @@ internal sealed class GitSourceControlFixture : ISourceControlFixture
     /// <summary>Every ref of a repository with the id it is at.</summary>
     public string Refs(string repositoryFolder) => Git(repositoryFolder, null, "for-each-ref", "--format=%(refname) %(objectname)");
 
+    /// <summary>Removes every object that nothing holds.</summary>
+    public void Gc(string repositoryFolder) => Git(repositoryFolder, null, "gc", "--quiet", "--prune=now");
+
+    /// <summary>A commit's parents, author and message.</summary>
+    public string Log(string repositoryFolder, string commit) => Git(repositoryFolder, null, "log", "-1", "--format=%P%n%an <%ae>%n%B", commit);
+
     public void Detach(string repositoryFolder) => Git(repositoryFolder, null, "checkout", "--quiet", "--detach");
 
     public void Checkout(string repositoryFolder, string branch) => Git(repositoryFolder, null, "checkout", "--quiet", branch);

@@ -101,6 +101,25 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
         return file.Exists ? $"{file.Length}:{file.LastWriteTimeUtc.Ticks}" : "";
     }
 
+    // Why sharedSubmodules keeps the merge of the two from being made; the merge is asked only while it does not resolve.
+    private static string? Refusal(IRepository repository, string tip, string from)
+    {
+        if (repository.GivenLibraries()?.Unresolved is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            repository.Conflicts(tip, from);
+            return null;
+        }
+        catch (UnresolvedLibrariesException e)
+        {
+            return e.Message;
+        }
+    }
+
     // What cannot be read holds nothing: the page then says less, never something untrue.
     private PlanHeldBy Held(IRepository repository, PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, string tip, string from, string? dataFolder, string? key)
     {
@@ -141,10 +160,18 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
             }
 
             var root = repository.MainRootFolder;
-            var others = new RunningTasks(root, sourceControl).Others("");
-            var config = ConfigLoader.Load(root);
-            var most = config.RunningOrDefault;
-            if (others.Running + others.Waiting.Count >= most)
+            // Without the configuration no place can be counted, and no step starts as it is; the rest is still told.
+            SalonConfig? config = null;
+            try
+            {
+                config = ConfigLoader.Load(root);
+            }
+            catch (SalonSetupException)
+            {
+            }
+
+            if (config is { RunningOrDefault: var most } && new RunningTasks(root, sourceControl).Others("") is var others
+                && others.Running + others.Waiting.Count >= most)
             {
                 held = held with { Full = most };
             }
@@ -162,10 +189,12 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
 
             // A step that starts on the branch as it is waits on no taking in.
             var unmet = false;
-            if (repository.CheckedOutBranch() == state.Branch && !branches.For(PlanLandings.Open(root, sourceControl), resources: null, dataFolder: null).HoldsAllOf(tip, from)
-                && !PlanSchedule.StartsAsItIs(state, onBranch, ready, after => outside.Holds(repository, tip, after, ref unmet), config.TakeInInterval, time.GetUtcNow()))
+            var checkedOut = repository.CheckedOutBranch() == state.Branch;
+            var unshared = Refusal(repository, tip, from);
+            if ((checkedOut || unshared is not null) && !branches.For(PlanLandings.Open(root, sourceControl), resources: null, dataFolder: null).HoldsAllOf(tip, from)
+                && !(config is not null && PlanSchedule.StartsAsItIs(state, onBranch, ready, after => outside.Holds(repository, tip, after, ref unmet), config.TakeInInterval, time.GetUtcNow())))
             {
-                held = held with { CheckedOut = true };
+                held = held with { CheckedOut = checkedOut, Unshared = unshared };
             }
         }
         catch (Exception e) when (e is SalonSetupException or SourceControlException or JsonException or IOException or UnauthorizedAccessException)

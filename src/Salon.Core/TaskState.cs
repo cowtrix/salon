@@ -366,6 +366,22 @@ public sealed record TaskState
     /// <summary>The commit the task started from, which bringing it up to date does not move.</summary>
     public string? StartCommit { get; init; }
 
+    /// <summary>The libraries the task was given at its start, as <see cref="TaskStarted.Libraries"/> records them.</summary>
+    public IReadOnlyList<TaskLibrary> Libraries { get; init; } = [];
+
+    /// <summary>The files of those libraries that the task's commits wrote, each once.</summary>
+    public ImmutableSortedSet<string> LibraryFiles { get; init; } = ImmutableSortedSet.Create<string>(StringComparer.Ordinal);
+
+    /// <summary>Those libraries whose pointer a commit of the task moved as itself, which committing files does not.</summary>
+    public ImmutableHashSet<string> MovedPointers { get; init; } = ImmutableHashSet.Create<string>(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The pointers that only salon has moved, by committing the files of a library. Their move is no change of the
+    /// task's to judge: <see cref="LibraryFiles"/> are.
+    /// </summary>
+    public IEnumerable<string> SalonsPointers => Libraries.Select(library => library.Path)
+        .Where(path => !MovedPointers.Contains(path) && LibraryFiles.Any(file => file.StartsWith(path + "/", StringComparison.Ordinal)));
+
     /// <summary>Since when the task has waited its turn to run, the repository having as many running as may; null when it does not wait.</summary>
     public DateTimeOffset? QueuedSince { get; init; }
 
@@ -424,6 +440,13 @@ public sealed record TaskState
 
     private TaskState NotWaitingToMerge() => this with { MergeWaitsFor = null, MergeWaitsSince = null };
 
+    // A commit's files name a library's files by their paths from the top, and its pointer only where that was moved itself.
+    private TaskState Wrote(IReadOnlyList<string>? files) => files is null || Libraries.Count == 0 ? this : this with
+    {
+        LibraryFiles = LibraryFiles.Union(files.Where(file => Libraries.Any(library => file.StartsWith(library.Path + "/", StringComparison.Ordinal)))),
+        MovedPointers = MovedPointers.Union(files.Where(file => Libraries.Any(library => file == library.Path))),
+    };
+
     public TaskState Apply(TaskEvent e)
     {
         var next = e switch
@@ -443,6 +466,7 @@ public sealed record TaskState
                 Specialist = x.Specialist,
                 PlanSteps = x.Steps ?? [],
                 Plan = x.Plan,
+                Libraries = x.Libraries ?? [],
                 Territory = x.Territory,
                 Mend = x.Mend,
                 Address = x.Address,
@@ -510,7 +534,7 @@ public sealed record TaskState
             FrictionReported x => this with { FrictionReports = FrictionReports.SetItem((x.StepId, x.Attempt), FrictionReports.GetValueOrDefault((x.StepId, x.Attempt)) + 1) },
             UsageReported x => Counting(x),
             DriverDied => this with { DiedSinceStep = true },
-            StepFinished x => this with
+            StepFinished x => Wrote(x.Commit is null ? null : x.Files) with
             {
                 DiedSinceStep = false,
                 CurrentStep = x.StepId,
@@ -531,7 +555,7 @@ public sealed record TaskState
                 PassedFrom = x.Succeeded && !x.Asking && Began.TryGetValue(x.StepId, out var began) ? PassedFrom.SetItem(x.StepId, began) : PassedFrom,
             },
             // Not finished, so nothing a finish settles changes; it waits to start from what was committed.
-            StepHeld x => this with
+            StepHeld x => Wrote(x.Files) with
             {
                 DiedSinceStep = false,
                 CurrentStep = x.StepId,
