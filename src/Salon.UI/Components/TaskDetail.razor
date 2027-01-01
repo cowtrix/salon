@@ -182,7 +182,7 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
 
                 @if (account is var (author, attempted))
                 {
-                    <AttemptReport @key="(task.TaskId, author.Step.Id, attempted.Number)" Kind="StepKind.Author" Attempt="attempted" Figures="ReportFigures.Of(task)"
+                    <AttemptReport @key="(task.TaskId, author.Step.Id, attempted.Number)" Repository="@task.Repository" Kind="StepKind.Author" Attempt="attempted" Figures="ReportFigures.Of(task)"
                                    Task="@(attempted.Number == author.Attempts[^1].Number ? task : null)" Message="@Message" OnMessage="OnMessage"
                                    OnOpenChanged="open => _readingReport = open ? (author.Step.Id, attempted.Number) : null" />
                 }
@@ -293,13 +293,13 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
             else if (!string.IsNullOrWhiteSpace(Whole.Description))
             {
                 <h3>Task description</h3>
-                <div class="task-description"><MarkdownText Text="@Whole.Description" /></div>
+                <div class="task-description"><MarkdownText Text="@Whole.Description" Repository="@Task.Repository" /></div>
             }
 
             @foreach (var (source, text) in Instructions)
             {
                 <h3>Plan step <code>@source</code></h3>
-                <div class="plan-instructions"><MarkdownText Text="@text" /></div>
+                <div class="plan-instructions"><MarkdownText Text="@text" Repository="@Task.Repository" /></div>
             }
 
             @if (!Unread && selected is { Step.RunsOnProvider: true })

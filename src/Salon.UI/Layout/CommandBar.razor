@@ -259,7 +259,9 @@
     }
     else if (_feed is not null && listener.Kind == NodeKind.Board)
     {
-        <BoardView @key="listener.Id" Id="@listener.Id" Commands="@(Parts.Paired ? null : Commands)" />
+        <CascadingValue TValue="OpenNode" Value="OpenLinked" IsFixed="true">
+            <BoardView @key="listener.Id" Id="@listener.Id" Commands="@(Parts.Paired ? null : Commands)" />
+        </CascadingValue>
     }
     else if (_feed is not null)
     {
@@ -269,7 +271,7 @@
             <OlderServerLine />
         }
         <CascadingValue TValue="ChangeDecided" Value="@((repository, plan) => _decided = (repository, plan))">
-            <CascadingValue TValue="OpenNode" Value="OpenLinked">
+            <CascadingValue TValue="OpenNode" Value="OpenLinked" IsFixed="true">
                 <ConversationView @key="listener.Id" Id="@listener.Id" Node="listener" Commands="Commands" Folder="@Tasks.Repositories.FirstOrDefault(r => r.Key == listener.Repository)?.Path" Docked="true" Writes="false"
                                   Asked="@(Session.ItemAsked is { } asked && asked.Agent == listener.Id ? asked.Item : null)" AskedShown="Session.ItemShown" />
             </CascadingValue>
@@ -628,9 +630,7 @@
 
     private void InColumn(string nodeId, bool leave)
     {
-        var path = PagePath;
-        // The pages with a column: each skin and a repository's own, but not a task at full width.
-        if (Skins.All.Any(s => s.Address == path) || path.Split('/') is ["r", _])
+        if (Skins.HasColumn(PagePath))
         {
             if (leave)
             {

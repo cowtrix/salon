@@ -7,7 +7,7 @@
             <span class="finding-title">@finding.Title <span class="muted">@from</span></span>
             @if (finding.Detail.Length > 0)
             {
-                <LongText Title="@finding.Title" Text="@finding.Detail" ClosedLabel="Detail" ClosedName="@($"Detail of {finding.Title}")" OnOpenChanged="OnOpenChanged" />
+                <LongText Title="@finding.Title" Text="@finding.Detail" ClosedLabel="Detail" ClosedName="@($"Detail of {finding.Title}")" Repository="@Repository" OnOpenChanged="OnOpenChanged" />
             }
         </li>
     }
@@ -17,6 +17,10 @@
 @code {
     [Parameter, EditorRequired]
     public IEnumerable<(Finding Finding, string From)> Findings { get; set; } = [];
+
+    /// <summary>As <see cref="MarkdownText.Repository"/>.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
 
     /// <summary>Further items of the list.</summary>
     [Parameter]

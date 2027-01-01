@@ -15,7 +15,7 @@
         <p class="fork">Change @number <WorkLink Repository="@change.Repository" Address="@change.Plan.ToString()" /></p>
         @if (change.Open)
         {
-            <div class="why"><LongText @key="(change.Plan, number)" Title="Reason" Text="@change.Why" /></div>
+            <div class="why"><LongText @key="(change.Plan, number)" Title="Reason" Text="@change.Why" Repository="@Repository" /></div>
             <pre class="output difference">@string.Join("\n", change.Difference.Select(StepTitles.Plain))</pre>
             @if (change.Budget > 0)
             {
@@ -74,6 +74,9 @@
 @code {
     [Parameter, EditorRequired]
     public ConversationItem Item { get; set; } = default!;
+
+    [CascadingParameter(Name = "Repository")]
+    private string? Repository { get; set; }
 
     [Parameter]
     public bool CanAnswer { get; set; }

@@ -181,6 +181,7 @@ public static class Scenes
         (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
         (new("waiting-proposals", "a Desk with one proposal waiting on other work and one held", false), WaitingProposals),
         (new("proposal-links", "a Desk whose proposals link to their work: a task, a plan, two plans rewritten, awaited work and an archived task", false), ProposalLinks),
+        (new("address-links", "a Desk whose messages hold each kind of address as a link, and those that stay text", false), AddressLinks),
         (new("questions", "threads and choices raised by agents", true), Questions),
         (new("desk-drafts", "the Desk's drafts: one open of each act, a replaced one, an ended one, and a fork whose option carries a draft", false), DeskDrafts),
         (new("sixty-finished", "a repository with sixty finished tasks", false), SixtyFinished),
@@ -971,6 +972,9 @@ public static class Scenes
         world.AddRepository("demo");
         var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Waiting),
+            Step("b", "**Gate: resumed exports.** The person tries a resumed export.", PlanStepState.Waiting, gate: true));
 
         string[] asked =
         [
@@ -1016,8 +1020,8 @@ public static class Scenes
             else
             {
                 var said = world.Say(desk, "Desk", i % 4 == 1
-                    ? string.Join("\n\n", Enumerable.Range(1, 2 + (i % 7)).Select(n => $"Part {n} of the account. {told[(i + n) % told.Length]} {told[(i + (3 * n)) % told.Length]}"))
-                    : told[i % told.Length]);
+                    ? string.Join("\n\n", Enumerable.Range(1, 2 + (i % 7)).Select(n => $"Part {n} of the account, on DEM-TK-1 for `DEM-PL-1a`. {told[(i + n) % told.Length]} {told[(i + (3 * n)) % told.Length]}"))
+                    : $"{told[i % told.Length]} See PL-1b.");
                 if (i % 47 == 4)
                 {
                     world.Draft(desk, new DraftItem($"d{i}", "demo", "main", DraftActs.Message, "the owner of DEM-PL-2",
@@ -1930,6 +1934,47 @@ public static class Scenes
         world.Propose(desk, "Desk", "Rewrite the page and webhook plans", "DEM-PR-4", Salon.UI.ProposalState.Approved, rewriter.TaskId, rewrites: "DEM-PL-2, DEM-PL-3");
         world.Propose(desk, "Desk", "Show a resumed export on the page", "DEM-PR-5", Salon.UI.ProposalState.Open);
         world.Propose(desk, "Desk", "Resume the export where it stopped", "DEM-PR-6", Salon.UI.ProposalState.Waiting, waits: [fix.Shortcode, "DEM-PR-5"]);
+    }
+
+    private static void AddressLinks(MockWorld world)
+    {
+        world.AddRepository("demo");
+        var desk = world.AddDesk("demo", "Waiting for the person.", NodeState.Waiting);
+        var archived = world.AddTask("demo", MockWorkflows.Reviewed, Want(4), Scripts.Of(MockWorkflows.Reviewed), 40, Minutes(90));
+        world.PutAway(archived);
+        world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(1), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3)));
+        world.AddPlan("demo", "The export may be resumed", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got, as DEM-TK-2 began.", PlanStepState.Waiting),
+            Step("b", "**Gate: resumed exports.** The person tries a resumed export.", PlanStepState.Waiting, gate: true));
+
+        world.Say(desk, "you", "Where has the export work got to?", mine: true);
+        world.Say(desk, "Desk", "DEM-TK-2 builds step DEM-PL-1a of DEM-PL-1. Its part DEM-PL-1a.2 comes next, and the gate DEM-PL-1b waits after it.");
+        world.Say(desk, "Desk", "In short: TK-2 builds PL-1a of PL-1, and `PL-1b` is the gate. DEM-TK-1 did the groundwork and is put away.");
+        world.Propose(desk, "Desk", "Show a resumed export on the page", "DEM-PR-1", Salon.UI.ProposalState.Open);
+        world.Addressed(desk, world.Offer(
+            desk,
+            "Desk",
+            "How should the export's record be kept?",
+            [
+                new("file", "A file of its own", "The record stands beside the export", "A move") { DraftId = "DEM-PR-4" },
+                new("row", "A row in the store", "The store holds the record", "A migration"),
+            ],
+            "file",
+            "It needs no migration.",
+            "A record that is lost starts the export again.",
+            proceedsMeanwhile: false), "DEM-PR-2");
+        DraftItem Item(string id, string target, string text) => new(id, "demo", "main", DraftActs.Message, target, text, MockWorld.Start, DraftState.Open);
+        world.Draft(desk, Item("DEM-PR-3", "the owner of DEM-PL-1", "Please say whether the old report writer may go."));
+        world.HoldDraft(Item("DEM-PR-4", "the owner of DEM-PL-1", "Keep the record in a file of its own."));
+        world.Say(desk, "Desk", "The proposal is DEM-PR-1, the choice DEM-PR-2, the draft DEM-PR-3, and the note the choice carries is DEM-PR-4.");
+        world.Say(desk, "Desk", """
+            These stay as written: DEM-TK-99 and `DEM-TK-99`, which salon does not know, PR-12, SAL-PL-1, `git show DEM-TK-2`,
+            docs/DEM-PL-1-exports.md and [the notes on DEM-TK-2](https://example.com/notes).
+
+            ```
+            git log --grep DEM-TK-2
+            ```
+            """);
     }
 
     private static void Questions(MockWorld world)

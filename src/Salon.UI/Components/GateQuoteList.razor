@@ -42,7 +42,7 @@
         }
         else if (!string.IsNullOrWhiteSpace(quote.Text))
         {
-            <div class="quoted"><LongText Title="@row.Name" Text="@quote.Text" /></div>
+            <div class="quoted"><LongText Title="@row.Name" Text="@quote.Text" Repository="@Repository" /></div>
         }
 
         @if (quote.Left > 0)
@@ -76,6 +76,10 @@
     private const string AccountOf = "account of ";
 
     private sealed record QuoteRow(GateQuote Quote, StepAddress? Step, string? Letter, string Title, string Address, string Name);
+
+    /// <summary>As <see cref="MarkdownText.Repository"/>, for what is quoted.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
 
     /// <summary>The plan the quotations are read at, whose steps are named by letter and title.</summary>
     [Parameter, EditorRequired]

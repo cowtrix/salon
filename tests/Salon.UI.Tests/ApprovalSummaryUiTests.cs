@@ -14,7 +14,7 @@ public class ApprovalSummaryUiTests : BunitContext
 
         public TaskView Light => Held.WithoutLogs();
 
-        public IReadOnlyList<RepositoryView> Repositories => [new(FakeFeed.Demo, FakeFeed.DemoPath)];
+        public IReadOnlyList<RepositoryView> Repositories => [new(FakeFeed.Demo, FakeFeed.DemoPath) { Prefix = "DEM" }];
 
         public string? Problem => null;
 
@@ -25,6 +25,9 @@ public class ApprovalSummaryUiTests : BunitContext
         public Task<TaskView?> WholeAsync(string repository, string taskId) => Task.FromResult<TaskView?>(Held);
 
         public Task<string?> ChangeAsync(string repository, string taskId) => Task.FromResult<string?>(null);
+
+        public Task<IReadOnlyList<LandingTask>?> LandingTasksAsync(string repository, Address plan, PlanLanding landing) =>
+            Task.FromResult<IReadOnlyList<LandingTask>?>([new("DEM-PL-1a", "DEM-TK-1", Held.TaskId)]);
 
         public Task<ChangeSize?> ChangeSizeAsync(string repository, string taskId) => Task.FromResult<ChangeSize?>(new ChangeSize(3, 40, 5));
 
@@ -126,6 +129,37 @@ public class ApprovalSummaryUiTests : BunitContext
         Assert.Empty(plan.QuerySelectorAll("p.plain"));
         Assert.Equal("last", plan.QuerySelector("h4 strong")!.TextContent);
         Assert.Contains("Step number 899 of the plan.", plan.TextContent);
+    }
+
+    [Fact]
+    public void An_address_in_the_plan_or_a_text_of_the_summary_is_a_link()
+    {
+        var whole = Samples.AtGate(description: "Follows DEM-TK-1.") with { Address = "DEM-TK-1", WritesPlan = "DEM-PL-1" };
+
+        var detail = Open(new GateFeed(whole) { Plan = new("docs/salon/plans/DEM-PL-1-a.md", "After TK-1.", "abcdef0123456789") });
+
+        var links = detail.FindAll(".approval-summary .work-link").Select(link => link.TextContent);
+        Assert.Equal(["TK-1", "DEM-TK-1"], links);
+    }
+
+    [Fact]
+    public void An_address_in_an_unsettled_findings_detail_is_a_link_at_a_tasks_gate_and_a_landing()
+    {
+        const string task = "20261125-0900-reviewed";
+        var events = Samples.ToTheGate(task).ToList();
+        events.InsertRange(events.FindIndex(e => e is StepFinished { StepId: "implement", Attempt: 3 }),
+            [new ReportSent { StepId = "implement", Attempt = 3, Verdict = ReportVerdict.Done, Findings = [new(FindingKind.FollowUp, "More to do", "After TK-1.")] }]);
+        var detail = Open(Samples.Build(task, [.. events]) with { Address = "DEM-TK-1" });
+        var landing = Render<LandingWork>(p => p.Add(x => x.Repository, FakeFeed.Demo)
+            .Add(x => x.Plan, new Address("DEM", Addresses.Plan, 1)).Add(x => x.Landing, new PlanLanding("b", "abcdef0123456789")));
+
+        foreach (var findings in new[] { detail.Find(".approval-summary .findings"), landing.Find(".findings") })
+        {
+            findings.QuerySelector(".long-open")!.Click();
+        }
+
+        Assert.Equal("TK-1", detail.Find("[role=dialog] .work-link").TextContent);
+        Assert.Equal("TK-1", landing.Find("[role=dialog] .work-link").TextContent);
     }
 
     [Fact]

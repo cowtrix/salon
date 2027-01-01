@@ -34,7 +34,7 @@ else
 @if (_unsettled.Count > 0)
 {
     <h4>Unsettled <span class="count">@_unsettled.Count</span></h4>
-    <FindingList Findings="_unsettled" />
+    <FindingList Findings="_unsettled" Repository="@Repository" />
 }
 
 @ChildContent

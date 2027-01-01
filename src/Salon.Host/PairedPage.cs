@@ -41,7 +41,8 @@ internal static class PairedPage
         own.SearchFigures,
         own.Feedback,
         paired: true,
-        notices: notices);
+        notices: notices,
+        tasks: own.Tasks);
 
     private static Task<CommandOutcome> Refused() => Task.FromResult(new CommandOutcome(false, Refusal));
 

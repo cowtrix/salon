@@ -284,6 +284,17 @@ public class DeskTabsTests : PlaneContext
         cut.WaitForAssertion(() => Assert.Equal(id, Session.Selected));
     }
 
+    [Fact]
+    public void An_address_in_a_note_on_the_Notes_tab_is_a_link()
+    {
+        var note = new DeskNoteEntry("f1", "facts", "After DEM-PL-1.", DateTimeOffset.UnixEpoch);
+        var cut = Desk("busy-desk", w => new NotesFeed(w, new DeskNotesView("Heading", [note])));
+
+        Choose(cut, "notes");
+
+        Assert.Equal("DEM-PL-1", cut.Find("aside.column .desk-notes .work-link").TextContent);
+    }
+
     private static void Choose(IRenderedComponent<TasksPage> cut, string tab) => cut.Find($"aside.column #desk-tab-{tab}").Click();
 
     private static List<string> Tabs(IRenderedComponent<TasksPage> cut) =>

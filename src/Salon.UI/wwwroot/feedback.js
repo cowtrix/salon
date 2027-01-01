@@ -572,9 +572,12 @@ function shortcode(element) {
 
     for (let near = element; near && near !== document.body && near !== document.documentElement; near = near.parentElement) {
         const badges = [...near.matches('code.address') ? [near] : near.querySelectorAll('code.address')]
-            .filter((badge) => badge.checkVisibility(VISIBLE));
+            // A text only mentions the addresses in it: such a badge names nothing but itself and its link.
+            .filter((badge) => badge.checkVisibility(VISIBLE)
+                && (badge === element || badge.closest('.work-link') === element || !badge.closest('.markdown')));
         if (badges.length) {
-            return only(badges.map((badge) => badge.textContent.trim()));
+            // A badge in a text may show a short form.
+            return only(badges.map((badge) => badge.dataset.address ?? badge.textContent.trim()));
         }
 
         // The page's frame is no thing around an element: what else it holds is not the element's.

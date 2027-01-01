@@ -161,6 +161,13 @@ SAL-PL-46 covers the clickable preview and its use at landings.
     3. The address is the selected node's own: pressing the badge selects its text and
        selects no node.
 
+    An address written in a message or other running text is the exception. The badge stands
+    inside a link and holds what the author wrote, so a short form such as `PL-34d` stays
+    `PL-34d`. One that salon does not know gets no badge: it is left as written, and a code
+    span stays code. The selected node's own address opens as any link does and does not
+    select its text. An archived task and a `PR` address have no node but have a place to
+    open, so each is a link all the same.
+
     A note's id is not a shortcode and gets no badge.
 
 ## Lists in a column

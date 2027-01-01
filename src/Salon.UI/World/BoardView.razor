@@ -110,7 +110,7 @@
         }
         else
         {
-            <MarkdownText Text="@post.Text" />
+            <MarkdownText Text="@post.Text" Repository="@World.World.Find(Id)?.Repository" />
         }
 
         <div class="board-facts muted">

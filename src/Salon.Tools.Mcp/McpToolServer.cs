@@ -760,6 +760,32 @@ internal sealed class StepToolCalls
         CancellationToken cancellationToken = default) =>
         Call(accessor, Desk.WithdrawDraft, [draft, reason], cancellationToken);
 
+    [McpServerTool(Name = Recommendable.Read)]
+    [Description("For a repository's Desk and its Specialists: says what waits for the user's approval at one target, gives what is needed to judge it, and gives the mark that `recommend` takes. Refused from anything else.")]
+    public static Task<string> ReadWaiting(
+        IHttpContextAccessor accessor,
+        [Description("The address of a task, a gate (for a plan's landing), a plan (for its approval or its waiting change) or a proposal, such as SAL-TK-4, SAL-PL-2c, SAL-PL-2 or SAL-PR-7.")] string target,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Recommendable.Read, [target], cancellationToken);
+
+    [McpServerTool(Name = Recommendable.Recommend)]
+    [Description("For a repository's Desk and its Specialists: records that you recommend the user approve what waits at a target. It approves nothing. Refused from anything else.")]
+    public static Task<string> Recommend(
+        IHttpContextAccessor accessor,
+        [Description("The target, as given to `read_waiting`.")] string target,
+        [Description("The mark `read_waiting` gave, copied unchanged.")] string mark,
+        [Description("Why you recommend approval: one line of at most 120 characters.")] string reason,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Recommendable.Recommend, [target, mark, reason], cancellationToken);
+
+    [McpServerTool(Name = Recommendable.Withdraw)]
+    [Description("For a repository's Desk and its Specialists: takes back your own recommendation of a target. Refused from anything else.")]
+    public static Task<string> WithdrawRecommendation(
+        IHttpContextAccessor accessor,
+        [Description("The target you recommended.")] string target,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, Recommendable.Withdraw, [target], cancellationToken);
+
     [McpServerTool(Name = Desk.NoActionNeeded)]
     [Description("For a repository's Desk: says that a matter salon told you of needs nothing from the user, and why. Refused from anything else.")]
     public static Task<string> NoActionNeeded(

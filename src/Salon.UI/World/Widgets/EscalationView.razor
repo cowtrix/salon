@@ -32,6 +32,9 @@ else if (Item.Widget is OfferWidget offer)
     [Parameter, EditorRequired]
     public ConversationItem Item { get; set; } = default!;
 
+    [CascadingParameter(Name = "Repository")]
+    private string? Repository { get; set; }
+
     [Parameter]
     public bool CanAnswer { get; set; }
 
@@ -84,7 +87,7 @@ else if (Item.Widget is OfferWidget offer)
             <p class="why">@offer.Line</p>
             @if (open && offer.Offer.Commit is null && step is { Human: true })
             {
-                <LongText Title="@($"Step {address}{letter}")" Text="@step.Text" />
+                <LongText Title="@($"Step {address}{letter}")" Text="@step.Text" Repository="@Repository" />
                 @if (step.Standing is { } standing)
                 {
                     <section class="step-failures" aria-label="Failures">

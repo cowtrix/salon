@@ -116,7 +116,7 @@
                         <h3>@(decision.Approved ? "Approved" : decision.SentBack ? "Sent back" : "Declined")@(decision.By.Length > 0 ? $" by {decision.By}" : "") at @Format.Time(decision.At)</h3>
                         @if (decision.Reason.Length > 0)
                         {
-                            <LongText @key="(Step.Step.Id, attempt.Number)" Title="Reason" Text="@decision.Reason" OnOpenChanged="Reading" />
+                            <LongText @key="(Step.Step.Id, attempt.Number)" Title="Reason" Text="@decision.Reason" Repository="@Repository" OnOpenChanged="Reading" />
                         }
                     </div>
                 }
@@ -141,7 +141,7 @@
             {
                 <div class="result @Format.Css(attempt)">
                     <h3>Result</h3>
-                    <LongText @key="(Step.Step.Id, attempt.Number)" Title="Result" Text="@attempt.Result" OnOpenChanged="Reading" />
+                    <LongText @key="(Step.Step.Id, attempt.Number)" Title="Result" Text="@attempt.Result" Repository="@Repository" OnOpenChanged="Reading" />
                 </div>
             }
 
@@ -337,7 +337,7 @@
 
     private RenderFragment Report(AttemptView attempt) => __builder =>
     {
-        <AttemptReport @key="(Step.Step.Id, attempt.Number)" Kind="Step.Step.Kind" Attempt="attempt" Task="@(attempt.Number == Step.Attempts[^1].Number ? Task : null)" Message="@Message" OnMessage="OnMessage" OnOpenChanged="Reading" />
+        <AttemptReport @key="(Step.Step.Id, attempt.Number)" Repository="@Repository" Kind="Step.Step.Kind" Attempt="attempt" Task="@(attempt.Number == Step.Attempts[^1].Number ? Task : null)" Message="@Message" OnMessage="OnMessage" OnOpenChanged="Reading" />
     };
 
     private static bool Urgent(AttemptView attempt) => !attempt.Held
@@ -447,7 +447,7 @@
                             {
                                 <li @key="at" class="said">
                                     <span class="when">@Format.Time(item.At)</span>
-                                    <div class="text"><MarkdownText Text="@item.Text" /></div>
+                                    <div class="text"><MarkdownText Text="@item.Text" Repository="@Repository" /></div>
                                 </li>
                             }
                         }

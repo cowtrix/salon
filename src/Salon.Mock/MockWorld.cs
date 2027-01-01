@@ -492,6 +492,30 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }
     }
 
+    public (string Agent, string Item)? Opens(string repository, string address)
+    {
+        lock (_gate)
+        {
+            bool Ours(KeyValuePair<string, List<DraftItem>> held) => held.Key.StartsWith($"{repository}/", StringComparison.Ordinal);
+            if (_drafts.Where(Ours).FirstOrDefault(c => c.Value.Any(d => d.Id == address)).Key is { } drafting)
+            {
+                return (drafting, address);
+            }
+
+            foreach (var (agent, items) in _said.Where(c => c.Key.StartsWith($"{repository}/", StringComparison.Ordinal)))
+            {
+                // A draft a fork's option still holds has no item of its own: the fork carries it.
+                if (items.FirstOrDefault(i => (i.Widget is ProposalWidget p && p.Address == address) || i.Id == address
+                    || (i.Widget is ChooseWidget fork && fork.Options.Any(o => o.DraftId == address))) is { } item)
+                {
+                    return (agent, item.Id);
+                }
+            }
+
+            return null;
+        }
+    }
+
     /// <summary>The made-up agents that have handed over and been told nothing since, so that they have no session.</summary>
     private readonly HashSet<string> _handedOver = new(StringComparer.Ordinal);
 
@@ -619,7 +643,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             return new CommandOutcome(false, $"'{folder}' is already listed.");
         }
 
-        _repositories.Add(new RepositoryView(Name(folder), folder));
+        _repositories.Add(new RepositoryView(Name(folder), folder) { Prefix = Prefix(Name(folder)) });
         return new CommandOutcome(true, "");
     });
 
@@ -1016,7 +1040,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         _folders.Add(folder);
         _folders.Add($"{folder}/src");
         _repositoryFolders.Add(folder);
-        _repositories.Add(new RepositoryView(key, folder));
+        _repositories.Add(new RepositoryView(key, folder) { Prefix = Prefix(key) });
     }
 
     /// <summary>A merge queue of the repository, head first, and what its head is doing.</summary>

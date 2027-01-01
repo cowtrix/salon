@@ -4,7 +4,7 @@
 
 @* One question's way to the passage it was about. The passage is read when the dialog opens and dropped when it closes. *@
 <div class="quote-source">
-    <LongText Title="Quoted source" ClosedLabel="@Label" Text="@(_read?.Passage?.Text ?? "")" OnOpenChanged="Opened">
+    <LongText Title="Quoted source" ClosedLabel="@Label" Text="@(_read?.Passage?.Text ?? "")" Repository="@World.World.Find(Id)?.Repository" OnOpenChanged="Opened">
         <Above>
             @if (_read?.Passage is { } passage)
             {

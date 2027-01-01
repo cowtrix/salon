@@ -638,7 +638,7 @@ public static class Desk
     /// <summary>The most characters of a status as a whole.</summary>
     public const int StatusLimit = 120_000;
 
-    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, SpecialistAgent.Withdraw, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, WithdrawDraft, NoActionNeeded, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [ListTasks, TaskStatus, StepEvidence, TaskChanges, ListFriction, ProposeTask, WithdrawProposal, Questions.Choose, SpecialistAgent.Withdraw, HandOver, Note, RepositoryState, PassUp, AddPlanBudget, ReadPlanChanges, DraftAct, WithdrawDraft, .. Recommendable.Tools, NoActionNeeded, SpecialistListening.Tool, AgentReports.Tool, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>The tools a Desk is offered beside <see cref="Tools"/> while its repository is named to read feedback.</summary>
     public static IReadOnlyList<string> FeedbackTools { get; } = [ListFeedback, ReadFeedback, MarkFeedback];
@@ -872,6 +872,10 @@ public static class Desk
             ["note"] = Note,
             ["repositoryState"] = RepositoryState,
             ["passUp"] = PassUp,
+            ["readWaiting"] = Recommendable.Read,
+            ["recommend"] = Recommendable.Recommend,
+            ["withdrawRecommendation"] = Recommendable.Withdraw,
+            ["reasonLimit"] = Recommendable.ReasonLimit.ToString(CultureInfo.InvariantCulture),
             ["lineLimit"] = $"{Escalations.LineLimit}",
             ["longestTitle"] = $"{Escalations.LongestTitle}",
             ["suggestion"] = Escalations.Suggesting(),

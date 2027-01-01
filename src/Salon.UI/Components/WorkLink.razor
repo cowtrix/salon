@@ -1,23 +1,35 @@
 @* The address of work, as a link to it: an item in its agent's conversation, or the node the world has for the task or
    the address, or an archived task's own page. Plain text where salon has none of these, so that a link never leads
    nowhere. *@
-@using Salon.Core
+@using Microsoft.JSInterop
 @implements IDisposable
 @inject WorldSession Session
-@inject ITaskFeed Tasks
-@inject IWorldFeed World
+@inject WorkIndex Index
+@inject NavigationManager Navigation
+@inject IJSRuntime Script
 
-@if (Agent is { } agent && Item is { } item)
+@if (_leads is { Agent: { } agent, Item: { } item })
 {
-    <button type="button" class="as-link work-link" @onclick="() => Session.ShowItem(agent, item)"><code class="address">@Address</code></button>
+    <button type="button" class="as-link work-link @InText" @onclick="() => ShowItem(agent, item)"><code class="address" data-address="@Whole">@Shown</code></button>
 }
-else if (NodeId() is { } node)
+else if (_leads.Node is { } node)
 {
-    <button type="button" class="as-link work-link" data-bar-details="@Session.Narrow" @onclick="() => OpenInColumn(node)"><code class="address">@Address</code></button>
+    <button type="button" class="as-link work-link @InText" data-bar-details="@_narrow" @onclick="() => PressNodeAsync(node)"><code class="address" data-address="@Whole">@Shown</code></button>
 }
-else if (ArchivedPage() is { } archivedAt)
+else if (_leads.Archived is { } archived)
 {
-    <a class="work-link" href="@archivedAt" data-bar-details="@Session.Narrow" @onclick="() => Open?.Invoke(null)"><code class="address">@Address</code></a>
+    <a class="work-link @InText" href="r/@Uri.EscapeDataString(Repository)/tasks/@Uri.EscapeDataString(archived)" data-bar-details="@_narrow" @onclick="PressArchived"><code class="address" data-address="@Whole">@Shown</code></a>
+}
+else if (Written is not null)
+{
+    if (Code)
+    {
+        <code>@Written</code>
+    }
+    else
+    {
+        @Written
+    }
 }
 else if (!OnlyAsNode)
 {
@@ -25,10 +37,24 @@ else if (!OnlyAsNode)
 }
 
 @code {
+    private WorkTarget _leads;
+    private bool _narrow;
+
     [Parameter, EditorRequired]
     public string Repository { get; set; } = "";
 
-    /// <summary>The text of the link, and what finds the node where <see cref="TaskId"/> is null.</summary>
+    /// <summary>
+    /// What the author of a running text wrote, where the link stands in one. It is the badge's text, and where salon
+    /// does not know the address it is left as written, with no badge.
+    /// </summary>
+    [Parameter]
+    public string? Written { get; set; }
+
+    /// <summary>Whether <see cref="Written"/> was a code span.</summary>
+    [Parameter]
+    public bool Code { get; set; }
+
+    /// <summary>The whole address. The badge's text where <see cref="Written"/> is null, and what finds the node where <see cref="TaskId"/> is.</summary>
     [Parameter, EditorRequired]
     public string Address { get; set; } = "";
 
@@ -48,52 +74,83 @@ else if (!OnlyAsNode)
     [CascadingParameter]
     private OpenNode? Open { get; set; }
 
+    [CascadingParameter]
+    private LinkPressed? Pressed { get; set; }
+
+    private string Shown => Written ?? Address;
+
+    // A short form's badge says which address it is, for what reads the badge rather than the text.
+    private string? Whole => Written is null ? null : Address;
+
+    private string? InText => Written is null ? null : "in-text";
+
     // The parameters are the same when a node arrives, so nothing above draws this again for it.
-    protected override void OnInitialized()
-    {
-        Session.Changed += OnChanged;
-        Tasks.Changed += OnChanged;
-        World.Changed += OnChanged;
-    }
+    protected override void OnInitialized() => Index.Changed += OnChanged;
 
-    public void Dispose()
-    {
-        Session.Changed -= OnChanged;
-        Tasks.Changed -= OnChanged;
-        World.Changed -= OnChanged;
-    }
+    protected override void OnParametersSet() => (_leads, _narrow) = (Leads(), Session.Narrow);
 
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose() => Index.Changed -= OnChanged;
 
-    private string? NodeId()
+    private WorkTarget Leads() =>
+        Agent is { } agent && Item is { } item ? new(Agent: agent, Item: item) : Index.Leads(Repository, Address, TaskId);
+
+    private void OnChanged() => _ = InvokeAsync(() =>
     {
-        if (TaskId is { } task)
+        var (leads, narrow) = (Leads(), Session.Narrow);
+        if (leads != _leads || narrow != _narrow)
         {
-            return World.World.Nodes.FirstOrDefault(n => n.Repository == Repository && n.Kind == NodeKind.Task && n.TaskId == task)?.Id;
+            (_leads, _narrow) = (leads, narrow);
+            StateHasChanged();
+        }
+    });
+
+    private Task ShowItem(string agent, string item)
+    {
+        // An agent with no conversation in the bar is shown as a node.
+        if (Session.World.Find(agent) is not { MayBeTalkedTo: true })
+        {
+            return PressNodeAsync(agent);
         }
 
-        // A part of a step has no node of its own: it is found in its step.
-        return Find(Address) ?? (Address.IndexOf('.') is var dot and > 0 ? Find(Address[..dot]) : null);
+        Pressed?.Invoke();
+        Session.ShowItem(agent, item);
+        return Task.CompletedTask;
     }
 
-    private string? Find(string address) =>
-        World.World.Nodes
-            .FirstOrDefault(n => n.Repository == Repository && n is { Kind: NodeKind.Task or NodeKind.Plan or NodeKind.PlanStep } && n.Address == address)?.Id;
-
-    private string? ArchivedPage() =>
-        TaskId is { } task && Tasks.Archived.Any(t => t.Repository == Repository && t.TaskId == task)
-            ? $"r/{Uri.EscapeDataString(Repository)}/tasks/{Uri.EscapeDataString(task)}"
-            : null;
-
-    private void OpenInColumn(string node)
+    private void PressArchived()
     {
+        Pressed?.Invoke();
+        Open?.Invoke(null);
+    }
+
+    private async Task PressNodeAsync(string node)
+    {
+        var fromDialog = Pressed is not null;
+        Pressed?.Invoke();
         if (Open is { } open)
         {
             open(node);
         }
-        else
+        else if (Skins.HasColumn(Navigation.ToBaseRelativePath(Navigation.Uri).Split('?')[0]))
         {
             Session.Select(node);
+        }
+        else
+        {
+            Navigation.NavigateTo($"{Skins.Default.Address}?at={Uri.EscapeDataString(node)}");
+        }
+
+        // The dialog that held the focus has gone with its link, so the focus goes to what the link opened.
+        if (fromDialog)
+        {
+            try
+            {
+                await using var bar = await Script.InvokeAsync<IJSObjectReference>("import", "./_content/Salon.UI/bar.js");
+                await bar.InvokeVoidAsync("back", new object[] { new[] { ".column > .back", "aside.column h2" } });
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException)
+            {
+            }
         }
     }
 }

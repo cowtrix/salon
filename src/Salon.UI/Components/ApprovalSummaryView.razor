@@ -26,7 +26,7 @@
             <article class="plan-document" aria-label="Plan document">
                 @foreach (var part in _parts)
                 {
-                    <MarkdownText Text="@part" />
+                    <MarkdownText Text="@part" Repository="@Repository" />
                 }
             </article>
         }
@@ -35,7 +35,7 @@
     @if (summary.Description.Length > 0)
     {
         <h3>Task</h3>
-        <LongText Title="Description" Text="@summary.Description" OnOpenChanged="OnOpenChanged" />
+        <LongText Title="Description" Text="@summary.Description" Repository="@Repository" OnOpenChanged="OnOpenChanged" />
     }
 
     <h3>Change</h3>
@@ -78,12 +78,12 @@
     @if (unsettled > 0)
     {
         <h3>Unsettled <span class="count">@unsettled</span></h3>
-        <FindingList Findings="summary.Unsettled.Select(found => (found.Finding, found.StepId))" OnOpenChanged="OnOpenChanged">
+        <FindingList Findings="summary.Unsettled.Select(found => (found.Finding, found.StepId))" Repository="@Repository" OnOpenChanged="OnOpenChanged">
             @foreach (var question in summary.OpenQuestions)
             {
                 <li class="awaiting">
                     <span class="finding-kind">Question</span>
-                    <span class="finding-title"><LongText Title="Question" Text="@Asked(question)" OnOpenChanged="OnOpenChanged" /></span>
+                    <span class="finding-title"><LongText Title="Question" Text="@Asked(question)" Repository="@Repository" OnOpenChanged="OnOpenChanged" /></span>
                 </li>
             }
         </FindingList>
@@ -173,7 +173,7 @@
         <p class="summary-said @css"><Icon Name="@icon" /><b>@attempt.StepId</b> <span>@word</span> <span class="muted">attempt @attempt.Number</span></p>
         @if (attempt.Result.Length > 0 && !(kind == StepKind.Verify && attempt is { Judgement: Judgement.Passed, Result: "pass" }))
         {
-            <LongText @key="(attempt.StepId, attempt.Number)" Title="Result" Text="@attempt.Result" OnOpenChanged="OnOpenChanged" />
+            <LongText @key="(attempt.StepId, attempt.Number)" Title="Result" Text="@attempt.Result" Repository="@Repository" OnOpenChanged="OnOpenChanged" />
         }
         @if (attempt.Findings.Count(finding => finding.Kind == FindingKind.Note) is > 0 and var notes)
         {

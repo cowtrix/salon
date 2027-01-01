@@ -746,6 +746,21 @@ public sealed class FeedbackScriptTests(ScriptFixture scripts)
     });
 
     [Fact]
+    public Task An_address_a_message_mentions_is_not_the_address_of_what_is_around_it() => RunAsync(async tab =>
+    {
+        await tab.EvaluateAsync("""
+            document.body.insertAdjacentHTML('beforeend', `<div style="position: fixed; inset: 0; background: #fff">
+              <div class="markdown" style="position: absolute; left: 110px; top: 120px"><span>It waits on</span> <button type="button" class="work-link"><code class="address" data-address="SAL-TK-7">TK-7</code></button></div>
+            </div>`);
+            """);
+        await AskAsync(tab, byKey: true);
+
+        await MarkAsync(tab, -300, -220);
+
+        Assert.Equal("span|\nbutton|SAL-TK-7", await ValueAsync(tab, "area.elements.map(e => `${e.tag}|${e.shortcode ?? ''}`).join('\\n')"));
+    });
+
+    [Fact]
     public Task A_small_rectangle_in_a_long_paragraph_takes_the_paragraph() => RunAsync(async tab =>
     {
         await tab.EvaluateAsync("""

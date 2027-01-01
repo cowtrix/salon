@@ -31,6 +31,11 @@ internal sealed class ChattyFeed : IWorldFeed
 
     public Conversation? Conversation(string id) => Conversations.GetValueOrDefault(id);
 
+    /// <summary>What the feed answers a <c>PR</c> address opens.</summary>
+    public Dictionary<string, (string Agent, string Item)> Opened { get; } = [];
+
+    public (string Agent, string Item)? Opens(string repository, string address) => Opened.TryGetValue(address, out var item) ? item : null;
+
     /// <summary>What the feed answers for the origins of a quotation, and what it was asked about.</summary>
     public QuoteEvidence? Came { get; set; }
 

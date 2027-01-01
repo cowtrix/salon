@@ -5,7 +5,7 @@
 <div class="result @css">
     <AgentReport Verdict="@verdict" Icon="@icon" Figures="Figures ?? Of(Attempt)" Findings="Attempt.Report"
                  Account="@(Kind == StepKind.Verify && Attempt is { Succeeded: true, Result: "pass" } ? "" : Attempt.Result)"
-                 AccountClosed="@(!Unjudged && Attempt.Report is { Count: > 0 })" OnOpenChanged="OnOpenChanged" />
+                 AccountClosed="@(!Unjudged && Attempt.Report is { Count: > 0 })" OnOpenChanged="OnOpenChanged" Repository="@Repository" />
     @if (Task is not null && Attempt.Suggestion is { } suggestion && Acts.OfSuggestion(suggestion.Act) is not null)
     {
         <p class="suggest-reason"><b>Suggested</b> @suggestion.Act: @suggestion.Reason
@@ -21,6 +21,10 @@
     /// <summary>The task the report is of, where it is the latest attempt of its step and so may still be acted on; null draws no suggested act.</summary>
     [Parameter]
     public TaskView? Task { get; set; }
+
+    /// <summary>As <see cref="MarkdownText.Repository"/>.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
 
     [Parameter]
     public string? Message { get; set; }

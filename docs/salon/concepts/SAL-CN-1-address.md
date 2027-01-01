@@ -35,6 +35,23 @@ world holds a node with that address, pressing the badge selects it. Where it ho
 badge is a plain mark. On the selected node's own address, pressing the badge selects its
 text. The rule is 19 of `docs/salon/styles/visual.md`.
 
+In the text of a message or of anything else an agent wrote for the person, the page links an
+address of the text's own repository:
+
+- a `TK`, `PL` or `PR` address, and a plan's step or part (`SAL-PL-1a`, `SAL-PL-1a.2`);
+- the short forms of `PL` and `TK`, without the prefix (`PL-34`, `PL-34d`, `TK-7`). `PR-12`
+  stays text, because it is the usual way to write a pull request.
+
+It links one in plain text, and a code span that is exactly one address. It links nothing in a
+code block or in an existing web link, nothing inside a longer word, a path, a branch name or a
+file name, and no other repository's address. The badge stands inside the link and holds what
+was written. One salon does not know is left as written.
+
+Some links open what is no node. An archived task's address opens the task's page. A `PR`
+address opens the proposal, fork or draft in its agent's conversation; the draft of a fork's
+option not yet taken has no item of its own, so it opens the fork. A part of a step opens its
+step.
+
 ## Parts beneath a thing
 
 The page addresses a part of a task beneath it, after a slash:

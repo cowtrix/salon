@@ -657,6 +657,17 @@ The conversation's log keeps, with the question, the repository key, the checkou
 
 Where another checkout takes the repository's key, its Desk is told neither the question nor what the earlier Desk said after it. It begins a new session if the one held was told of the passage. The page and `salon desk` show it neither, and the page opens no source of theirs. The same holds for a proposal or a fork put in a session told of a passage, and for salon's line on what became of it. They show on no sign and in no count. No answer to one is taken, also from a page drawn before, and the Desk may propose the same steps again. All of this holds too while salon cannot tell which checkout has the key. The first checkout sees them again, and may answer, once it holds the key.
 
+## A recommendation of approval
+
+The Desk and each Specialist have three tools: `read_waiting`, `recommend` and
+`withdraw_recommendation`. No plan's owner and no task's step is offered them. `read_waiting`,
+given an address, answers with what is needed to judge the thing that waits there and with its
+mark. `recommend` takes the address, the mark and a reason. The log of the caller's conversation
+records `RecommendationMade`, or `RecommendationWithdrawn` for `withdraw_recommendation`. Neither
+record decides anything or gives a turn. "Recommendations" in
+[the gate](../concepts/SAL-CN-10-gate.md) says what can be recommended, who is refused what and
+when a recommendation lapses.
+
 ## A draft from the Desk
 
 A draft is a text the Desk wrote for one act on one target, so that the person can send it
@@ -1218,8 +1229,9 @@ with nothing to merge or confirm (anything but one emoji is refused),
 `propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan), `ask_change` for
 [a change to a plan that is running](#a-specialist-asks-for-a-change), `hand_over`, which it may
 call only when you [ask it to hand over](#the-server), where its grant has `samples`,
-`landed_changes` for [samples of landed work](#samples-of-landed-work), and, where its grant reads
-them, the tools for [feedback and friction](#what-a-specialist-reads);
+`landed_changes` for [samples of landed work](#samples-of-landed-work), `read_waiting`, `recommend`
+and `withdraw_recommendation` for [a recommendation of approval](#a-recommendation-of-approval), and,
+where its grant reads them, the tools for [feedback and friction](#what-a-specialist-reads);
 it reads the main checkout with the provider's file tools, and the branch of a plan or task with
 [the branch tools](#reading-another-branch).
 

@@ -154,7 +154,7 @@ public class FolderTaskFeedTests
         Assert.True(feed.Open());
 
         var checkout = Salon.Engine.GateSources.CheckoutOf(Path.GetFullPath(repo.Root));
-        Assert.Equal([new RepositoryView(repo.Key(), Path.GetFullPath(repo.Root)) { Checkout = checkout }], feed.Repositories);
+        Assert.Equal([new RepositoryView(repo.Key(), Path.GetFullPath(repo.Root)) { Checkout = checkout, Prefix = "TST" }], feed.Repositories);
         Assert.Equal(["a-newest", "m-middle", "z-oldest"], feed.Tasks.Select(r => r.TaskId));
         Assert.Equal([TaskOutcome.AwaitingGate, TaskOutcome.Escalated, TaskOutcome.AwaitingGate], feed.Tasks.Select(r => r.Outcome));
         Assert.Equal("the description", feed.Find("a-newest")!.Description);

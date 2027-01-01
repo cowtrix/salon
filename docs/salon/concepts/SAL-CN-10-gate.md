@@ -110,6 +110,65 @@ The findings of a gate also include, for each step it waits on that lists its fi
 item (SAL-CN-7), each file the step's task changed that the step did not list, whatever the
 gate's `Read:` lines are. The plan's own document is not counted. No step is refused for it.
 
+## Recommendations
+
+The Desk and a Specialist can record that they recommend approval of something that waits on the
+user. It is advice. It approves, starts, merges and sends nothing, gives no one a turn and makes
+nothing count as waiting. The user decides as before. Where there is no recommendation, that says
+nothing for or against. A plan's owner and the agent of a task's step cannot give one.
+
+The agent first reads the thing with `read_waiting`, which gives a mark. It then calls
+`recommend` with that mark and a reason of one line, at most 120 characters. The call is refused
+where the mark is no longer the mark of what waits. The record is kept in the log of the agent's
+conversation, with the checkout it was made in. A later recommendation of the same thing by the
+same agent replaces its earlier one. `withdraw_recommendation` takes back only the caller's own.
+
+Five things can be recommended. Each recommendation holds for what stood when it was made.
+
+- A task at a gate, named by the task's address. It holds for the gate as it was opened, and the
+  commit of the task's branch.
+- A landing, named by the gate's address. It holds for the landing's gate and commit.
+- A plan not yet approved, named by the plan's address. It holds for the text of the plan's
+  document. A byte order mark and the kind of line end do not count.
+- A change to a running plan, named by the plan's address. It holds for the change's number.
+- A proposal, named by its `PR` address. It holds for that proposal.
+
+These do not wait on the user, so they cannot be recommended:
+
+- A task whose gate goes to the Desk, and a task at its final gate whose summary is not yet
+  recorded.
+- A landing that is approved and being merged.
+- A plan that is finished or declined. Where only a landing of a running plan waits, the gate's
+  address names it.
+- A proposal that is being approved. A fork or a draft is not a proposal here.
+
+Who is refused:
+
+- Neither the Desk nor a Specialist recommends its own proposal.
+- The Desk does not recommend a task that it started.
+- A Specialist does not recommend a task that it proposed or that runs as its own.
+- A Specialist does not recommend approval of a plan that carries its `Specialist:` line, nor a
+  change that it asked for. It may recommend that plan's landings and its other changes.
+
+A recommendation of another checkout does not count here. One that counts is in one of three
+states. salon works the state out from what stands now and records no end.
+
+- **Current**: the thing waits and is what was recommended.
+- **Stale**: the thing still waits, but it has changed. The task's gate was opened again or its
+  branch has a new commit, the landing has a new commit, the plan's document changed, or another
+  change waits.
+- **Over**: the thing no longer waits.
+
+So where a failed recheck takes a landing away, and a pass shows the same gate and commit again,
+the recommendation is current again.
+
+A task's branch can move while its gate waits, without the gate being opened again. salon commits
+the task's summary after it opens the final gate. A reply to a question can be committed to the
+task's branch. A commit can also be made by hand. So a recommendation of a task holds for the
+commit too. A task at its final gate does not count as waiting until its summary is recorded. salon
+does not record a commit made by hand: `read_waiting` and `recommend` treat such a task as not
+waiting, and a decision on it is refused.
+
 ## What a landing shows
 
 The landing's section, on the plan and on the gate's step, shows in this order: the gate's

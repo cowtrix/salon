@@ -609,6 +609,12 @@ public interface IWorldFeed
     Conversation? Conversation(string id);
 
     /// <summary>
+    /// Where a proposal's address leads: the agent whose conversation has the proposal, fork or draft, and the item's id
+    /// there. A draft that a fork's option carries leads to the fork until the option is taken. Null where none has it.
+    /// </summary>
+    (string Agent, string Item)? Opens(string repository, string address) => null;
+
+    /// <summary>
     /// The recorded passage a question of a conversation was about, read anew at each call, or why it cannot be read.
     /// The question is named by its number; which passage it was about is the conversation's own record. Null where
     /// the conversation has no such question. Reading it writes nothing.

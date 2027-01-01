@@ -388,6 +388,7 @@ public static class HostApp
         builder.Services.AddScoped<WorldSession>();
         builder.Services.AddScoped<SentMoves>();
         builder.Services.AddScoped<OptionalParts>();
+        builder.Services.AddScoped<Salon.UI.Components.WorkIndex>();
         register(builder.Services);
         if (reach is not null)
         {

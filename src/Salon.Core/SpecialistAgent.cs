@@ -30,7 +30,7 @@ public static class SpecialistAgent
     /// <summary>Sets the emoji that stands for it on the page.</summary>
     public const string SetIcon = "set_icon";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, SetIcon, Desk.HandOver, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, SetIcon, Desk.HandOver, .. Recommendable.Tools, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>What <see cref="StartTask"/> answers where it starts no task because of posts on the project board.</summary>
     /// <param name="posts">The posts, as a turn is told them.</param>
@@ -116,6 +116,10 @@ public static class SpecialistAgent
             ["proposeTool"] = ProposePlan,
             ["askChangeTool"] = PlanRequests.Ask,
             ["iconTool"] = SetIcon,
+            ["readWaiting"] = Recommendable.Read,
+            ["recommend"] = Recommendable.Recommend,
+            ["withdrawRecommendation"] = Recommendable.Withdraw,
+            ["reasonLimit"] = Recommendable.ReasonLimit.ToString(System.Globalization.CultureInfo.InvariantCulture),
             ["icon"] = icon is null ? "You have set no icon, so the page shows the first letter of your name." : $"Your icon is set to {icon}.",
             ["plans"] = plans.Count == 0
                 ? "No committed plan has your line yet."

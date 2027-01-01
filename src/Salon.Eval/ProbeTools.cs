@@ -20,7 +20,7 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
     /// </summary>
     public static IReadOnlyList<string> Reading { get; } =
     [
-        Desk.ListTasks, Desk.TaskStatus, Desk.StepEvidence, Desk.TaskChanges, Desk.ListFriction, Desk.ListFeedback, Desk.ReadFeedback, Desk.RepositoryState, Desk.ReadPlanChanges,
+        Desk.ListTasks, Desk.TaskStatus, Desk.StepEvidence, Desk.TaskChanges, Desk.ListFriction, Desk.ListFeedback, Desk.ReadFeedback, Desk.RepositoryState, Desk.ReadPlanChanges, Recommendable.Read,
         ToolCommands.Build, ToolCommands.Test, ToolCommands.RunCheck, ToolCommands.Report, ToolCommands.Look, Rights.FetchTool, Rights.SearchTool, Rights.ReadLogTool,
         Rights.ReadSourcesTool, AgentReports.Tool, SpecialistAgent.OwnTasks, SpecialistAgent.SetIcon, .. ToolCommands.FileReaders, ToolCommands.EditFile, .. BranchTools.All,
     ];

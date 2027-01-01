@@ -60,6 +60,7 @@ public sealed class SpecialistRoom
     private readonly TimeProvider _time;
     private readonly SpecialistListeners _listeners;
     private readonly IRepository _repository;
+    private readonly ISourceControl _sourceControl;
     private readonly SpecialistDispatch _dispatch;
 
     private readonly string _dataFolder;
@@ -113,6 +114,7 @@ public sealed class SpecialistRoom
         var checkout = opened.MainRootFolder;
         _listeners = new SpecialistListeners(dataFolder, time);
         _repository = opened;
+        _sourceControl = sourceControl;
         var feedback = new FeedbackStore(dataFolder, time);
         _reading = new RoomReading(
             TaskArchive.OfMain(opened), feedback, new FeedbackStanding(feedback, lastCommit, landedWork),
@@ -507,6 +509,12 @@ public sealed class SpecialistRoom
             {
                 var (done, why) = ForkAnswers.Withdraw(host, room.Settings, new ForkWithdrawn { Id = select[0], By = ForkWithdrawn.Specialist, Reason = select[1] });
                 return done ? new("Withdrawn. It no longer waits on the user.", null) : Refused(why);
+            }
+
+            if (Recommendable.Tools.Contains(tool))
+            {
+                return new RoomRecommending(TaskArchive.OfMain(room._repository), room._sourceControl, room._config, room._dataFolder, room._repositoryKey, room.Name)
+                    .Call(tool, select, e => host.Record(room.Settings, e));
             }
 
             return tool switch

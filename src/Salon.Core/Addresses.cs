@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Salon.Core;
 
@@ -87,9 +88,49 @@ public static class StepLetters
     public static string Next(IEnumerable<string> used) => At(used.Select(Index).DefaultIfEmpty(0).Max() + 1);
 }
 
+/// <summary>An address as a text writes it: where it stands there, and the address it means, in full.</summary>
+public readonly record struct Mention(int Start, int Length, string Address);
+
 /// <summary>What is and is not an address. Nothing here knows what any kind is, but that a plan has steps.</summary>
-public static class Addresses
+public static partial class Addresses
 {
+    // Not inside a longer word, a path, a branch or a file name: nothing that joins words stands before or after.
+    // The prefix may be left out of a task's and a plan's address only, since PR-12 is how a pull request is written.
+    [GeneratedRegex(@"(?<![\p{L}\p{Nd}_\-/\\#]|[\p{L}\p{Nd}_]\.)(?:(?<prefix>[A-Z0-9]{3})-(?:TK|PL|PR)|TK|PL)-[0-9]+(?:[a-z][a-z0-9]*(?:\.[1-9][0-9]?)?)?(?![\p{L}\p{Nd}_\-/\\]|\.[\p{L}\p{Nd}_])")]
+    private static partial Regex Written();
+
+    /// <summary>
+    /// The addresses of tasks, plans, plan steps and proposals that a text mentions, in the repository whose prefix
+    /// is given. A short form, <c>PL-34d</c> or <c>TK-7</c>, means that repository's. Another repository's address
+    /// is not found, nor is one inside a URL.
+    /// </summary>
+    public static IReadOnlyList<Mention> In(string text, string prefix)
+    {
+        List<Mention>? found = null;
+        foreach (Match match in Written().Matches(text))
+        {
+            var given = match.Groups["prefix"];
+            if (given.Success && given.Value != prefix)
+            {
+                continue;
+            }
+
+            var from = match.Index;
+            while (from > 0 && !char.IsWhiteSpace(text[from - 1]))
+            {
+                from--;
+            }
+
+            if (!text.AsSpan(from, match.Index - from).Contains("://", StringComparison.Ordinal)
+                && ParseAfter(given.Success ? match.Value : $"{prefix}-{match.Value}") is { } read)
+            {
+                (found ??= []).Add(new Mention(match.Index, match.Length, read.ToString()));
+            }
+        }
+
+        return found ?? (IReadOnlyList<Mention>)[];
+    }
+
     /// <summary>The kind of a request made to salon.</summary>
     public const string Task = "TK";
 

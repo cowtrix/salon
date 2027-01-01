@@ -8,5 +8,5 @@ namespace Salon.UI.Tests;
 /// </summary>
 public class BunitContext : Bunit.BunitContext
 {
-    public BunitContext() => Services.AddSingleton<SentMoves>().AddScoped<OptionalParts>();
+    public BunitContext() => Services.AddSingleton<SentMoves>().AddScoped<OptionalParts>().AddScoped<Components.WorkIndex>();
 }

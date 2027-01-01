@@ -536,13 +536,13 @@ public sealed class DeskRoom
                 : BranchTools.All.Contains(tool) ? room._branches.Call(tool, select, cancellationToken)
                 : Carry(tool, select);
             if (tool is Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ListFeedback or Desk.ReadFeedback
-                    or BranchTools.Read or BranchTools.Search && !result.Refused)
+                    or Recommendable.Read or BranchTools.Read or BranchTools.Search && !result.Refused)
             {
                 // Without the margin of its quoted lines, so that words copied across them are still known.
                 room.Remember(Squeezed(tool switch
                 {
                     Desk.StepEvidence => result.Text.Replace("\n    | ", "\n"),
-                    Desk.ListFriction or Desk.ListFeedback or Desk.ReadFeedback => result.Text.Replace("\n  > ", "\n").Replace("\n  >\n", "\n\n"),
+                    Desk.ListFriction or Desk.ListFeedback or Desk.ReadFeedback or Recommendable.Read => result.Text.Replace("\n  > ", "\n").Replace("\n  >\n", "\n\n"),
                     _ => result.Text,
                 }));
             }
@@ -903,6 +903,9 @@ public sealed class DeskRoom
                 Desk.WithdrawDraft when select is [{ } draft, { } reason] => WithdrawDraft(draft, reason),
                 Desk.NoActionNeeded when select is [{ } why] => ConfirmNoAction(why),
                 AgentReports.Tool => host.Report(room.Settings, select),
+                Recommendable.Read or Recommendable.Recommend or Recommendable.Withdraw =>
+                    new RoomRecommending(room._archive, room._sourceControl, room._config, room._dataFolder, room.Repository, specialist: null)
+                        .Call(tool, select, e => host.Record(room.Settings, e)),
                 SpecialistListening.Tool when select.Count == 6 => Listeners(select),
                 SpecialistListening.Tool or Desk.NoActionNeeded or Desk.DraftAct or Desk.ReadPlanChanges or Desk.AddPlanBudget or Desk.PassUp or Desk.RepositoryState or Desk.TaskStatus or Desk.StepEvidence or Desk.TaskChanges or Desk.ListFriction or Desk.ListFeedback or Desk.ReadFeedback or Desk.MarkFeedback or Desk.ProposeTask or Desk.WithdrawProposal or Desk.WithdrawDraft or Questions.Choose or SpecialistAgent.Withdraw or Desk.HandOver or Desk.Note => Refused("That is not how this tool is called."),
                 _ => Refused($"There is no tool called '{(tool.Length <= 40 ? tool : tool[..40])}'."),

@@ -68,7 +68,7 @@
                             @InsideBadge(above.WaitsInside)
                             @if (above.Text is { Length: > 0 } brief)
                             {
-                                <LongText @key="above.Id" Title="Step" Text="@brief" ClosedLabel="Brief" />
+                                <LongText @key="above.Id" Title="Step" Text="@brief" ClosedLabel="Brief" Repository="@above.Repository" />
                             }
                         }
                         else
@@ -420,7 +420,7 @@
                         </ul>
                             break;
                         case "notes":
-                            <DeskNotesPanel Notes="deskNotes!" />
+                            <DeskNotesPanel Notes="deskNotes!" Repository="@node.Repository" />
                             break;
                         case "commits":
                             <CommitHistory Commits="commits" Session="Session" Repository="@node.Repository" />
@@ -497,7 +497,7 @@
                     else if (ownerNote.Text is { } noteText)
                     {
                         <div class="about">
-                            <LongText @key="node.Id" Title="Notes for the owner" Text="@noteText" ClosedLabel="Notes for the owner" />
+                            <LongText @key="node.Id" Title="Notes for the owner" Text="@noteText" ClosedLabel="Notes for the owner" Repository="@node.Repository" />
                         </div>
                     }
                 }
@@ -736,11 +736,11 @@
                             <div class="about-escalation">
                                 @if (escalation.Title.Length > 0)
                                 {
-                                    <LongText Title="@escalation.Title" Text="@escalation.Text" ClosedLabel="Details" />
+                                    <LongText Title="@escalation.Title" Text="@escalation.Text" ClosedLabel="Details" Repository="@node.Repository" />
                                 }
                                 else
                                 {
-                                    <LongText Title="Escalation" Text="@escalation.Text" />
+                                    <LongText Title="Escalation" Text="@escalation.Text" Repository="@node.Repository" />
                                 }
                             </div>
                         </li>
@@ -755,7 +755,7 @@
     {
         @if (withText && StepTitles.Beneath(node.Text ?? "") is { Length: > 0 } beneath)
         {
-            <div class="step-text"><LongText @key="node.Id" Title="Step" Text="@beneath" /></div>
+            <div class="step-text"><LongText @key="node.Id" Title="Step" Text="@beneath" Repository="@node.Repository" /></div>
         }
 
         @if (node.Marks.Count > 0)

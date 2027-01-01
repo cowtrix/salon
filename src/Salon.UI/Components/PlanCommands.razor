@@ -173,7 +173,7 @@
                 <h3>Landing at gate @landing.Gate @StepTitles.Of(landing.Text)</h3>
                 @if (StepTitles.Beneath(landing.Text) is { Length: > 0 } beneath)
                 {
-                    <LongText @key="(address, landing.Gate, landing.Commit)" Title="Landing" Text="@beneath" />
+                    <LongText @key="(address, landing.Gate, landing.Commit)" Title="Landing" Text="@beneath" Repository="@Plan.Repository" />
                 }
             }
             else
@@ -181,7 +181,7 @@
                 <h3>Landing</h3>
             }
 
-            <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' PlanAddress="address" Steps="plan.Steps" Quotes="landing.Quotes"
+            <GateQuoteList @key='(address, landing.Gate, landing.Commit, "quotes")' PlanAddress="address" Repository="@Plan.Repository" Steps="plan.Steps" Quotes="landing.Quotes"
                            Reference="Questions is not null && landing is { Waits: true, Approved: false } ? position => landing.ReferenceTo(repository, address, position) : null"
                            OnAsk="(about, source) => Questions?.Ask(about, source, From)" Evidence="EvidenceOf(landing)" />
 

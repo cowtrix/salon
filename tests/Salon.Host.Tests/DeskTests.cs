@@ -1633,6 +1633,23 @@ public class DeskFeedTests : IDisposable
     }
 
     [Fact]
+    public void A_PR_address_opens_its_item_and_an_untaken_options_draft_opens_its_fork()
+    {
+        var (_, desks, key) = Feed();
+        var host = new ConversationHost(provider: null, TimeProvider.System);
+        var s = Settings(key);
+        host.Record(s, new TaskProposed { Id = "TST-PR-1", Name = "Fix", Description = "d", Workflow = "direct" });
+        var draft = new OptionDraft(DraftActs.Message, "the owner of TST-PL-1", "Split it.") { Id = "TST-PR-3" };
+        host.Record(s, new ForkPut { Id = "TST-PR-2", Fork = "Which way?", Options = [new ForkOption("a", "Split it", "Two tasks", "Low") { Draft = draft }, new ForkOption("b", "Keep it whole", "One task", "Medium")] });
+        desks.Refresh();
+        var desk = WorldView.DeskNodeId(key);
+
+        Assert.Equal((desk, "TST-PR-1"), desks.Opens(key, "TST-PR-1"));
+        Assert.Equal((desk, "TST-PR-2"), desks.Opens(key, "TST-PR-3"));
+        Assert.Null(desks.Opens(key, "TST-PR-4"));
+    }
+
+    [Fact]
     public void A_proposal_says_where_its_task_the_plan_it_writes_and_what_it_awaits_are_opened()
     {
         var archive = new ArchivedTasks(_data);

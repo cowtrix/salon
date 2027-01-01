@@ -12,7 +12,7 @@
                 <li @key="note.Id">
                     <code class="note-id">@note.Id</code>
                     <time class="muted" datetime="@note.At.ToString("o")">@Format.Day(note.At)</time>
-                    <LongText Text="@note.Text" Title="@($"Desk note {note.Id} · {note.Section} · {Format.Day(note.At)}")" />
+                    <LongText Text="@note.Text" Title="@($"Desk note {note.Id} · {note.Section} · {Format.Day(note.At)}")" Repository="@Repository" />
                 </li>
             }
         </ul>
@@ -22,6 +22,10 @@
 @code {
     [Parameter, EditorRequired]
     public DeskNotesView Notes { get; set; } = default!;
+
+    /// <summary>As <see cref="Components.MarkdownText.Repository"/>.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
 
     // The sections in the order they are shown; one with no entry is left out.
     private IEnumerable<string> Sections =>

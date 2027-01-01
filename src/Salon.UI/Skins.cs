@@ -15,6 +15,12 @@ public static class Skins
 
     public static Skin Find(string? name) => All.FirstOrDefault(s => s.Name == name) ?? Default;
 
+    /// <summary>
+    /// Whether the page at a path, with no query, has a column: each skin and a repository's own, but not a task at
+    /// full width. "/" only leads on to a skin.
+    /// </summary>
+    public static bool HasColumn(string path) => path.Length == 0 || All.Any(s => s.Address == path) || path.Split('/') is ["r", _];
+
     /// <summary>The name stored in this browser; null when there is none or storage cannot be read.</summary>
     public static async Task<string?> ChosenAsync(IJSRuntime script)
     {

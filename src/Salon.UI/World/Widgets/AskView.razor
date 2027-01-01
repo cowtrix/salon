@@ -46,7 +46,7 @@
         <p class="ask-question">@ask.Question</p>
         @if (open && ask.Background.Length > 0)
         {
-            <div class="background"><LongText @key="Item.Id" Title="Background" Text="@ask.Background" /></div>
+            <div class="background"><LongText @key="Item.Id" Title="Background" Text="@ask.Background" Repository="@Repository" /></div>
         }
         @if (ask.Blocks.Length > 0)
         {
@@ -130,6 +130,9 @@
 
     [Parameter, EditorRequired]
     public ConversationItem Item { get; set; } = default!;
+
+    [CascadingParameter(Name = "Repository")]
+    private string? Repository { get; set; }
 
     [Parameter]
     public bool CanAnswer { get; set; }

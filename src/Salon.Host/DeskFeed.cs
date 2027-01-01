@@ -1363,11 +1363,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                     : null;
 
             case Addresses.Proposal:
-                var conversations = chats.Desks.Where(d => d.Key == repository).Select(d => (Agent: WorldView.DeskNodeId(repository), State: d.Value))
-                    .Concat(chats.Owners.Concat(chats.Specialists)
-                        .Where(c => c.Key.StartsWith($"{repository}/", StringComparison.Ordinal))
-                        .Select(c => (Agent: c.Key, State: c.Value)));
-                foreach (var (agent, state) in conversations)
+                foreach (var (agent, state) in ConversationsOf(repository, chats))
                 {
                     if (state.Proposals.FirstOrDefault(p => p.Asked.Id == address) is { } proposal)
                     {
@@ -1382,6 +1378,31 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             default:
                 return null;
         }
+    }
+
+    /// <summary>The conversations of one repository's Desk, plan owners and Specialists, each by the id of its agent's node.</summary>
+    private static IEnumerable<(string Agent, ConversationState State)> ConversationsOf(string repository, Chats chats) =>
+        chats.Desks.Where(d => d.Key == repository).Select(d => (Agent: WorldView.DeskNodeId(repository), State: d.Value))
+            .Concat(chats.Owners.Concat(chats.Specialists)
+                .Where(c => c.Key.StartsWith($"{repository}/", StringComparison.Ordinal))
+                .Select(c => (Agent: c.Key, State: c.Value)));
+
+    public (string Agent, string Item)? Opens(string repository, string address)
+    {
+        foreach (var (agent, state) in ConversationsOf(repository, Now(NoneAsked)))
+        {
+            if (state.Proposals.Any(p => p.Asked.Id == address) || state.Forks.Any(f => f.Put.Id == address) || state.Drafts.Any(d => d.Made.Id == address))
+            {
+                return (agent, address);
+            }
+
+            if (state.Forks.FirstOrDefault(f => f.Put.Options.Any(o => o.Draft?.Id == address)) is { } carried)
+            {
+                return (agent, carried.Put.Id);
+            }
+        }
+
+        return null;
     }
 
     /// <summary>The line as the page draws it: by who worded it, and where the line does not say, by whom it is from.</summary>

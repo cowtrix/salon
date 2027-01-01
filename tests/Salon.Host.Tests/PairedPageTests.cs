@@ -1,9 +1,12 @@
 using System.Reflection;
+using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.UI;
+using Salon.UI.Components;
 using Salon.UI.World;
 
 namespace Salon.Host.Tests;
@@ -207,6 +210,24 @@ public class PairedPageTests
     }
 
     [Fact]
+    public void A_paired_page_links_an_address_in_a_text()
+    {
+        var plan = new RepositoryPlan(Repository, new PlanView { Address = Plan, Title = "T", Runs = true });
+        var tasks = new Feed(() => [plan]) { Repositories = [new(Repository, @"C:\work\x") { Prefix = "TST" }] };
+        using var page = new BunitContext();
+        page.JSInterop.Mode = JSRuntimeMode.Loose;
+        page.Services.AddSingleton(PairedPage.Limit(new OptionalParts(tasks: tasks), tasks))
+            .AddSingleton<ITaskFeed>(tasks)
+            .AddSingleton<IWorldFeed>(new ShownWorld(WorldView.Of([new(Repository)], [], [plan])))
+            .AddSingleton<WorldSession>()
+            .AddSingleton<WorkIndex>();
+
+        var text = page.Render<MarkdownText>(p => p.Add(m => m.Text, "It is TST-PL-1.").Add(m => m.Repository, Repository));
+
+        Assert.Equal("TST-PL-1", text.Find(".work-link").TextContent);
+    }
+
+    [Fact]
     public void No_component_is_given_one_of_the_six_past_the_page_s_own_parts()
     {
         var taken =
@@ -223,11 +244,22 @@ public class PairedPageTests
         public event Action? Changed { add { } remove { } }
 
         public IReadOnlyList<RepositoryPlan> Plans => plans();
-        public IReadOnlyList<RepositoryView> Repositories => [];
+        public IReadOnlyList<RepositoryView> Repositories { get; init; } = [];
         public IReadOnlyList<TaskView> Tasks => [];
         public string? Problem => null;
         public TaskView? Find(string repository, string taskId) => null;
         public Task<string?> ChangeAsync(string repository, string taskId) => Task.FromResult<string?>(null);
         public Task<string?> RecordAsync(string repository, string taskId, string fileName) => Task.FromResult<string?>(null);
+    }
+
+    private sealed class ShownWorld(WorldView world) : IWorldFeed
+    {
+        public event Action? Changed { add { } remove { } }
+
+        public WorldView World => world;
+        public string? Notice => null;
+        public DeskDetail? Desk(string nodeId) => null;
+        public BoardDetail? Board(string nodeId) => null;
+        public Conversation? Conversation(string id) => null;
     }
 }

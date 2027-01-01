@@ -146,7 +146,7 @@
         {
             <div class="why">
                 <span class="muted">Why here</span>
-                <LongText @key="Item.Id" Title="Why here" Text="@proposal.Why" />
+                <LongText @key="Item.Id" Title="Why here" Text="@proposal.Why" Repository="@proposal.Repository" />
             </div>
         }
 
@@ -184,12 +184,12 @@
                     @Steps(folded)
                 }
 
-                <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" /></div>
+                <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" Repository="@proposal.Repository" /></div>
             </details>
         }
         else
         {
-            <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" /></div>
+            <div class="description"><LongText @key="Item.Id" Title="Description" Text="@proposal.Description" Repository="@proposal.Repository" /></div>
             @if (proposal.Note.Length > 0)
             {
                 <p class="muted">@proposal.Note</p>

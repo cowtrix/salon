@@ -209,11 +209,11 @@
         }
         else if (message.Voice == MessageVoice.Chat)
         {
-            <MarkdownText Text="@message.Text" />
+            <MarkdownText Text="@message.Text" Repository="@Repository" />
         }
         else
         {
-            <LongText Text="@message.Text" Title="@($"From {message.From}")" />
+            <LongText Text="@message.Text" Title="@($"From {message.From}")" Repository="@Repository" />
         }
         @if (message.Sources is { } sources)
         {
@@ -245,7 +245,7 @@
         {
             var (word, icon, css) = VerdictWords.Of(report.Verdict);
             <div class="result @css">
-                <AgentReport Verdict="@word" Icon="@icon" Findings="report.Findings" />
+                <AgentReport Verdict="@word" Icon="@icon" Findings="report.Findings" Repository="@Repository" />
             </div>
         }
         @within
@@ -321,7 +321,9 @@
             <CascadingValue TValue="EndedLine" Value="@ended">
                 <CascadingValue TValue="ShowMessage" Value="@(id => FocusAsync(id, onlyIfLost: false))">
                     <CascadingValue TValue="SendFromItem" Value="SendFromItemAsync">
-                        <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+                        <CascadingValue TValue="string" Name="Repository" Value="Repository">
+                            <DynamicComponent Type="@Table.For(widget.Tool)" Parameters="@Parameters(item, mayWrite)" />
+                        </CascadingValue>
                     </CascadingValue>
                 </CascadingValue>
             </CascadingValue>
@@ -333,6 +335,9 @@
     /// <summary>The id of the node or link whose conversation this is.</summary>
     [Parameter, EditorRequired]
     public string Id { get; set; } = "";
+
+    // Whose addresses the texts write.
+    private string? Repository => Node?.Repository ?? World.World.Find(Id)?.Repository;
 
     /// <summary>The id of an item the user asked to see, which takes the focus once.</summary>
     [Parameter]

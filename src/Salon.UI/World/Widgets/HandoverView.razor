@@ -16,7 +16,7 @@
                 <span>Handed over. The turn after the one that wrote the note begins a new session.</span>
                 @if (handover.Note.Length > 0)
                 {
-                    <LongText Title="Hand-over note" ClosedLabel="Hand-over note" Text="@handover.Note" />
+                    <LongText Title="Hand-over note" ClosedLabel="Hand-over note" Text="@handover.Note" Repository="@Repository" />
                 }
                 break;
             default:
@@ -29,6 +29,9 @@
 @code {
     [Parameter, EditorRequired]
     public ConversationItem Item { get; set; } = default!;
+
+    [CascadingParameter(Name = "Repository")]
+    private string? Repository { get; set; }
 
     [Parameter]
     public bool CanAnswer { get; set; }

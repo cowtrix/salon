@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using Markdig;
 using Markdig.Extensions.Tables;
@@ -8,6 +9,7 @@ using Markdig.Syntax;
 using Markdig.Syntax.Inlines;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Rendering;
+using Salon.Core;
 
 namespace Salon.UI.Components;
 
@@ -15,6 +17,8 @@ namespace Salon.UI.Components;
 /// Draws an agent's message as the Markdown it was written in. The text is read into a tree by a Markdown
 /// parser and every element is built here from that tree, with each piece of the message added as text, so
 /// nothing an agent writes is ever taken as markup: HTML in a message is shown as the characters it is.
+/// Given the repository the text is of, an address written in it is a link to what it names, except in a code
+/// block or a web link.
 /// </summary>
 public sealed partial class MarkdownText : ComponentBase
 {
@@ -37,11 +41,21 @@ public sealed partial class MarkdownText : ComponentBase
     /// <summary>How deep things may sit inside one another and still be drawn as what they are. Deeper is drawn as its text.</summary>
     internal const int Deepest = 48;
 
+    private string? _prefix;
+
     [Parameter, EditorRequired]
     public string Text { get; set; } = "";
 
+    /// <summary>The repository whose addresses the text writes; null where the text links nothing.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
+
+    [Inject]
+    private OptionalParts Parts { get; set; } = null!;
+
     protected override void BuildRenderTree(RenderTreeBuilder builder)
     {
+        _prefix = Repository is null ? null : Parts.Tasks?.Repositories.FirstOrDefault(r => r.Key == Repository)?.Prefix;
         builder.OpenElement(0, "div");
         builder.AddAttribute(1, "class", "markdown");
         if (Read(Text ?? "") is { } document)
@@ -78,7 +92,7 @@ public sealed partial class MarkdownText : ComponentBase
     }
 
     /// <param name="tight">Inside a list whose items are not set apart, a paragraph is drawn as its text alone.</param>
-    private static void Blocks(RenderTreeBuilder builder, ContainerBlock blocks, bool tight, int depth)
+    private void Blocks(RenderTreeBuilder builder, ContainerBlock blocks, bool tight, int depth)
     {
         if (depth > Deepest)
         {
@@ -153,7 +167,7 @@ public sealed partial class MarkdownText : ComponentBase
         }
     }
 
-    private static void Table(RenderTreeBuilder builder, Table table, int depth)
+    private void Table(RenderTreeBuilder builder, Table table, int depth)
     {
         builder.OpenElement(10, "table");
         foreach (var row in table.OfType<TableRow>())
@@ -190,8 +204,10 @@ public sealed partial class MarkdownText : ComponentBase
             _ => "",
         }));
 
-    private static void Inlines(RenderTreeBuilder builder, ContainerInline? runs, int depth)
+    /// <param name="linked">Inside a web link, where no address is a link of its own.</param>
+    private void Inlines(RenderTreeBuilder builder, ContainerInline? runs, int depth, bool linked = false)
     {
+        var prefix = linked ? null : _prefix;
         if (runs is null)
         {
             return;
@@ -208,12 +224,21 @@ public sealed partial class MarkdownText : ComponentBase
             builder.OpenRegion(20);
             switch (run)
             {
-                case LiteralInline literal:
+                case LiteralInline literal when prefix is null:
                     builder.AddContent(0, literal.Content.ToString());
+                    break;
+                // The parser may cut a run of words into pieces, which are read for addresses as one.
+                case LiteralInline { PreviousSibling: LiteralInline }:
+                    break;
+                case LiteralInline literal:
+                    Words(builder, Run(literal), prefix);
                     break;
                 case LineBreakInline:
                     builder.OpenElement(1, "br");
                     builder.CloseElement();
+                    break;
+                case CodeInline code when prefix is not null && Addresses.In(code.Content, prefix) is [{ Start: 0 } one] && one.Length == code.Content.Length:
+                    Link(builder, one.Address, code.Content, code: true);
                     break;
                 case CodeInline code:
                     builder.OpenElement(2, "code");
@@ -223,12 +248,12 @@ public sealed partial class MarkdownText : ComponentBase
                 // Two underscores each side are how a file such as __init__.py is written far more often than bold is.
                 case EmphasisInline { DelimiterChar: '_', DelimiterCount: >= 2 } dunder:
                     builder.AddContent(21, new string('_', dunder.DelimiterCount));
-                    Inlines(builder, dunder, depth + 1);
+                    Inlines(builder, dunder, depth + 1, linked);
                     builder.AddContent(22, new string('_', dunder.DelimiterCount));
                     break;
                 case EmphasisInline emphasis:
                     builder.OpenElement(4, emphasis.DelimiterChar == '~' ? "del" : emphasis.DelimiterCount >= 2 ? "strong" : "em");
-                    Inlines(builder, emphasis, depth + 1);
+                    Inlines(builder, emphasis, depth + 1, linked);
                     builder.CloseElement();
                     break;
                 case LinkInline { IsImage: false, Url: { } address } link when Web(address):
@@ -236,13 +261,13 @@ public sealed partial class MarkdownText : ComponentBase
                     builder.AddAttribute(6, "href", address);
                     builder.AddAttribute(7, "target", "_blank");
                     builder.AddAttribute(8, "rel", "noopener noreferrer");
-                    Inlines(builder, link, depth + 1);
+                    Inlines(builder, link, depth + 1, linked: true);
                     builder.CloseElement();
                     break;
 
                 // A picture, or a link to anything but a web address, is drawn as its words and where it pointed.
                 case LinkInline link:
-                    Inlines(builder, link, depth + 1);
+                    Inlines(builder, link, depth + 1, linked);
                     if (link.Url is { Length: > 0 } pointed)
                     {
                         builder.AddContent(9, $" ({pointed})");
@@ -269,10 +294,10 @@ public sealed partial class MarkdownText : ComponentBase
                 // A bracket or a mark that found no partner is the character it was.
                 case DelimiterInline delimiter:
                     builder.AddContent(23, delimiter.ToLiteral());
-                    Inlines(builder, delimiter, depth + 1);
+                    Inlines(builder, delimiter, depth + 1, linked);
                     break;
                 case ContainerInline container:
-                    Inlines(builder, container, depth + 1);
+                    Inlines(builder, container, depth + 1, linked);
                     break;
                 default:
                     builder.AddContent(18, run.ToString());
@@ -281,6 +306,49 @@ public sealed partial class MarkdownText : ComponentBase
 
             builder.CloseRegion();
         }
+    }
+
+    private static string Run(LiteralInline first)
+    {
+        if (first.NextSibling is not LiteralInline)
+        {
+            return first.Content.ToString();
+        }
+
+        var words = new StringBuilder();
+        for (var piece = first; piece is not null; piece = piece.NextSibling as LiteralInline)
+        {
+            words.Append(piece.Content.AsSpan());
+        }
+
+        return words.ToString();
+    }
+
+    private void Words(RenderTreeBuilder builder, string text, string prefix)
+    {
+        var drawn = 0;
+        foreach (var mention in Addresses.In(text, prefix))
+        {
+            builder.OpenRegion(24);
+            builder.AddContent(0, text[drawn..mention.Start]);
+            builder.OpenRegion(1);
+            Link(builder, mention.Address, text.Substring(mention.Start, mention.Length), code: false);
+            builder.CloseRegion();
+            builder.CloseRegion();
+            drawn = mention.Start + mention.Length;
+        }
+
+        builder.AddContent(25, drawn == 0 ? text : text[drawn..]);
+    }
+
+    private void Link(RenderTreeBuilder builder, string address, string written, bool code)
+    {
+        builder.OpenComponent<WorkLink>(26);
+        builder.AddComponentParameter(27, nameof(WorkLink.Repository), Repository);
+        builder.AddComponentParameter(28, nameof(WorkLink.Address), address);
+        builder.AddComponentParameter(29, nameof(WorkLink.Written), written);
+        builder.AddComponentParameter(30, nameof(WorkLink.Code), code);
+        builder.CloseComponent();
     }
 
     private static bool Web(string address) =>

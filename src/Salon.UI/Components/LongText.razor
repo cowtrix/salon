@@ -10,7 +10,7 @@
 }
 else if (_short)
 {
-    <MarkdownText Text="@Text" />
+    <MarkdownText Text="@Text" Repository="@Repository" />
 }
 else
 {
@@ -31,8 +31,10 @@ else
         <div class="modal text-modal" role="dialog" aria-modal="true" aria-label="@Title" tabindex="-1" @onclick:stopPropagation="true">
             <h2>@Title</h2>
             <div class="text-modal-body" tabindex="0" @ref="_body">
-                @Above
-                <MarkdownText Text="@Text" />
+                <CascadingValue TValue="LinkPressed" Value="LeftByLink" IsFixed="true">
+                    @Above
+                    <MarkdownText Text="@Text" Repository="@Repository" />
+                </CascadingValue>
             </div>
             <div class="modal-foot">
                 <span class="hint"></span>
@@ -62,6 +64,10 @@ else
 
     [Parameter, EditorRequired]
     public string Text { get; set; } = "";
+
+    /// <summary>As <see cref="MarkdownText.Repository"/>.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
 
     /// <summary>What the text is, which heads the dialog.</summary>
     [Parameter, EditorRequired]
@@ -133,6 +139,14 @@ else
         _open = false;
         _leave = true;
         return OnOpenChanged.InvokeAsync(false);
+    }
+
+    // The focus is not given back to the opener: it belongs where the link leads.
+    private void LeftByLink()
+    {
+        _open = false;
+        _ = OnOpenChanged.InvokeAsync(false);
+        StateHasChanged();
     }
 
     private Task OnKeyAsync(KeyboardEventArgs key) => key.Key == "Escape" ? CloseAsync() : Task.CompletedTask;

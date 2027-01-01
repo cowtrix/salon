@@ -925,6 +925,14 @@
   and "Rewrites" are links where the page shows what they name, and text otherwise. An open,
   declined, withdrawn or dropped proposal has no task to link to. The scene `proposal-links`
   shows these.
+- **An address in a text is a link.** In conversations, board posts, a report's findings, what
+  an agent said in a step, a task's description, a plan step's text, the plan in a gate's
+  summary and what opens in a long text's dialog, an address of the same repository that salon knows is drawn as a badge you can
+  press, `PL-34d` and `TK-7` included. It opens the task, plan or step in the right-hand
+  column, on the plane from a page that has no column; an archived task's page; or, for a `PR`
+  address, the proposal, fork or draft in its agent's conversation. An unknown address, a code
+  block, a web link and your own messages stay as written. The scene `address-links` shows
+  these.
 - **The plan's address on an escalation, an offer and a plan change** opens the plan in the
   same way, on an open card and on an ended one opened from its line. "Details" on an
   escalation and an offer still opens the task or step it is about, where the page has one. A
@@ -978,6 +986,7 @@
   port 5141, source tree only, `SALON_HOME` needed, nothing real read or started. The scenes are
   listed one to a line, in alphabetical order:
   - `actions` (the Desk's, a plan owner's and a Specialist's conversations with pending and ended actions inside their messages, in one column in the bar's panel at every width, one that no message prompted, one draft, and a plan owner's gate that asks three choices, one of them of ticks)
+  - `address-links` (a Desk whose messages hold each kind of address as a link, and those that stay text)
   - `answer-not-in-plan`
   - `approval` (a task waiting at its gate with chosen pictures)
   - `behind-main` (a step that started without `main`)

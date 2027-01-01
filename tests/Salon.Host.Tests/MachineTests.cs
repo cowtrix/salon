@@ -57,7 +57,7 @@ public sealed class MachineFeedTests : IDisposable
     private Salon.SourceControl.ISourceControl Source => _repos[0].Source;
 
     private static RepositoryView Listed(string key, string root, bool missing = false) =>
-        new(key, root, missing) { Checkout = GateSources.CheckoutOf(root) };
+        new(key, root, missing) { Checkout = GateSources.CheckoutOf(root), Prefix = missing ? null : "TST" };
 
     public void Dispose()
     {

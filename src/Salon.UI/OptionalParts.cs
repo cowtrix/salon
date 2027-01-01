@@ -22,8 +22,12 @@ public sealed class OptionalParts(
     ISearchFiguresFeed? searchFigures = null,
     IFeedback? feedback = null,
     bool paired = false,
-    IPhoneNotices? notices = null)
+    IPhoneNotices? notices = null,
+    ITaskFeed? tasks = null)
 {
+    /// <summary>For what is drawn also where there is no feed, as a text's Markdown is, and links only where there is one.</summary>
+    public ITaskFeed? Tasks => tasks;
+
     /// <summary>A paired device's own notices; null on the machine's page and on a server that sends none.</summary>
     public IPhoneNotices? Notices => notices;
 

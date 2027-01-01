@@ -23,6 +23,9 @@ public sealed record RepositoryView(string Key, string Path, bool Missing = fals
     /// <summary>Which checkout holds the key, as <see cref="Salon.Core.QuoteReference.Checkout"/>; null where the feed does not say.</summary>
     public string? Checkout { get; init; }
 
+    /// <summary>The prefix of its addresses; null where the feed does not say, and then no address in its texts is a link.</summary>
+    public string? Prefix { get; init; }
+
     public Salon.Core.WorldRepository World => new(Key, Missing) { Paused = Paused, PauseProblem = PauseProblem };
 }
 

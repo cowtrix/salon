@@ -39,7 +39,7 @@
                     var nth = alike[note] = alike.GetValueOrDefault(note) + 1;
                     <li @key="(note, nth)">
                         <time class="muted" datetime="@note.At.ToString("o")">@Format.Day(note.At)</time>
-                        <LongText Text="@note.Text" Title="@($"Note · {note.Section} · {Format.Day(note.At)}")" />
+                        <LongText Text="@note.Text" Title="@($"Note · {note.Section} · {Format.Day(note.At)}")" Repository="@Repository" />
                     </li>
                 }
             </ul>
@@ -48,12 +48,12 @@
             <dl class="facts specialist-facts">
                 @if (Picture.Goal.Length > 0)
                 {
-                    <div><dt>Goal</dt><dd class="specialist-goal"><LongText Text="@Picture.Goal" Title="Goal" /></dd></div>
+                    <div><dt>Goal</dt><dd class="specialist-goal"><LongText Text="@Picture.Goal" Title="Goal" Repository="@Repository" /></dd></div>
                 }
 
                 @if (Picture.Progress.Length > 0)
                 {
-                    <div><dt>Progress</dt><dd><LongText Text="@Picture.Progress" Title="Progress" /></dd></div>
+                    <div><dt>Progress</dt><dd><LongText Text="@Picture.Progress" Title="Progress" Repository="@Repository" /></dd></div>
                 }
 
                 @if (Picture.LastTurn is { } last)
@@ -138,6 +138,10 @@
 @code {
     [Parameter, EditorRequired]
     public SpecialistPicture Picture { get; set; } = default!;
+
+    /// <summary>As <see cref="Components.MarkdownText.Repository"/>.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
 
     /// <summary>"status", "work" or "notes".</summary>
     [Parameter, EditorRequired]

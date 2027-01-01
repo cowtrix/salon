@@ -63,6 +63,11 @@ has none of the places.
 - A repository's board is read and posted to in the bar. What the person sends there is a
   post, and each post can be withdrawn there. Expired posts are marked; archived ones are
   folded. The column draws no post, and a board never waits on the person.
+- An address in a text is a link. One of a task, a plan or a step selects its node in the
+  column, and goes to the plane from a page that has no column. One of an archived task goes
+  to the task's page. A `PR` address shows its item in the agent's conversation in the bar.
+  A link pressed in the dialog of a long text closes the dialog. Where it selects a node, the
+  focus moves to what it opens, so a panel of the bar that is not pinned closes too.
 - What the person reads or starts stays on the page: a diff, a log, a transcript, a report,
   a check's output, a gate's `Read:` quotations, the toolbar's acts and the column's detail
   of an escalation. A Desk's draft of an act is the exception: it is an item in the bar,

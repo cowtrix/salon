@@ -543,6 +543,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 var repositories = _order.Select(key => _watched[key]).Select(w => new RepositoryView(w.Key, w.Path, w.Sought && w.Tasks is null, w.Tasks is null ? null : w.Icon)
                 {
                     Paused = w.Paused, PauseProblem = w.PauseProblem, Queues = Shown(w, tasks, plans), QueueProblem = w.QueueProblem, Checkout = GateSources.CheckoutOf(w.Path),
+                    Prefix = w.Tasks?.Prefix,
                 }).ToList();
                 var apart = tasks.ToLookup(v => ArchivedTasks.Holds(_archived, _watched[v.Repository].Path, v.TaskId));
                 _snapshot = new Snapshot(repositories, [.. apart[false]], [.. apart[true]], tasks.ToDictionary(v => (v.Repository, v.TaskId)),
@@ -1438,6 +1439,9 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         private Clock _clock = new();
 
         public TaskArchive Archive => archive;
+
+        /// <summary>The repository's prefix, which a short address in a message takes; null until its salon.json has been read.</summary>
+        public string? Prefix => _readers is { } config ? Addresses.PrefixFor(config.Prefix, System.IO.Path.GetFileName(archive.Root)) : null;
 
         public IReadOnlyList<TaskView> Views { get; private set; } = [];
 

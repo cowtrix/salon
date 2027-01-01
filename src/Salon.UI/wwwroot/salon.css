@@ -1344,9 +1344,14 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 a.work-link code.address { color: var(--accent); }
 a.work-link:hover code.address, a.work-link:focus-visible code.address { text-decoration: underline; }
 .work-link code.address { white-space: normal; }
+/* A link in a text sits in its line. */
+button.work-link.in-text, a.work-link.in-text { display: inline; line-height: inherit; vertical-align: baseline; }
 @media (max-width: 640px) {
+    /* Reached from just above and below its badge, so the lines stay as close as the text's. */
+    .work-link.in-text { position: relative; }
+    .work-link.in-text::after { content: ""; inset: -0.45rem -0.2rem; position: absolute; }
     /* Large enough to press with a finger. */
-    .work-link, .widget.pending .work-links button.as-link { align-items: center; display: inline-flex; justify-content: center; min-height: 2.5rem; min-width: 2.5rem; }
+    .work-link:not(.in-text), .widget.pending .work-links button.as-link:not(.in-text) { align-items: center; display: inline-flex; justify-content: center; min-height: 2.5rem; min-width: 2.5rem; }
     /* The badge's row is its own, so a waiting proposal's buttons keep theirs; the links take what the badge leaves and wrap inside it. */
     .widget.pending .line-end { flex: 1 1 100%; }
     .widget.pending .line-end > .work-links { flex: 1 1 8rem; }

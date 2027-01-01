@@ -646,6 +646,12 @@ public sealed record ConversationState
     /// <summary>The drafts the Desk has made, oldest first, those a later draft replaced among them.</summary>
     public ImmutableList<Draft> Drafts { get; init; } = [];
 
+    /// <summary>
+    /// What the agent recommends approving: the latest it made of each target in each checkout, less those it took
+    /// back. Whether one still holds is for <see cref="Recommendable"/> to say.
+    /// </summary>
+    public ImmutableList<RecommendationMade> Recommendations { get; init; } = [];
+
     /// <summary>The tasks the agent has been told of, each with how it then stood and how many attempts it had made.</summary>
     public ImmutableHashSet<(string TaskId, string Standing, int Attempts)> Reported { get; init; } = [];
 
@@ -903,6 +909,8 @@ public sealed record ConversationState
             TaskProposed x => this with { Proposals = Proposals.Add(new Proposal(x, null) { Checkout = SessionCheckout }) },
             ForkPut x => this with { Forks = Forks.Add(new Fork(x, null) { Checkout = SessionCheckout }) },
             DraftMade x => this with { Drafts = Drafted(x) },
+            RecommendationMade x => this with { Recommendations = Unrecommended(x.Target, x.Checkout).Add(x) },
+            RecommendationWithdrawn x => this with { Recommendations = Unrecommended(x.Target, x.Checkout) },
             DraftClaimed x when Drafts.FindIndex(d => d.Made.Id == x.Id && d.Sendable) is >= 0 and var at =>
                 this with { Drafts = Drafts.SetItem(at, Drafts[at] with { Claim = x }) },
             DraftClaimed x when Drafts.FindIndex(d => d.Made.Id == x.Id && !d.Ended && d.Claim is { } c && (c.Process == x.Process && c.ProcessStarted == x.ProcessStarted || x.Process == 0 && x.ChildProcess is not null && c.ChildProcess == x.ChildProcess && c.ChildStarted == x.ChildStarted)) is >= 0 and var at =>
@@ -1099,6 +1107,9 @@ public sealed record ConversationState
         // Only the note of the turn that took this request: another turn's is a hand-over of its own.
         HandingOver = next.HandingOver is { } over && over.Turn == HandoverRequest.Turn ? over with { Recorded = true } : next.HandingOver,
     };
+
+    private ImmutableList<RecommendationMade> Unrecommended(string target, string checkout) =>
+        Recommendations.RemoveAll(r => r.Target == target && r.Checkout == checkout);
 
     /// <summary>The drafts with <paramref name="made"/> added, and a live draft for the same target and act replaced.</summary>
     private ImmutableList<Draft> Drafted(DraftMade made) => Drafts

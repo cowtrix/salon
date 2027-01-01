@@ -1,10 +1,12 @@
 using Bunit;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Engine.Tests;
 using Salon.Providers.Fake;
+using Salon.UI;
 using Salon.UI.World;
 
 namespace Salon.Host.Tests;
@@ -59,6 +61,7 @@ public sealed class QuoteEvidencePageTests : Bunit.BunitContext
         var before = Logs();
 
         JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddScoped<OptionalParts>();
         var view = Render<QuoteEvidenceView>(p => p.Add(x => x.Subject, "account of TST-PL-1a").Add(x => x.Read, () => feed.Origins(about)));
         view.Find("button.long-open").Click();
 

@@ -28,7 +28,7 @@
                     {
                         <details>
                             <summary class="finding-title">@finding.Title</summary>
-                            <MarkdownText Text="@finding.Detail" />
+                            <MarkdownText Text="@finding.Detail" Repository="@Repository" />
                         </details>
                     }
                 </li>
@@ -38,11 +38,15 @@
 
     @if (Account.Length > 0)
     {
-        <LongText Title="@Title" Text="@Account" ClosedLabel="@(AccountClosed ? "Full account" : null)" OnOpenChanged="OnOpenChanged" />
+        <LongText Title="@Title" Text="@Account" Repository="@Repository" ClosedLabel="@(AccountClosed ? "Full account" : null)" OnOpenChanged="OnOpenChanged" />
     }
 </div>
 
 @code {
+    /// <summary>As <see cref="MarkdownText.Repository"/>.</summary>
+    [Parameter]
+    public string? Repository { get; set; }
+
     [Parameter, EditorRequired]
     public string Verdict { get; set; } = "";
 

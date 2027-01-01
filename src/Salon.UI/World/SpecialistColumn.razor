@@ -112,7 +112,7 @@
 <div class="tab-panel" role="tabpanel" id="specialist-panel" aria-labelledby="@($"specialist-tab-{chosen}")" tabindex="0">
     @if (chosen != "listeners")
     {
-        <SpecialistPanel Picture="Picture" Session="Session" Tab="@chosen" Running="@(_state is { Standing.Archived: false } running ? running.Running : null)" />
+        <SpecialistPanel Picture="Picture" Repository="@Repository" Session="Session" Tab="@chosen" Running="@(_state is { Standing.Archived: false } running ? running.Running : null)" />
     }
 
     @* Drawn under every tab: it reads the listeners, whose count the tab bears, and keeps what was typed in its forms. *@
