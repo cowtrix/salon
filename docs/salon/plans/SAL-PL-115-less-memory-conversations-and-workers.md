@@ -61,6 +61,8 @@ Territory: `src/Salon.Providers.ClaudeCode/**`, `tests/Salon.Providers.ClaudeCod
 - The request, 2026-12-31: "Keep as decided: server garbage collection (choice SAL-PL-67g)."
 - The request, 2026-12-31, on the direct UTF-8 write: "Leave out unless the planner finds it is
   cheap and safe".
+- **SAL-PL-115h: Stop, or go on.** (cowtrix, 2027-01-01): "Propose a solution to the OwnerNews.Ended
+  allocation. The task states are being addressed elsewhere."
 
 ## The author's choices
 
@@ -156,10 +158,10 @@ dotnet-gcdump report "$out\heap.gcdump" > "$out\heap-by-type.txt"
   - Read: account of SAL-PL-115b
   - Read: account of SAL-PL-115c
   - Read: `docs/salon/manual/server-memory.md`, "How to take a reading"
-- [ ] [[f]] {after e; human} **Measure the installed server.** The person follows "How to take a reading" in `docs/salon/manual/server-memory.md`. The first reading is of the server as it runs, before the new build is installed. The person then installs, with `salon install`, a build that holds what `SAL-PL-115e` landed, and restarts the server. The second reading is taken ten minutes after that start, and the third after some hours of ordinary use. The person writes all three into the page under "Readings", with the build of each and the figures by capability, names the largest holder and the largest allocator, and commits the page to the repository's branch. Dumps and traces are not committed.
-- [ ] [[g]] {after f; gate} **The server's figures are read.** The person reads the three readings and answers what to do next.
+- [x] [[f]] {after e; human} **Measure the installed server.** The person follows "How to take a reading" in `docs/salon/manual/server-memory.md`. The first reading is of the server as it runs, before the new build is installed. The person then installs, with `salon install`, a build that holds what `SAL-PL-115e` landed, and restarts the server. The second reading is taken ten minutes after that start, and the third after some hours of ordinary use. The person writes all three into the page under "Readings", with the build of each and the figures by capability, names the largest holder and the largest allocator, and commits the page to the repository's branch. Dumps and traces are not committed.
+- [x] [[g]] {after f; gate} **The server's figures are read.** The person reads the three readings and answers what to do next.
   - Read: `docs/salon/manual/server-memory.md`, "Readings"
-- [ ] [[h]] {at g; choice} **Stop, or go on.** Does the memory work stop here, or take up what the profile names as the largest?
+- [x] [[h]] {at g; choice} **Stop, or go on.** Does the memory work stop here, or take up what the profile names as the largest?
   - a) Stop | No further memory work is planned, and the readings stay as the record | Nothing: the work can be asked for later
   - b) Take up the largest holder | New work is asked for on what holds the most live memory | The planning, until something is built
   - c) Take up the largest allocator | New work is asked for on what allocates the most | The planning, until something is built
