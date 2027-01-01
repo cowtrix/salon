@@ -11,6 +11,8 @@ namespace TestCost;
 internal static partial class Samples
 {
     private const string TestAssembly = "Salon.Engine.Tests";
+    // The trace library gives the test assembly's methods this module in place of their own.
+    private const string Unplaced = "ManagedModule";
     private const string TestClass = "test class";
     private const string TestHelper = "test helper";
     private const string OtherSource = "another project of src";
@@ -234,10 +236,11 @@ internal static partial class Samples
         process.Name.StartsWith("testhost", StringComparison.OrdinalIgnoreCase)
         || (process.Name.Equals("dotnet", StringComparison.OrdinalIgnoreCase) && process.CommandLine.Contains("testhost.dll", StringComparison.OrdinalIgnoreCase));
 
+    // A trace gives the names of modules in lower case.
     private static HashSet<string> SourceProjects(string tree) =>
-        [.. Directory.EnumerateDirectories(Path.Combine(tree, "src"))
+        new([.. Directory.EnumerateDirectories(Path.Combine(tree, "src"))
             .SelectMany(folder => Directory.EnumerateFiles(folder, "*.csproj"))
-            .Select(project => XDocument.Load(project).Descendants("AssemblyName").FirstOrDefault()?.Value ?? Path.GetFileNameWithoutExtension(project))];
+            .Select(project => XDocument.Load(project).Descendants("AssemblyName").FirstOrDefault()?.Value ?? Path.GetFileNameWithoutExtension(project))], StringComparer.OrdinalIgnoreCase);
 
     // The symbols of what is not built here, from Microsoft's public server: the runtime's and the kernel's names.
     private static void LoadSymbols(TraceLog trace, string cache, IEnumerable<(TraceCallStack Stack, long Count)> sampled, long total, HashSet<string> projects)
@@ -260,7 +263,7 @@ internal static partial class Samples
         foreach (var (module, count) in modules)
         {
             // A module of little weight cannot show in the lists, and each one asks the server.
-            if (count * 1000 < total || projects.Contains(module.Name) || module.Name == TestAssembly)
+            if (count * 1000 < total || projects.Contains(module.Name) || module.Name.Equals(TestAssembly, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -292,14 +295,15 @@ internal static partial class Samples
             runtimeNamed |= runtime && name.Length > 0;
             kind ??= KindOf(module, name);
 
-            var ofTests = module == TestAssembly;
+            var ofTests = module.Equals(TestAssembly, StringComparison.OrdinalIgnoreCase)
+                || (module == Unplaced && name.StartsWith(TestAssembly + ".", StringComparison.Ordinal));
             var ofSalon = projects.Contains(module);
             (string Type, string Method)? managed = (ofTests || ofSalon) && name.Length > 0 ? MethodNames.Source(name) : null;
             var testClass = ofTests && managed?.Type.EndsWith("Tests", StringComparison.Ordinal) == true;
             if (managed is { } found)
             {
                 source.Add(new Frame(found.Method, testClass));
-                owner ??= ofTests ? (testClass ? TestClass : TestHelper) : NamedProjects.Contains(module) ? module : OtherSource;
+                owner ??= ofTests ? (testClass ? TestClass : TestHelper) : NamedProjects.FirstOrDefault(project => project.Equals(module, StringComparison.OrdinalIgnoreCase)) ?? OtherSource;
             }
 
             if (frame == innermost)
