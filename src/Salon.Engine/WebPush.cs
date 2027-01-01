@@ -236,7 +236,10 @@ public sealed class WebPush(string dataFolder, Reach reach, TimeProvider time, H
         string text;
         try
         {
-            text = File.ReadAllText(KeyPath);
+            // Another process may be moving the file into place at this moment.
+            using var stream = new FileStream(KeyPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            text = reader.ReadToEnd();
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
         {

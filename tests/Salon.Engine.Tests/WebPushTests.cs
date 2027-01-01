@@ -138,6 +138,18 @@ public sealed class WebPushTests : IDisposable
         Assert.Equal([WebPush.KeyFileName], Directory.GetFiles(_home).Select(Path.GetFileName));
     }
 
+    [Fact]
+    public void A_key_file_another_process_holds_open_for_deletion_is_still_read()
+    {
+        var first = Push.PublicKey();
+
+        // Holds the file with delete access, as a process moving it into place does. A read that does not share delete fails.
+        using (new FileStream(Push.KeyPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 4096, FileOptions.DeleteOnClose))
+        {
+            Assert.Equal(first, Push.PublicKey());
+        }
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("not a key")]
