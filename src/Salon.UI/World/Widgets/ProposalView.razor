@@ -77,10 +77,10 @@
         </Actions>
         <ChildContent>
         <p class="fork">@proposal.Name@if (proposal.Address is { } address) { <span class="tag">@address</span> }</p>
+        <p class="flow"><span class="flow-said">Workflow: </span><strong>@(proposal.Assembled is null ? proposal.Workflow : "Assembled for this task")</strong>@Order(proposal.Assembled ?? proposal.Named)</p>
         <dl class="facts">
             @if (proposal.Assembled is null)
             {
-                <div><dt>Workflow</dt><dd>@proposal.Workflow</dd></div>
                 @foreach (var agent in proposal.Named?.Steps ?? [])
                 {
                     @if (agent.Assignment is { } choice)
@@ -266,6 +266,25 @@
         <label>Description
             <textarea rows="8" aria-label="Task description" @attributes="@(Tip.On("The agent's brief"))" @bind="_description" @bind:event="oninput" disabled="@sent"></textarea>
         </label>
+    };
+
+    // The arrow stays with the step before it where the line wraps, and is not read out.
+    private static RenderFragment Order(Workflow? workflow) => __builder =>
+    {
+        var steps = workflow?.Steps ?? [];
+        for (var at = 0; at < steps.Count; at++)
+        {
+            if (at == 0)
+            {
+                @(":")
+            }
+            else
+            {
+                <span aria-hidden="true">@("\u00a0→")</span>
+            }
+
+            @($" {steps[at].Id}")
+        }
     };
 
     private static RenderFragment Steps(Workflow workflow) => __builder =>

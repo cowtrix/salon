@@ -1327,6 +1327,10 @@ button.as-link:hover code.address, button.as-link:focus-visible code.address { t
 .widget .fork > :is(.work-link, .address) { margin-left: 0.5rem; }
 .widget .fork .address { white-space: nowrap; }
 .widget .tag.unavailable { color: var(--awaiting); font-size: 0.78rem; margin-left: 0.5rem; }
+/* A proposal's workflow. Its spoken label is held within the line, so that it never lengthens what scrolls. */
+.widget .flow { position: relative; }
+.widget .flow strong { font-weight: var(--weight-strong); }
+.widget .flow-said { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; white-space: nowrap; width: 1px; }
 .conversation .answering .dots i { animation: answering 1.2s infinite; font-style: normal; opacity: 0.2; }
 .conversation .answering .dots i:nth-child(2) { animation-delay: 0.2s; }
 .conversation .answering .dots i:nth-child(3) { animation-delay: 0.4s; }

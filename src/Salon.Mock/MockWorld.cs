@@ -1574,6 +1574,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return Raise(
             conversationId,
             new ProposalWidget(from, Now, name, "Make the export resume where it stopped.", assembled?.Id ?? "reviewed", 0, Salon.Core.Desk.Alongside, why, state, taskId, "", assembled,
+                Named: assembled is null ? MockWorkflows.Reviewed : null,
                 Rewrites: rewrites, Address: address, Waits: waits, HeldWhy: heldWhy, Repository: repository, TaskAddress: task?.Shortcode, Plan: task?.View.WritesPlan, Opens: opens),
             row,
             belongs);

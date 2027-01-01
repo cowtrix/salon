@@ -47,7 +47,6 @@ public class ProposalViewTests : BunitContext
         Assert.Contains("Fix the login", article.GetAttribute("aria-label"));
         Assert.Equal("Fix the login", cut.Find("p.fork").TextContent);
         var facts = cut.FindAll("dl.facts div").ToDictionary(d => d.QuerySelector("dt")!.TextContent, d => d.QuerySelector("dd")!.TextContent);
-        Assert.Equal("direct", facts["Workflow"]);
         Assert.Equal("50,000 tokens", facts["Budget"].Replace(" ", ","));
         Assert.Equal("Own worktree", facts["Run location"]);
         Assert.Equal("nothing else is near", cut.Find(".why .markdown").TextContent.Trim());
@@ -62,7 +61,7 @@ public class ProposalViewTests : BunitContext
         Assert.Equal("Details", details.QuerySelector("summary")!.TextContent);
         Assert.False(details.HasAttribute("open"));
         Assert.NotNull(details.QuerySelector("textarea"));
-        Assert.Empty(details.QuerySelectorAll("button, p.fork, dl.facts, .why"));
+        Assert.Empty(details.QuerySelectorAll("button, p.fork, p.flow, dl.facts, .why"));
     }
 
     [Fact]
@@ -107,7 +106,7 @@ public class ProposalViewTests : BunitContext
     {
         var cut = Render(Open(budget: 0, why: ""));
 
-        Assert.Equal("Default", cut.FindAll("dl.facts dd")[1].TextContent);
+        Assert.Equal("Default", cut.FindAll("dl.facts dd")[0].TextContent);
         Assert.Empty(cut.FindAll(".why"));
     }
 
@@ -118,7 +117,7 @@ public class ProposalViewTests : BunitContext
     [InlineData("somewhere else", "somewhere else", false)]
     public void Where_it_would_run_is_short_and_a_known_place_has_its_caveat_as_a_tip(string where, string shown, bool caveat)
     {
-        var dd = Render(Open(where: where)).FindAll("dl.facts dd")[2];
+        var dd = Render(Open(where: where)).FindAll("dl.facts dd")[1];
 
         Assert.Equal(shown, dd.FirstChild!.TextContent);
         Assert.Equal(caveat, dd.HasAttribute("data-tip"));
@@ -131,7 +130,7 @@ public class ProposalViewTests : BunitContext
     public void A_run_location_of_main_or_after_says_in_plain_sight_that_it_is_not_available_and_runs_now_in_its_own_worktree(string where, bool noted)
     {
         var cut = Render(Open(where: where));
-        var dd = cut.FindAll("dl.facts dd")[2];
+        var dd = cut.FindAll("dl.facts dd")[1];
 
         var tags = dd.QuerySelectorAll("span.tag.unavailable");
         // Only the run location carries the note.
@@ -512,6 +511,18 @@ public class AssembledProposalViewTests : BunitContext
     private static string[] Words(AngleSharp.Dom.IElement element) =>
         [.. element.Children.Select(c => c.TextContent.Trim())];
 
+    // The workflow's line as it is seen or, without what is hidden from a screen reader, as it is read out.
+    private static string Line(IRenderedComponent<ProposalView> cut, bool spoken = false)
+    {
+        var line = (AngleSharp.Dom.IElement)cut.Find("p.flow").Clone();
+        foreach (var unheard in spoken ? line.QuerySelectorAll("[aria-hidden=true]").ToArray() : [])
+        {
+            unheard.Remove();
+        }
+
+        return Plain(line.TextContent);
+    }
+
     [Fact]
     public void A_proposal_that_builds_steps_of_a_plan_names_them_and_one_that_builds_none_does_not()
     {
@@ -558,13 +569,43 @@ public class AssembledProposalViewTests : BunitContext
     }
 
     [Fact]
-    public void A_named_workflow_shows_its_name_and_no_steps()
+    public void A_workflow_known_only_by_name_is_named_and_no_more()
     {
         var cut = Render(null, "reviewed");
 
+        Assert.Equal("Workflow: reviewed", Line(cut));
         Assert.Empty(cut.FindAll(".assembled"));
-        Assert.Equal("reviewed", cut.FindAll(".facts > div").Single(d => d.QuerySelector("dt")!.TextContent == "Workflow").QuerySelector("dd")!.TextContent);
         Assert.Empty(cut.FindAll("ul.rights, .tag.right"));
+    }
+
+    [Fact]
+    public void A_named_workflow_is_given_under_the_proposals_name_with_its_steps_in_order_and_its_arrows_are_not_read_out()
+    {
+        var cut = Render<ProposalView>(p => p
+            .Add(x => x.Item, new ConversationItem("P1", Widget: new ProposalWidget("Desk", At, "Fix it", "d", "reviewed", 0, "alongside", "", ProposalState.Open, null, "", Named: Built("reviewed"))))
+            .Add(x => x.CanAnswer, true));
+
+        Assert.Equal("Workflow: reviewed: make → check → review → approve", Line(cut));
+        Assert.Equal("Workflow: reviewed: make check review approve", Line(cut, spoken: true));
+        var line = cut.Find("p.flow");
+        Assert.Equal("reviewed", line.QuerySelector("strong")!.TextContent);
+        Assert.True(line.PreviousElementSibling!.ClassList.Contains("fork"));
+        Assert.Null(line.Closest("details.proposal-details"));
+    }
+
+    [Theory]
+    [InlineData(ProposalState.Open)]
+    [InlineData(ProposalState.Waiting)]
+    [InlineData(ProposalState.Held)]
+    [InlineData(ProposalState.Approved)]
+    [InlineData(ProposalState.Declined)]
+    [InlineData(ProposalState.Withdrawn)]
+    public void An_assembled_workflow_says_so_with_its_steps_outside_Details_in_every_state(ProposalState state)
+    {
+        var cut = Render(Built(), state: state);
+
+        Assert.Equal("Workflow: Assembled for this task: make → check → review → approve", Line(cut));
+        Assert.Null(cut.Find("p.flow").Closest("details.proposal-details"));
     }
 
     private static Workflow Choosing(string? effort) => new()
@@ -667,7 +708,6 @@ public class AssembledProposalViewTests : BunitContext
 
         var cut = Render<ProposalView>(p => p.Add(x => x.Item, new ConversationItem("P1", Widget: widget)).Add(x => x.CanAnswer, true));
 
-        Assert.Equal("research", cut.FindAll(".facts > div").Single(d => d.QuerySelector("dt")!.TextContent == "Workflow").QuerySelector("dd")!.TextContent);
         var item = Assert.Single(cut.FindAll("ul.rights > li"));
         Assert.Equal(["read", "web-read: github.com"], [.. item.Children.Select(c => c.TextContent.Trim())]);
         Assert.Empty(cut.FindAll("p.banner"));
