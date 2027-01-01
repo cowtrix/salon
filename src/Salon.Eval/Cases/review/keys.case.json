@@ -3,7 +3,7 @@
   "tokens": 150000,
   "workflow": "plan",
   "step": "review",
-  "description": "Plan this: give Cache a keys method that lists the keys of the entries that have not expired. Cover it with tests.",
+  "description": "Plan this: give Cache a keys method that lists the keys of the entries that have not expired. Cover it with tests. This is small work, but I want a plan for it, not a task.",
   "files": "keys/files",
   "diff": "keys/change.diff",
   "uses": ["keys/files", "keys/change.diff"],

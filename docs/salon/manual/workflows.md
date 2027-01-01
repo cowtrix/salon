@@ -62,6 +62,16 @@ Where the repository has the `plan` workflow, the Desk proposes it first for wor
 touches many files or more than one concept, or that is undecided. It does not where the
 person says no plan is wanted.
 
+Work whose plan would be one building step, a gate and at most one follow-up is a task, not a
+plan ([SAL-CN-7](../concepts/SAL-CN-7-plan.md)), unless the person asked for a plan. The task
+leaves the follow-up, where one is needed, and its brief asks for it: what to try or measure,
+how to tell good from bad and, for a measurement, after how many days. A Specialist proposes
+such work as a task of a building workflow, and a plan's owner does not make a new plan of it.
+A planner that finds its work is such a task writes no plan and calls `cannot_do`, with the
+task's brief in `reason`, in at most 2,000 characters. The Desk or the person then puts the
+brief up as a task. The review of a `plan` task fails a plan of
+that shape that the person did not ask for.
+
 ### A planner's questions
 
 The author of a `plan` task may put a question (`ask`) or choices (`choose`, 2 to 6
@@ -954,7 +964,9 @@ person is to run. The missing proof alone is no reason to call `cannot_do`.
 
 Where requirements conflict or an author cannot meet them with the information or write
 access available, the author calls `cannot_do` immediately and stops (SAL-CN-3).
-The reason says what prevents the work and what would have to change. The author skips
+The reason says what prevents the work and what would have to change.
+A planner also calls `cannot_do` where its work is a task and not a plan.
+The planner's reason then holds the task's brief. The author skips
 both the change description and the report, even if the attempt already changed files.
 
 Otherwise, an author with a change to commit calls `describe_change` for the commit message.

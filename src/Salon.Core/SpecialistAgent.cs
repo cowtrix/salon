@@ -21,16 +21,13 @@ public static class SpecialistAgent
     /// <summary>Takes back a question or choice put to the person that is not yet answered.</summary>
     public const string Withdraw = "withdraw";
 
-    /// <summary>Puts a task of the planning workflow to the person, to approve, change or turn down. It is the only workflow a Specialist proposes.</summary>
-    public const string ProposePlan = "propose_plan";
-
-    /// <summary>The workflow a Specialist may propose.</summary>
+    /// <summary>The workflow of a proposal that names none, and the one whose brief carries the Specialist's line.</summary>
     public const string PlanWorkflow = "plan";
 
     /// <summary>Sets the emoji that stands for it on the page.</summary>
     public const string SetIcon = "set_icon";
 
-    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, ProposePlan, PlanRequests.Ask, SetIcon, Desk.HandOver, .. Recommendable.Tools, .. BoardTools.All, .. BranchTools.All];
+    public static IReadOnlyList<string> Tools { get; } = [Desk.Note, SpecialistListening.Tool, StartTask, OwnTasks, WaitOnTask, Owner.RetryTask, Escalations.Tool, Questions.Ask, Questions.Choose, Withdraw, Desk.ProposeTask, PlanRequests.Ask, SetIcon, Desk.HandOver, .. Recommendable.Tools, .. BoardTools.All, .. BranchTools.All];
 
     /// <summary>What <see cref="StartTask"/> answers where it starts no task because of posts on the project board.</summary>
     /// <param name="posts">The posts, as a turn is told them.</param>
@@ -40,6 +37,10 @@ public static class SpecialistAgent
     /// <summary>The brief with the line that makes the plan it writes the Specialist's, added where the brief has none.</summary>
     public static string WithLine(string brief, string name) =>
         Holds(brief, name) ? brief : $"{brief.TrimEnd()}\n\nWrite this line in the plan's document, on a line of its own:\n\n{PlanLine} {name}";
+
+    /// <summary>The brief of a task the Specialist proposed. Only a planning task's carries its line, as any other task writes no plan of its own.</summary>
+    public static string ProposedBrief(string workflow, string brief, string name) =>
+        workflow == PlanWorkflow ? WithLine(brief, name) : brief;
 
     public static bool Holds(string plan, string name) =>
         Named(plan).Any(named => string.Equals(named, name, StringComparison.OrdinalIgnoreCase));
@@ -117,7 +118,7 @@ public static class SpecialistAgent
             ["askTool"] = Questions.Ask,
             ["chooseTool"] = Questions.Choose,
             ["withdrawTool"] = Withdraw,
-            ["proposeTool"] = ProposePlan,
+            ["proposeTool"] = Desk.ProposeTask,
             ["askChangeTool"] = PlanRequests.Ask,
             ["iconTool"] = SetIcon,
             ["readWaiting"] = Recommendable.Read,

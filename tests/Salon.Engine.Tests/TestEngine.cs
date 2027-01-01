@@ -52,8 +52,8 @@ internal static partial class TestEngine
 
     public static SpecialistRoom SpecialistRoom(
         string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl, SpecialistLaunching? launching = null, SalonConfig? config = null,
-        TimeProvider? time = null, Random? random = null) =>
-        Of<SpecialistRoomFactory>(sourceControl, time, random).For(dataFolder, repository, repositoryRoot, name, model, config, launching);
+        TimeProvider? time = null, Random? random = null, IReadOnlyList<string>? workflows = null) =>
+        Of<SpecialistRoomFactory>(sourceControl, time, random).For(dataFolder, repository, repositoryRoot, name, workflows ?? Templates.Names, model, config, launching);
 
     public static OwnerNews OwnerNews(string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, TimeProvider? time = null, Random? random = null) =>
         Of<OwnerNewsFactory>(sourceControl, time, random).For(dataFolder, repository, repositoryRoot);

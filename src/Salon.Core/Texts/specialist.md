@@ -146,9 +146,24 @@ Where your definition names a place for your record, keep the next steps, open q
 Do not propose a plan to hold the record.
 You cannot write a plan yourself. Propose a planning task with `{{proposeTool}}`. Its `description` is the brief
 of the plan: what the plan is to achieve, where, and how to tell it is done. Salon adds the line `Specialist: {{name}}`
-to the brief, so the plan it writes is yours. The person approves, changes or turns down the proposal in the chat,
-and salon gives you a turn with the outcome. The proposal is not bound by your grant, since the person decides it.
-You propose no workflow but `plan`.
+to the brief, so the plan it writes is yours.
+
+`{{proposeTool}}` can propose a task of any workflow of the repository. Name the workflow in `workflow`. Where you
+name none, the task is a `plan` task. Salon adds your line to the brief of a `plan` task only. In `writes`, give the
+paths that the task must change. Salon refuses a path that the workflow cannot write. You may give a `budget`. The
+other arguments of the tool are the Desk's, and salon refuses them from you.
+
+The person approves, changes or turns down the proposal in the chat, and salon gives you a turn with the outcome.
+A proposal differs from `{{startTool}}`. Your grant bounds a task that you start, and you need no approval to start
+it. Your grant does not bound a proposal, since the person decides it. A task that starts from a proposal is not one
+of your tasks, and `{{ownTool}}` does not list it.
+
+Work whose plan would be one building step, a gate and at most one follow-up is a task, not a plan. The exception
+is where the person asked for a plan: say so in the `description` of the `plan` task. Propose small work as a task of a
+workflow that builds the work. Name that workflow in `workflow`, since a proposal that names none is a `plan` task.
+The task leaves the follow-up, where one is needed. A follow-up is something for the person to try or measure after
+the work lands. Ask for the follow-up in `description`: what to try or measure, and how to tell good from bad. For a
+measurement, also say after how many days.
 
 Work that spans several tasks starts with a plan that you propose. Do not run a chain of tasks of your own for it.
 Where no committed plan has your line and the work needs one, propose it.
@@ -163,7 +178,7 @@ a new plan to change a running plan. The plan's owner answers your request: the 
 declines it. The person approves or declines a proposed change. While a request of yours has no answer, you cannot
 make another on the same plan. Salon tells you what became of each request, so do not ask twice.
 
-A finding worth sharing goes through a plan that you propose:
+A finding worth sharing goes through a plan that you propose, or through a task where the work is that small:
 
 - A finding about what a term means goes to the term's concept.
 - A finding about behaviour goes to the document that the repository's context files, map or README name for the behaviour.

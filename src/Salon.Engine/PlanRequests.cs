@@ -22,7 +22,7 @@ public static class PlanRequests
         var root = repository.MainRootFolder;
         var log = new PlanLog(root, plan);
         var state = log.State();
-        var ended = $"Plan {plan} has ended. Use `{SpecialistAgent.ProposePlan}` for new work.";
+        var ended = $"Plan {plan} has ended. Use `{Desk.ProposeTask}` for new work.";
         var paths = PlanFiles.PathsOf(root, plan);
         if (Over(state, paths))
         {

@@ -244,6 +244,21 @@ public sealed class SpecialistFeedTests : IDisposable
             items.Where(i => i.Message is not null).Select(i => (i.Message!.Voice, i.Message.Mine)));
     }
 
+    [Fact]
+    public void A_specialists_proposal_of_any_workflow_waits_on_the_person_with_the_rights_it_grants()
+    {
+        var flow = Templates.Load("direct");
+        var named = flow with { Steps = [.. flow.Steps.Select(s => s.Id == "implement" ? s with { Rights = [new StepRight { Name = Rights.Search }] } : s)] };
+        new ConversationHost(provider: null, TimeProvider.System).Record(Settings(Migration),
+            new TaskProposed { Id = "SAL-PR-1", Name = "Mend", Description = "Mend it.", Workflow = "direct", Named = named });
+        Look();
+
+        var proposal = Assert.Single(_feed.Conversation(IdOf(Migration))!.Items.Select(i => i.Widget).OfType<ProposalWidget>());
+
+        Assert.Equal((ProposalState.Open, "direct"), (proposal.State, proposal.Workflow));
+        Assert.Equal(Rights.Search, Assert.Single(proposal.Named!.FindStep("implement")!.Rights!).Name);
+    }
+
     /// <summary>Puts a question that holds a plan's step and answers it, so that it holds until a turn takes the answer.</summary>
     private void AnswerAHoldingQuestion(ConversationSettings settings, bool desk)
     {

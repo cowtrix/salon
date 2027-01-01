@@ -268,9 +268,10 @@ public sealed class SpecialistRoomFactory(
     LandedWork landedWork, LandedPieces landedPieces, ReadingRepositoryFactory readers, ProposalWaitsFactory waits, SampleDraws samples)
 {
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
+    /// <param name="workflows">The repository's workflows by name, as a Desk is given them.</param>
     /// <param name="launching">How the Specialist's tasks are started; null where nothing here can start a process.</param>
-    public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
-        new(dataFolder, repository, repositoryRoot, name, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues,
+    public SpecialistRoom For(string dataFolder, string repository, string repositoryRoot, string name, IReadOnlyList<string> workflows, string model, SalonConfig? config = null, SpecialistLaunching? launching = null) =>
+        new(dataFolder, repository, repositoryRoot, name, workflows, model, sourceControl, time, config, launching, spending.Listed(dataFolder, repository, repositoryRoot), catalogues,
             pauses.For(dataFolder, repositoryRoot), landedWork, landedPieces, readers.Reader(), waits.For(dataFolder, repository, repositoryRoot), samples);
 }
 

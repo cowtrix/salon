@@ -1721,7 +1721,7 @@ public sealed class Program
         }
 
         var launcher = new TaskLauncher(listed.Path, _salon.FileName, _salon.Leading);
-        var room = _specialistRooms.For(_data, listed.Key, listed.Path, name, model ?? "", config, launcher.Specialists);
+        var room = _specialistRooms.For(_data, listed.Key, listed.Path, name, launcher.Workflows, model ?? "", config, launcher.Specialists);
         var provider = RoleProvider(config, "specialist");
         _process.EndChildrenWithIt();
         if (provider?.Capabilities.HasFlag(ProviderCapabilities.AcceptsToolServer) == true)

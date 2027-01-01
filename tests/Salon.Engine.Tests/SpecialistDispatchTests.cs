@@ -137,7 +137,7 @@ public sealed class SpecialistDispatchTests : IDisposable
         await Start(Room());
         var task = Assert.Single(Tasks());
 
-        foreach (var tool in new[] { "approve", "decide", "answer", "propose_task" })
+        foreach (var tool in new[] { "approve", "decide", "answer" })
         {
             Assert.True((await Call(Room(), tool, task)).Refused);
         }

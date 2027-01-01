@@ -200,7 +200,7 @@ public sealed class RecommendationToolTests : IDisposable
     [Fact]
     public async Task A_specialists_proposal_is_recommended_by_the_desk_and_not_by_itself()
     {
-        var proposed = await Specialist(SpecialistAgent.ProposePlan, "Move the concepts", "Move every concept document.", "Eight concepts need one plan.", "", "");
+        var proposed = await Specialist(Desk.ProposeTask, "Move the concepts", "Move every concept document.", "", "", "Eight concepts need one plan.", "docs/salon/plans/**");
         Assert.False(proposed.Refused, proposed.Text);
         var id = Assert.Single(ConversationHost.Read(Room().Settings.Directory).Proposals).Asked.Id;
 

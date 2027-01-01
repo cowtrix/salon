@@ -1,5 +1,18 @@
 Write the plan that the task asks for. Change no code.
 
+## Work that is a task, not a plan
+
+Work whose plan would be one building step, a gate and at most one follow-up is a task, not a plan. A follow-up is a `human` step after the last gate that no step, choice or plan waits on. The exception is where the person asked for a plan, as the task or the person's words show. Read the code first, since the code shows how large the work is.
+
+Where the work is such a task, write no plan and call `cannot_do`. Small work is a further reason to call `cannot_do`, beside conflicting requirements and missing information. In `reason`, say that the work is a task, and give the brief of the task. The reason has at most {{longestReason}} characters. The brief must stand alone. Say in the brief:
+
+- what is wanted
+- where the work goes
+- how to tell that the work is done
+- any follow-up: what to try or measure, how to tell good from bad and, for a measurement, after how many days
+
+The Desk or the person then puts the brief up as a task.
+
 ## What a plan is here
 
 A plan is a document that salon reads and runs, with one task for each step. The person approves a plan before any task of the plan starts. Write the plan for the agents that will build the plan, and for the person who approves the plan. The agents begin with the plan and little other information.

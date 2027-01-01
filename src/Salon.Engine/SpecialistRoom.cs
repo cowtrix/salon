@@ -77,13 +77,16 @@ public sealed class SpecialistRoom
     private readonly RoomReading _reading;
     private readonly ProposalWaits _waits;
     private readonly SampleDraws _samples;
+    private readonly IReadOnlyList<string> _workflows;
 
     /// <exception cref="SalonSetupException">Nothing may run on the Specialist on this machine.</exception>
+    /// <param name="workflows">The repository's workflows by name, which it may propose, whatever its grant.</param>
     internal SpecialistRoom(
-        string dataFolder, string repository, string repositoryRoot, string name, string model, ISourceControl sourceControl,
+        string dataFolder, string repository, string repositoryRoot, string name, IReadOnlyList<string> workflows, string model, ISourceControl sourceControl,
         TimeProvider time, SalonConfig? config, SpecialistLaunching? launching, SpendingLimit spending, CatalogueFactory catalogues,
         PauseChecks pauses, LandedWork landedWork, LandedPieces landedPieces, RepositoryReader lastCommit, ProposalWaits waits, SampleDraws samples)
     {
+        _workflows = workflows;
         _samples = samples;
         _waits = waits;
         _pauses = pauses;
@@ -496,9 +499,10 @@ public sealed class SpecialistRoom
                 return Put(Questions.Choose, select);
             }
 
-            if (tool == SpecialistAgent.ProposePlan && select.Count == 5)
+            // In the Desk's order, as the one tool sends it: the five a call always has, then each given up to the last.
+            if (tool == Desk.ProposeTask && select.Count is >= 5 and <= 14)
             {
-                return ProposePlan(select[0], select[1], select[2], select[3], select[4]);
+                return ProposeTask(select);
             }
 
             if (tool == Core.PlanRequests.Ask && select.Count == 2)
@@ -528,7 +532,7 @@ public sealed class SpecialistRoom
                 SpecialistAgent.SetIcon when select.Count == 1 => KeepIcon(select[0]),
                 Desk.HandOver when select is [{ } note] => HandoverMoves.HandOver(host, room.Settings, note, onRequest: true),
                 Desk.HandOver or Desk.Note or SpecialistListening.Tool or SpecialistAgent.StartTask or SpecialistAgent.OwnTasks or SpecialistAgent.WaitOnTask or Escalations.Tool or Owner.RetryTask
-                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or SpecialistAgent.ProposePlan or Core.PlanRequests.Ask or SpecialistAgent.SetIcon
+                    or Questions.Ask or Questions.Choose or SpecialistAgent.Withdraw or Desk.ProposeTask or Core.PlanRequests.Ask or SpecialistAgent.SetIcon
                     or SpecialistAgent.LandedChanges =>
                     Refused("That is not how this tool is called."),
                 _ => Refused("There is no such tool."),
@@ -607,21 +611,47 @@ public sealed class SpecialistRoom
 
         private const int MostSources = 20;
 
+        /// <summary>The arguments of the Desk's tool that a Specialist may not give, each with why, in their order after `writes`.</summary>
+        private static readonly string[] DesksAlone =
+        [
+            "A Specialist assembles no workflow, so leave out `steps` and `loops` and name a workflow in `workflow`.",
+            "A Specialist's task builds no steps of a plan, so leave out `builds`. The Desk proposes that.",
+            "A Specialist's task rewrites no plan, so leave out `rewrites`. The Desk proposes that.",
+            "A task a Specialist proposes runs on the repository's models, so leave out `stepModels`.",
+            "A Specialist's task splits or rewrites no plan, so leave out `reshapes`.",
+            "A Specialist's proposal waits on no other work, so leave out `after`. Propose it once that work has merged.",
+            "A Specialist adds no right to a workflow's steps, so leave out `rights`.",
+            "A Specialist's task mends no failed step or follow-up, so leave out `mends`. The Desk proposes that.",
+        ];
+
         /// <summary>
-        /// A task of the planning workflow, put to the person as the Desk's proposals are. The grant does not bound it, as the person
-        /// decides it. The brief carries the line that makes the plan the Specialist's, and approval adds it again where the person's change took it out.
+        /// A task of any of the repository's workflows, put to the person as the Desk's proposals are. The grant does not bound it,
+        /// as the person decides it. A planning task's brief carries the line that makes the plan the Specialist's, and approval adds
+        /// it again where the person's change took it out.
         /// </summary>
-        private ToolCallResult ProposePlan(string name, string description, string why, string workflow, string budget)
+        private ToolCallResult ProposeTask(IReadOnlyList<string> select)
         {
-            (name, description, why, workflow) = (name.Trim(), description.Trim(), why.Trim(), workflow.Trim());
-            if (workflow.Length > 0 && workflow != SpecialistAgent.PlanWorkflow)
+            var (name, description, workflow, budget, why) = (select[0].Trim(), select[1].Trim(), select[2].Trim(), select[3].Trim(), select[4].Trim());
+            var writes = select.Count > 5 ? select[5] : "";
+            var withheld = DesksAlone.Where((_, at) => select.Count > 6 + at && !string.IsNullOrWhiteSpace(select[6 + at])).ToList();
+            if (withheld.Count > 0)
             {
-                return Refused($"A Specialist proposes only the `{SpecialistAgent.PlanWorkflow}` workflow, and '{Desk.Brief(workflow)}' is not it. Work of another workflow is started with `{SpecialistAgent.StartTask}`, within your grant.");
+                return Refused(string.Join(' ', withheld));
+            }
+
+            if (workflow.Length == 0)
+            {
+                workflow = SpecialistAgent.PlanWorkflow;
+            }
+
+            if (!room._workflows.Contains(workflow))
+            {
+                return Refused($"'{Desk.Brief(workflow)}' is not a workflow of this repository. There are: {string.Join(", ", room._workflows)}.");
             }
 
             if (description.Length == 0)
             {
-                return Refused("Say what the plan is to achieve.");
+                return Refused("Say what the task is to do.");
             }
 
             if (TaskNames.NameRefusal(name) is { } unnamed)
@@ -630,15 +660,17 @@ public sealed class SpecialistRoom
             }
 
             long tokens = 0;
-            if (budget.Trim().Length > 0 && !long.TryParse(budget.Trim(), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out tokens))
+            if (budget.Length > 0 && !long.TryParse(budget, NumberStyles.None, CultureInfo.InvariantCulture, out tokens))
             {
                 return Refused("A budget is a whole number of weighted tokens, or left out for the repository's own.");
             }
 
-            Workflow? named = null;
-            if (room._config is { } config && DeskRoom.ReadNamed(room._repository.MainRootFolder, SpecialistAgent.PlanWorkflow) is { } read)
+            var root = room._repository.MainRootFolder;
+            var asRead = DeskRoom.ReadNamed(root, workflow);
+            var named = asRead;
+            if (room._config is { } config && named is not null)
             {
-                var (bound, refused) = DeskRoom.BindNamed(read, config);
+                var (bound, refused) = DeskRoom.BindNamed(named, config);
                 if (refused is not null)
                 {
                     return Refused(refused);
@@ -646,7 +678,25 @@ public sealed class SpecialistRoom
 
                 named = bound;
             }
+            else if (named?.Steps.Any(s => s.Rights is { Count: > 0 }) != true)
+            {
+                // Kept without a configuration only where the person must be shown its rights.
+                named = null;
+            }
 
+            var check = DeskRoom.CheckWrites(room._sourceControl, root, room._config, room._workflows, writes, description, workflow, asRead);
+            if (check.Refusal is { } unfit)
+            {
+                if (check.Outside.Count + check.Protected.Count + check.Uncommitted.Count > 0)
+                {
+                    var turn = ConversationHost.Read(room.Settings.Directory).OpenTurn ?? 0;
+                    host.Record(room.Settings, new ProposalRefused { Turn = turn, Name = name, Outside = check.Outside, Protected = check.Protected, Uncommitted = check.Uncommitted });
+                }
+
+                return Refused(unfit);
+            }
+
+            // Last, once nothing else can refuse the call: a number given is not given again.
             string id;
             string? uncommitted;
             try
@@ -659,8 +709,9 @@ public sealed class SpecialistRoom
                 return Refused($"The proposal could not be given an address: {e.Message}");
             }
 
-            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = SpecialistAgent.WithLine(description, room.Name), Workflow = SpecialistAgent.PlanWorkflow, Named = named, Budget = tokens, Why = why });
-            return new($"Put to the user as proposal {id}. Nothing has started. You will be told at a later turn whether they approved it, changed it or turned it down, which gives you a turn.{(uncommitted is null ? "" : $" {uncommitted}")}", null);
+            host.Record(room.Settings, new TaskProposed { Id = id, Name = name, Description = SpecialistAgent.ProposedBrief(workflow, description, room.Name), Workflow = workflow, Named = named, Budget = tokens, Why = why, Writes = check.Entries });
+            var notes = check.Notes.Count == 0 ? "" : $"\n{string.Join('\n', check.Notes.Select(n => $"- {n}"))}";
+            return new($"Put to the user as proposal {id}. Nothing has started. You will be told at a later turn whether they approved it, changed it or turned it down, which gives you a turn.{(uncommitted is null ? "" : $" {uncommitted}")}{notes}", null);
         }
 
         /// <summary>A question or a fork, put to the person in the Specialist's own conversation as the Desk's forks are.</summary>

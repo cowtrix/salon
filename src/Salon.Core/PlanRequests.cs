@@ -100,7 +100,7 @@ public static class PlanRequests
             RequestOutcomeKind.Rejected => $"{request}: the user declined change {outcome.Change}.",
             RequestOutcomeKind.Replaced => $"{request} is closed as replaced. Change {outcome.Change} took the place of change {outcome.Before} before the user decided it, and does not name the request. {again}",
             RequestOutcomeKind.Unanswered when outcome.PlanEnded =>
-                $"{request}: no answer is coming. The plan ended {(outcome.Change is { } waiting ? $"while change {waiting} waited for the user" : "before its owner answered")}. Use `{SpecialistAgent.ProposePlan}` for new work.",
+                $"{request}: no answer is coming. The plan ended {(outcome.Change is { } waiting ? $"while change {waiting} waited for the user" : "before its owner answered")}. Use `{Desk.ProposeTask}` for new work.",
             RequestOutcomeKind.Unanswered => $"{request}: no answer is coming. The plan's owner neither proposed a change that names it nor declined it. {again}",
             RequestOutcomeKind.Withdrawn => $"{request}: the plan's owner took change {outcome.Change} back, and the request is open again. The quotation holds the owner's reason.\n\n{Owner.Fenced(outcome.Why)}",
             _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome.Kind, null),

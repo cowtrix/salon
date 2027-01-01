@@ -6,11 +6,12 @@ using Salon.SourceControl;
 
 namespace Salon.Engine.Tests;
 
-/// <summary>A task of the plan workflow that a Specialist proposes, and how the person's decision reaches it.</summary>
+/// <summary>A task that a Specialist proposes, and how the person's decision reaches it.</summary>
 public sealed class SpecialistProposalTests : IDisposable
 {
     private const string Key = "atlas";
     private const string Name = "migration";
+    private const string Plans = "docs/salon/plans/**";
 
     private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with
     {
@@ -47,8 +48,18 @@ public sealed class SpecialistProposalTests : IDisposable
 
     private ConversationState State => ConversationHost.Read(Room().Settings.Directory);
 
-    private Task<ToolCallResult> Propose(string workflow = "") =>
-        Room().Tools(TestEngine.Conversations()).CallAsync(SpecialistAgent.ProposePlan, ["Move the concepts", "Move every concept document to the new index.", "Eight concepts need one plan.", workflow, ""], CancellationToken.None);
+    private static string[] Select(string workflow = "", string writes = Plans) =>
+        ["Move the concepts", "Move every concept document to the new index.", workflow, "", "Eight concepts need one plan.", writes];
+
+    private static string[] Ordinary => ["Mend the index", "Mend the index.", "direct", "5000", "It is broken.", "src/index.cs"];
+
+    private Task<ToolCallResult> Call(string[] select, SalonConfig? config = null) =>
+        TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, config: config).Tools(TestEngine.Conversations())
+            .CallAsync(Desk.ProposeTask, select, CancellationToken.None);
+
+    private Task<ToolCallResult> Propose(string workflow = "", string writes = Plans) => Call(Select(workflow, writes));
+
+    private List<TaskEvent> Log => new EventStore(Path.Combine(Room().Settings.Directory, ConversationHost.LogFile)).ReadAll().ToList();
 
     private async Task<string> Told()
     {
@@ -72,7 +83,108 @@ public sealed class SpecialistProposalTests : IDisposable
         Assert.True(proposal.Open);
         Assert.Equal("plan", proposal.Asked.Workflow);
         Assert.True(SpecialistAgent.Holds(proposal.Asked.Description, Name));
+        Assert.Equal([Plans], proposal.Asked.Writes);
         Assert.False(State.Asked);
+    }
+
+    [Fact]
+    public async Task A_task_of_a_workflow_outside_the_grant_is_proposed_as_asked_without_the_plans_line()
+    {
+        var proposed = await Call(Ordinary);
+
+        Assert.False(proposed.Refused, proposed.Text);
+        var asked = Assert.Single(State.Proposals).Asked;
+        Assert.Equal(("direct", "Mend the index.", 5000L), (asked.Workflow, asked.Description, asked.Budget));
+        Assert.Equal(["src/index.cs"], asked.Writes);
+    }
+
+    [Theory]
+    [InlineData(null, "Mend the index.")]
+    [InlineData("Mend only the first entry.", "Mend only the first entry.")]
+    public async Task An_approved_task_starts_in_the_workflow_shown_without_the_plans_line(string? edit, string brief)
+    {
+        await Call(Ordinary);
+        List<(string Description, string Workflow)> starts = [];
+
+        var (done, message) = await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, State.Proposals[0].Asked.Id, approve: true, edit, (d, a) => Started(d, a, starts), Posts);
+
+        Assert.True(done, message);
+        Assert.Equal([(brief, "direct")], starts);
+    }
+
+    [Theory]
+    [InlineData(6, "[]", "steps")]
+    [InlineData(7, "TST-PL-1a", "builds")]
+    [InlineData(8, "TST-PL-1", "rewrites")]
+    [InlineData(9, "{\"implement\":\"model-a\"}", "stepModels")]
+    [InlineData(10, "TST-PL-1", "reshapes")]
+    [InlineData(11, "TST-TK-1", "after")]
+    [InlineData(12, "{}", "rights")]
+    [InlineData(13, "TST-FU-1", "mends")]
+    public async Task What_only_the_Desk_may_give_is_refused_by_name_and_records_nothing(int at, string value, string argument)
+    {
+        var select = Enumerable.Repeat("", 14).ToArray();
+        Ordinary.CopyTo(select, 0);
+        select[at] = value;
+
+        var refused = await Call(select);
+
+        Assert.True(refused.Refused);
+        Assert.Contains($"`{argument}`", refused.Text, StringComparison.Ordinal);
+        Assert.Empty(State.Proposals);
+        // No address was spent on it.
+        Assert.Contains("TST-PR-1", (await Propose()).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_workflow_the_repository_lacks_is_refused_with_the_ones_there_are()
+    {
+        var refused = await Propose("grand");
+
+        Assert.True(refused.Refused);
+        Assert.Contains("'grand'", refused.Text, StringComparison.Ordinal);
+        Assert.Contains("direct", refused.Text, StringComparison.Ordinal);
+        Assert.Empty(State.Proposals);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("**")]
+    public async Task A_list_of_paths_left_out_or_badly_given_records_no_proposal(string writes)
+    {
+        var refused = await Propose(writes: writes);
+
+        Assert.True(refused.Refused);
+        Assert.Empty(State.Proposals);
+    }
+
+    [Fact]
+    public async Task A_path_the_workflow_cannot_write_is_refused_and_recorded_and_spends_no_address()
+    {
+        var refused = await Propose(writes: "src/fix.cs");
+
+        Assert.True(refused.Refused);
+        Assert.Contains("`src/fix.cs` is outside", refused.Text, StringComparison.Ordinal);
+        Assert.Equal(["src/fix.cs"], Assert.Single(Log.OfType<ProposalRefused>()).Outside);
+        Assert.Empty(State.Proposals);
+        Assert.Contains("TST-PR-1", (await Propose()).Text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_proposal_recorded_without_a_list_of_paths_is_still_answered(bool approve)
+    {
+        TestEngine.Conversations().Record(Room().Settings, new TaskProposed { Id = "TST-PR-1", Name = "Old", Description = "Move the concepts.", Workflow = "plan" });
+        List<(string Description, string Workflow)> starts = [];
+
+        var (done, message) = await ProposalAnswers.DecideAsync(TestEngine.Conversations(), Room().Settings, Name, "TST-PR-1", approve, null, (d, a) => Started(d, a, starts), Posts);
+
+        Assert.True(done, message);
+        Assert.Equal(approve ? 1 : 0, starts.Count);
+        var proposal = Assert.Single(State.Proposals);
+        Assert.False(proposal.Open);
+        Assert.Null(proposal.Asked.Writes);
     }
 
     private static SalonConfig Models(string reviewer) => SalonJson.ParseConfig($$"""
@@ -81,11 +193,9 @@ public sealed class SpecialistProposalTests : IDisposable
           "models": { "ordinary": "usual", "fable": "reviewer" },
           "roleModels": { "plan": "ordinary", "review-plan": "{{reviewer}}" }
         }
-        """);
+        """) with { Registered = ConfigLoader.Registered };
 
-    private Task<ToolCallResult> ProposeWith(SalonConfig config) =>
-        TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, config: config).Tools(TestEngine.Conversations())
-            .CallAsync(SpecialistAgent.ProposePlan, ["Move the concepts", "Move every concept document.", "", "", ""], CancellationToken.None);
+    private Task<ToolCallResult> ProposeWith(SalonConfig config) => Call(Select(), config);
 
     [Fact]
     public async Task A_turn_of_a_codex_specialist_whose_model_is_a_claude_id_is_refused_and_the_message_is_kept()
@@ -128,20 +238,12 @@ public sealed class SpecialistProposalTests : IDisposable
         Assert.Empty(State.Proposals);
     }
 
-    [Fact]
-    public async Task A_proposal_of_another_workflow_is_refused_and_recorded_nowhere()
+    [Theory]
+    [InlineData("")]
+    [InlineData("plan")]
+    public async Task An_approved_proposal_starts_the_plan_task_with_the_line_and_the_specialist_is_told(string workflow)
     {
-        var refused = await Propose("docs");
-
-        Assert.True(refused.Refused);
-        Assert.Contains("plan", refused.Text, StringComparison.Ordinal);
-        Assert.Empty(State.Proposals);
-    }
-
-    [Fact]
-    public async Task An_approved_proposal_starts_the_plan_task_with_the_line_and_the_specialist_is_told()
-    {
-        await Propose();
+        await Propose(workflow);
         var id = State.Proposals[0].Asked.Id;
         List<(string Description, string Workflow)> starts = [];
 

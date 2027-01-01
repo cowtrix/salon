@@ -395,7 +395,8 @@ public sealed class ServerTests : IAsyncLifetime
         Assert.Equal(["task"], Required("task_changes"));
         Assert.Equal(["task"], Required("task_status"));
         Assert.Equal(["after", "budget", "builds", "description", "loops", "mends", "name", "reshapes", "rewrites", "rights", "stepModels", "steps", "why", "workflow", "writes"], Parameters("propose_task").Order());
-        Assert.Equal(["budget", "description", "name", "why", "writes"], Required("propose_task").Order());
+        // A Specialist may leave the budget out.
+        Assert.Equal(["description", "name", "why", "writes"], Required("propose_task").Order());
         Assert.Equal("integer", tools["propose_task"].JsonSchema.GetProperty("properties").GetProperty("budget").GetProperty("type").GetString());
         Assert.Equal(["before", "kind", "since", "until"], Parameters("list_friction").Order());
         // A schema with nothing required names no list of it.

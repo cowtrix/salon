@@ -164,6 +164,45 @@ public sealed class DeskRoom
             : (bound, null);
     }
 
+    /// <summary>
+    /// Reads what a proposal of the Desk or of a Specialist is checked against, and checks it. What cannot be read is given
+    /// to the check as such.
+    /// </summary>
+    /// <param name="writes">The paths and patterns the task must change, a line each.</param>
+    /// <param name="workflows">The repository's workflows by name, to say who else reaches what is refused.</param>
+    internal static ProposalCheck CheckWrites(
+        ISourceControl sourceControl, string repositoryRoot, SalonConfig? config, IReadOnlyList<string> workflows,
+        string writes, string description, string workflowName, Workflow? workflow)
+    {
+        IReadOnlyList<string> guarded = config is null ? Policy.BuiltInProtectedPaths : Policy.ProtectedPaths(config);
+        Writers Writing(string name, Workflow of) => new(name, AuthorScopes(of), SpecialistDrafting.Guarding(guarded, SpecialistDrafting.Is(of)));
+
+        IReadOnlyList<string>? uncommitted = null;
+        IReadOnlyList<string>? committed = null;
+        try
+        {
+            var repository = SourceRepositories.Open(sourceControl, repositoryRoot);
+            uncommitted = repository.UncommittedPaths();
+            committed = repository.ListFilesUnder(repository.Head(), "");
+        }
+        catch (Exception e) when (e is Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
+        {
+            // The check says what it was not given.
+        }
+
+        return ProposalWrites.Check(new()
+        {
+            Writes = writes.Split('\n'),
+            Description = description,
+            Workflow = workflow is null ? null : Writing(workflowName, workflow),
+            Workflows = [.. workflows.Select(name => (name, read: ReadNamed(repositoryRoot, name))).Where(w => w.read is not null).Select(w => Writing(w.name, w.read!))],
+            Territories = config is null ? [] : [.. Assembly.Territories(config).Select(t => new Writers(t, config.PathsOf(t) ?? [], guarded))],
+            Uncommitted = uncommitted,
+            Committed = committed,
+            Configured = config is not null,
+        });
+    }
+
     public ConversationSettings Settings { get; }
 
     /// <summary>Where the conversation of a repository's Desk is kept.</summary>
@@ -1439,7 +1478,7 @@ public sealed class DeskRoom
                 }
             }
 
-            var check = CheckWrites(writes, description, workflow, assembled ?? asRead);
+            var check = DeskRoom.CheckWrites(room._sourceControl, room._archive.Root, room._config, room.Workflows, writes, description, workflow, assembled ?? asRead);
             if (check.Refusal is { } unfit)
             {
                 if (check.Outside.Count + check.Protected.Count + check.Uncommitted.Count > 0)
@@ -1543,39 +1582,6 @@ public sealed class DeskRoom
             {
                 return (null, $"{record} could not be read: {e.Message}");
             }
-        }
-
-        /// <summary>Reads what a proposal is checked against. What cannot be read is given to the check as such.</summary>
-        private ProposalCheck CheckWrites(string writes, string description, string workflowName, Salon.Core.Workflow? workflow)
-        {
-            var config = room._config;
-            IReadOnlyList<string> guarded = config is null ? Policy.BuiltInProtectedPaths : Policy.ProtectedPaths(config);
-            Writers Writing(string name, Salon.Core.Workflow of) => new(name, AuthorScopes(of), SpecialistDrafting.Guarding(guarded, SpecialistDrafting.Is(of)));
-
-            IReadOnlyList<string>? uncommitted = null;
-            IReadOnlyList<string>? committed = null;
-            try
-            {
-                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
-                uncommitted = repository.UncommittedPaths();
-                committed = repository.ListFilesUnder(repository.Head(), "");
-            }
-            catch (Exception e) when (e is Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
-            {
-                // The check says what it was not given.
-            }
-
-            return ProposalWrites.Check(new()
-            {
-                Writes = writes.Split('\n'),
-                Description = description,
-                Workflow = workflow is null ? null : Writing(workflowName, workflow),
-                Workflows = [.. room.Workflows.Select(name => (name, read: room.ReadNamed(name))).Where(w => w.read is not null).Select(w => Writing(w.name, w.read!))],
-                Territories = config is null ? [] : [.. Assembly.Territories(config).Select(t => new Writers(t, config.PathsOf(t) ?? [], guarded))],
-                Uncommitted = uncommitted,
-                Committed = committed,
-                Configured = config is not null,
-            });
         }
 
         /// <summary>

@@ -370,7 +370,7 @@ internal sealed class StepToolCalls
     [Description("If the work cannot be done as asked, call cannot_do immediately. Skip describe_change and send_report. The attempt ends and salon discards its changes. Only a step offered cannot_do may call it.")]
     public static Task<string> Cannot(
         IHttpContextAccessor accessor,
-        [Description("What stands in the way, and what would have to change for the work to be done.")] string reason,
+        [Description("What stands in the way, and what would have to change for the work to be done. A planner whose work is a task says so and gives the task's brief.")] string reason,
         CancellationToken cancellationToken = default) =>
         Call(accessor, CannotDo.Tool, [reason], cancellationToken);
 
@@ -555,18 +555,6 @@ internal sealed class StepToolCalls
         [Description("Why you take it back, at most 2000 characters. The user reads it on the ended item.")] string reason,
         CancellationToken cancellationToken = default) =>
         Call(accessor, SpecialistAgent.Withdraw, [id, reason], cancellationToken);
-
-    [McpServerTool(Name = SpecialistAgent.ProposePlan)]
-    [Description("For a Specialist: puts a task of the plan workflow to the person, who approves, changes or turns it down in the chat. It starts nothing. Salon adds your `Specialist:` line to the brief, so the plan is yours. No other workflow is proposed. Refused from anything else.")]
-    public static Task<string> ProposePlan(
-        IHttpContextAccessor accessor,
-        [Description("A working name for the task, a few plain words.")] string name,
-        [Description("The brief: what the plan is to achieve, where in the code, and how to tell it is done. The planner knows nothing of your conversation.")] string description,
-        [Description("One line saying why the work needs a plan.")] string why,
-        [Description("The workflow. Only plan is proposed; leave out.")] string? workflow = null,
-        [Description("Weighted tokens for the task, a whole number. Leave out for the repository's own.")] long? budget = null,
-        CancellationToken cancellationToken = default) =>
-        Call(accessor, SpecialistAgent.ProposePlan, [name, description, why, workflow ?? "", budget?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? ""], cancellationToken);
 
     [McpServerTool(Name = PlanRequests.Ask)]
     [Description("For a Specialist: asks the owner of an approved, running plan for a change to it. The owner proposes the change or declines. Refused from anything else.")]
@@ -935,17 +923,17 @@ internal sealed class StepToolCalls
         Call(accessor, Desk.MarkFeedback, [Raw(number) ?? "", state ?? "", work ?? "", reason ?? ""], cancellationToken);
 
     [McpServerTool(Name = Desk.ProposeTask)]
-    [Description("For a repository's Desk: puts a task to the user as a preview. It starts nothing; the user approves it, changes it or turns it down. Refused from anything else.")]
+    [Description("For a repository's Desk or a Specialist: puts a task to the user as a preview. It starts nothing; the user approves it, changes it or turns it down. A Specialist gives `name`, `description`, `why` and `writes`, and may give `workflow` and `budget`: any workflow of the repository, within its grant or not, and `plan` where it names none. Salon adds its `Specialist:` line to the brief of a `plan` task only. It is refused `steps`, `loops`, `builds`, `rewrites`, `stepModels`, `reshapes`, `after`, `rights` and `mends`. Refused from anything else.")]
     public static Task<string> ProposeTask(
         IHttpContextAccessor accessor,
         [Description("A few plain words that say what the task is.")] string name,
         [Description("What the task is to do, written for an agent that knows nothing of this conversation: what is wanted, where, and how to tell it is done.")] string description,
-        [Description("The most weighted tokens it may use, or 0 for the repository's own budget.")] long budget,
-        [Description("The tasks under way that were weighed, and the files they share with this one. With steps, also what no workflow fitted.")] string why,
+        [Description("For the Desk: the tasks under way that were weighed, and the files they share with this one. With steps, also what no workflow fitted. For a Specialist: one line saying why the work is needed.")] string why,
+        [Description("The most weighted tokens it may use. Leave out, or give 0, for the repository's own budget.")] long budget = 0,
         // The default lets a call without it reach the refusal that says how to give it.
         [System.ComponentModel.DataAnnotations.Required]
         [Description("The paths the task must change, as a list from the repository's root, such as [\"src/App/Menu.cs\", \"tests/**\"]. Give a file by its path where you know it, and the narrowest folder or pattern (`*`, `?`, `**`) where you do not. Never guess at file names. A plan task lists `docs/salon/plans/**` where its document has no name yet, and the document itself where it rewrites a plan. Leave out a plan's document that is only ticked because of `builds`. Empty only where no author step of the workflow writes.")] JsonElement? writes = null,
-        [Description("The workflow to run it with, by name. Leave out when giving steps.")] string? workflow = null,
+        [Description("The workflow to run it with, by name. Leave out when giving steps. A Specialist may leave it out for `plan`.")] string? workflow = null,
         [Description("In place of a workflow's name, where none fits: the steps of one assembled for this task, in order, as an array. Each is { \"id\", \"step\", \"model\", \"territories\", \"verifies\", \"inputs\", \"goesTo\" }, as your instructions describe.")] JsonElement? steps = null,
         [Description("With steps: its loops, as an array of { \"from\", \"backTo\", \"limit\" }.")] JsonElement? loops = null,
         [Description("The steps of one plan with an address, committed and not approved, which the task builds, such as \"SAL-PL-3a, SAL-PL-3b\"; a step already split is named by its parts, \"SAL-PL-3c.2\". The task's author is given `plan_step`, with which it ticks them, or splits them into parts, as it builds them. Refused for a step that is ticked, the user's, a gate, or that another task or proposal builds, and for an approved plan, whose steps salon starts itself.")] string? builds = null,

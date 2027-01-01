@@ -106,7 +106,7 @@ public sealed class PlanRequestTests : IDisposable
         _repo.Write("docs/salon/plans/done/TST-PL-3-finished.md", Text);
 
         Assert.Contains("send its document back", (await Ask("More.", "TST-PL-2")).Text);
-        Assert.Contains(SpecialistAgent.ProposePlan, (await Ask("More.", "TST-PL-3")).Text);
+        Assert.Contains(Desk.ProposeTask, (await Ask("More.", "TST-PL-3")).Text);
         Assert.True((await Ask("More.", "TST-PL-9")).Refused);
         Assert.True((await Ask("  \n ")).Refused);
         Assert.True((await Ask(new string('x', Owner.BriefLimit + 1))).Refused);
@@ -126,7 +126,7 @@ public sealed class PlanRequestTests : IDisposable
         File.Delete(Path.Combine(_repo.Root, Document));
         _repo.DeleteBranch(One.Branch);
 
-        Assert.Contains(SpecialistAgent.ProposePlan, (await Ask("More.")).Text);
+        Assert.Contains(Desk.ProposeTask, (await Ask("More.")).Text);
         Assert.Empty(State.Requests);
     }
 
@@ -135,7 +135,7 @@ public sealed class PlanRequestTests : IDisposable
     {
         new PlanLog(_repo.Root, One).Append(TimeProvider.System, _ => new LandingMerged { Gate = "d", Commit = _repo.Head(), From = _repo.Head() });
 
-        Assert.Contains(SpecialistAgent.ProposePlan, (await Ask("More.")).Text);
+        Assert.Contains(Desk.ProposeTask, (await Ask("More.")).Text);
         Assert.Empty(State.Requests);
     }
 

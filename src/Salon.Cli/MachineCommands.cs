@@ -121,7 +121,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
         }
 
         var description = decidedDescription ?? asked.Description;
-        description = specialist is null ? description : SpecialistAgent.WithLine(description, specialist);
+        description = specialist is null ? description : SpecialistAgent.ProposedBrief(asked.Workflow, description, specialist);
         var assembled = specialist is null ? asked.Assembled : null;
         if (assembled is null)
         {
@@ -399,7 +399,7 @@ internal sealed class MachineCommands(IRepositorySource source, RepositoryList? 
                 }
 
                 // A room that only records needs no model: the turn is taken by a process of its own.
-                var room = specialistRooms.For(dataFolder, specialistRepository, launcher.Root, specialist, "");
+                var room = specialistRooms.For(dataFolder, specialistRepository, launcher.Root, specialist, launcher.Workflows, "");
                 (settings, refused) = (room.Settings, room.AskHandover(host, keep));
                 give = () => GiveSpecialistTurnAsync(launcher, dataFolder, specialistRepository, specialist);
             }

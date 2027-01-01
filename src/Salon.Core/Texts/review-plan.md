@@ -1,6 +1,7 @@
 Review the plan that the task asked for. The change under review is a plan, not code. Check the plan against the points below, and against nothing else.
 
 - What the plan says the code does now is true. Read the code for each such claim. A file, type or behaviour that the plan names wrongly is a finding.
+- A plan of one building step, a gate and at most one follow-up is a finding where the person did not ask for a plan. Say in the finding that the work is a task, not a plan. The task and the person's words show whether the person asked.
 - The plan has at most 23 steps and choices together, lettered `a`, `b`, `c` and on in the order written, without `i`, `l` and `o`. Parts do not count. More is a finding: the work is more than one plan. Letters out of order are a finding too. Neither is a finding where the plan already had more than 23 before the task. Kept letters are not a finding where a step is ticked or another plan waits on a step.
 - Each step can be checked. When a step is done, a reviewer could tell from the code whether the step was done. A step that only says to improve or tidy something is a finding.
 - A step that asks for a proof which nothing in the step's workflow can run is a finding. No agent has a shell, so only a tool of the step or a check runs a program. The checks are in the repository's `docs/salon/salon.json`, and the check step of a workflow names which checks run. A proof that a `human` step asks of the person is not a finding.

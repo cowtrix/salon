@@ -55,7 +55,7 @@ has none of the places.
     runs;
   - a planning task's questions and choices, in that of the task's agent;
   - a Desk's proposals and forks, in the Desk's;
-  - a Specialist's questions and forks, in the Specialist's;
+  - a Specialist's proposals, questions and forks, in the Specialist's;
   - an escalation that waits on the person, with its suggested act, in that of whoever
     passed it up. A question a Specialist passes up is in the Desk's, under the
     Specialist's name;

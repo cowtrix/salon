@@ -445,8 +445,9 @@ what is happening and what to do next.
   because it could not read something: without a configuration, a readable workflow or source
   control, the answer says what was not checked. The list is kept with the proposal
   (`TaskProposed.Writes`), and a refusal for a path or an uncommitted file is recorded in the
-  Desk's log as `ProposalRefused`. Approval checks nothing again, and a Specialist's
-  `propose_plan` gives no list.
+  Desk's log as `ProposalRefused`. Approval checks nothing again. [A Specialist's
+  proposal](#a-specialist-proposes-a-task) gives its list to the same check, and a refusal of one
+  is recorded in the Specialist's log.
 - A session grows with each turn. The Desk may end it with a note for the next one. Salon also
   gives it up before a turn, and begins a new one, where it holds 40,000 tokens or more and was
   last used longer ago than the provider keeps what it last wrote. Where the provider gave no
@@ -1254,7 +1255,7 @@ with nothing to merge or confirm (anything but one emoji is refused),
 `wait_on_task` for [a task it waits on](#what-a-specialist-hears),
 `ask`, `choose` and `withdraw` for [what it puts to the person](#what-a-specialist-asks),
 `pass_up` for [a task that stopped or a gap of its own](#a-specialist-raises-a-gap),
-`propose_plan` for [a plan it proposes](#a-specialist-proposes-a-plan), `ask_change` for
+`propose_task` for [a task it proposes](#a-specialist-proposes-a-task), `ask_change` for
 [a change to a plan that is running](#a-specialist-asks-for-a-change), `hand_over`, which it may
 call only when you [ask it to hand over](#the-server), where its grant has `samples`,
 `landed_changes` for [samples of landed work](#samples-of-landed-work), `read_waiting`, `recommend`
@@ -1488,26 +1489,34 @@ never as prose in its message. A call with an `about` is as before, for a task t
 - **Plans that cannot be read** keep no gap from the Desk: it is told and given its turn all the
   same.
 
-## A Specialist proposes a plan
+## A Specialist proposes a task
 
 Work that spans several tasks is carried by a plan. The plan settles the shape of the work: what
 will be made, where it goes, and how the person will judge it. The person approves that at the
 plan's gate. When its tasks stop moving its objective forward, the Specialist stops dispatching
-and changes the plan. A Specialist puts a task of the `plan`
-workflow to the person with `propose_plan`: a name, a brief, a line of why, and optionally a
-budget. It is recorded in the Specialist's conversation as the Desk's proposals are, with a `PR`
-address, and shown in the chat bar, where the person approves, changes or turns it down.
+and changes the plan. A Specialist puts a task to the person with the Desk's tool
+`propose_task`: a name, a brief, a line of why, the paths the task must write (`writes`), and
+optionally a workflow and a budget. It is recorded in the Specialist's conversation as the Desk's
+proposals are, with a `PR` address, and shown in the chat bar, with its workflow and the rights
+of its steps, where the person approves, changes or turns it down.
 
 - **Nothing starts** until the person approves. The grant does not bound the proposal, since
-  the person decides it. The task is dispatched by the Specialist but is not its own task: the
-  grant's territory and cap do not apply to it.
-- **The brief carries `Specialist: <name>`.** Salon adds the line, and asks that the plan's
-  document carry it. It adds the line again at approval where the person's change took it
-  out. The plan, once committed, is then one that [holds the Specialist's work](#specialist-definitions)
-  and is told to it as its own; it is approved as any plan.
-- **Any other workflow is refused**, with the reason, and nothing is recorded.
-- **The outcome** (approved, changed or turned down, with the person's note) is told to the
-  Specialist as a word of the person's, so it gives the Specialist a turn.
+  the person decides it; `start_task` stays bound by the grant. The task is dispatched by the
+  Specialist but is not its own task: the grant's territory and cap do not apply to it.
+- **Any workflow a Desk may propose** may be named: a built-in one or one of the repository's
+  workflow folder. A proposal that names none is a `plan` proposal. `writes` is checked and kept
+  as the Desk's is.
+- **The brief of a `plan` task carries `Specialist: <name>`.** Salon adds the line, and asks
+  that the plan's document carry it. It adds the line again at approval where the person's change
+  took it out. The plan, once committed, is then one that
+  [holds the Specialist's work](#specialist-definitions) and is told to it as its own; it is
+  approved as any plan. The brief of any other task gets no line.
+- **The rest of the Desk's arguments are refused**: `steps` and `loops`, `builds`, `rewrites`,
+  `stepModels`, `reshapes`, `after`, `rights` and `mends`. Nothing is recorded.
+- **Approval** is refused where the workflow's rights are no longer those the proposal showed.
+- **The outcome** (approved, changed or turned down, with the person's note, and the address of
+  a task that started) is told to the Specialist as a word of the person's, so it gives the
+  Specialist a turn.
 
 ## A Specialist asks for a change
 
@@ -1515,7 +1524,7 @@ To change a plan that is approved and running, a Specialist does not propose a n
 `ask_change` with the plan's address and its words, of at most 8,000 characters. The plan's log
 keeps the request with a number and the Specialist's name. No planning task is made and no address
 is taken. It is refused for a plan that is not approved (the person can send its document back), for
-a plan that has ended (use `propose_plan` for new work), and while the same Specialist has a request
+a plan that has ended (use `propose_task` for new work), and while the same Specialist has a request
 on that plan that its owner has not answered.
 
 The server tells the plan's owner of each open request once, also one made before the owner's

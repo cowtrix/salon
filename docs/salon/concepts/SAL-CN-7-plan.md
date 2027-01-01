@@ -13,6 +13,13 @@ draft, and the step is held until the drafted plan's step is done. The plan can 
 `salon plan check` refuses a new document in `docs/salon/plans/` that has a step line and no address in its file name, and
 passes one already on the main branch. A hand commit is not checked until `salon plan check` is run.
 
+Work whose plan would be one building step, a gate and at most one follow-up (below, "Human steps
+and landing") is a task, not a plan, unless the person asked for a plan. The task leaves the
+follow-up, where one is needed (SAL-CN-21).
+A planner that finds its work is such a task writes no plan and calls `cannot_do`, with the task's
+brief in the reason. The review of a `plan` task holds the plan to this rule; `salon plan check`
+does not.
+
 ## The plan's document
 
 A plan with an address is `docs/salon/plans/SAL-PL-1-<name>.md`, and a step of it is

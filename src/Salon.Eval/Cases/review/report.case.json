@@ -3,7 +3,7 @@
   "tokens": 150000,
   "workflow": "plan",
   "step": "review",
-  "description": "Plan this: let report in src/report.py also write its text to a file where a path is given, replacing a file already there, and still return the text. Cover it with tests.",
+  "description": "Plan this: let report in src/report.py also write its text to a file where a path is given, replacing a file already there, and still return the text. Cover it with tests. This is small work, but I want a plan for it, not a task.",
   "files": "report/files",
   "diff": "report/change.diff",
   "uses": ["report/files", "report/change.diff"],

@@ -264,7 +264,7 @@ public static class ProposalAnswers
         }
 
         var changed = note.Length > 0 && note != asked.Description;
-        var description = SpecialistAgent.WithLine(changed ? note : asked.Description, specialist);
+        var description = SpecialistAgent.ProposedBrief(asked.Workflow, changed ? note : asked.Description, specialist);
         if (!ClaimOpen(host, settings, asked.Id))
         {
             return (false, "That is not a proposal that waits on you.");
