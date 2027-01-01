@@ -1,31 +1,23 @@
 #blazor-error-ui { padding: 0.6rem 1.5rem }
 .agent-words { margin: 0.3rem 0 }
 .agent-words { padding-left: 0.7rem }
-.approval-summary .summary-glance { font-weight: 600 }
 .approval-summary .summary-said { gap: 0 0.5rem }
 .approval-summary .summary-said { margin: 0.3rem 0 0.1rem }
-.approval-summary > .plan-from { font-size: 0.8rem }
 .approval-summary > p { margin: 0.2rem 0 }
 .approval-summary h3 { margin: 0.9rem 0 0.2rem }
 .archive .label { font-size: 40px }
-.archive .label { font-weight: 400 }
 .archive-body li { gap: 0 0.5rem }
 .archive-body { gap: 0.3rem }
 .archive-facts { gap: 0 0.25rem }
 .archive-facts, .archive-none { font-size: 0.87rem }
 .archive-find { gap: 0.5rem }
 .archive-only { gap: 0.3rem }
-.archive-row { border-radius: 6px }
 .archive-row { padding: 0.35rem 0.4rem }
-.ask-desk { font-size: 0.8rem }
 .ask-desk { margin-top: 0.3rem }
-.assembled .step-id { font-weight: 600 }
 .assembled li { gap: 0.2rem 0.5rem }
 .assembled li { padding: 0.15rem 0 }
 .assembled { margin: 0.8rem 0 }
-.badge { border-radius: 999px }
 .badge { font-size: 0.78rem }
-.badge { font-weight: 600 }
 .badge { padding: 0.1rem 0.6rem }
 .banner { border-radius: 8px }
 .banner { margin: 0.8rem 0 }
@@ -33,7 +25,6 @@
 .bar { gap: 0.4rem }
 .bar-answer .plan-answer { margin: 0.3rem 0 }
 .bar-answer-head { gap: 0.5rem }
-.bar-chips button { line-height: 1.45 }
 .bar-chips button { padding-inline: 0.5rem }
 .bar-chips { gap: 0.3rem }
 .bar-chips { padding: 0.1rem 0 }
@@ -43,39 +34,25 @@
 .bar-fake { row-gap: 0.15rem }
 .bar-input { border-radius: 8px }
 .bar-input { padding: 0.3rem 0.7rem }
-.bar-kept button { font-size: 0.8rem }
-.bar-key { border-radius: 4px }
 .bar-key { font-size: 0.75rem }
 .bar-key { padding: 0 0.4rem }
-.bar-list .kind { font-size: 0.72rem }
-.bar-list .kind { font-weight: 700 }
 .bar-list .kind { letter-spacing: 0.06em }
 .bar-list .kind { margin-right: 0.4rem }
-.bar-list button { border-radius: 6px }
 .bar-list button { padding: 0.3rem 0.6rem }
 .bar-others { gap: 0.3rem }
 .bar-others { padding: 0.1rem 0.4rem }
-.bar-others-name { font-weight: 400 }
 .bar-panel .conversation.board .said-scroll { gap: 0.5rem }
 .bar-panel > .none { margin: 0.4rem 0 }
-.bar-panel { border-radius: 10px }
 .bar-panel { gap: 0.5rem }
 .bar-panel { padding: 0.35rem 0.7rem 0.6rem }
-.bar-panel-head button:not(.as-link) { font-size: 0.8rem }
-.bar-panel-head { font-size: 0.85rem }
 .bar-panel-head { gap: 0.5rem }
 .bar-panel-head { margin: 0 -0.7rem }
 .bar-panel-head { padding: 0 0.7rem 0.5rem }
-.bar-question { font-size: 0.8rem }
 .bar-said { font-size: 0.9rem }
 .bar-side { gap: 0.3rem }
 .bar-source { padding-left: 0.6rem }
-.bar-state { font-size: 0.8rem }
-.bar-state.awaiting { font-weight: 700 }
-.bar-subject { font-size: 0.85rem }
 .bar-subject { gap: 0.3rem }
 .bar-target li + li::before { margin: 0 0.35rem }
-.bar-to { font-size: 0.85rem }
 .bar-wrap:has(.bar-others) .bar-fake { padding-right: 9rem }
 .bar-wrap:has(.bar-others) .bar-fake { padding-right: calc(3rem + var(--details-room, 0rem)) }
 .bar-wrap:has(.bar-others):has(.bar-question) .bar-fake { padding-right: 16rem }
@@ -84,9 +61,6 @@
 .bar-wrap:has(.bar-question) .bar-fake { padding-right: calc(6rem + var(--details-room, 0rem)) }
 .bar-wrap:has(.bar-side-details) .bar-fake { padding-right: 3.3rem }
 .board-archived .said { margin-top: 0.5rem }
-.board-archived > summary { font-size: 0.85rem }
-.board-expired-head { font-size: 0.85rem }
-.board-expired-head { font-weight: 600 }
 .board-expired-head { margin: 0.8rem 0 0.4rem }
 .board-facts { font-size: 0.75rem }
 .board-facts { gap: 0.6rem }
@@ -94,27 +68,19 @@
 .board-given li { column-gap: 0.6rem }
 .board-given { font-size: 0.75rem }
 .board-given { margin-top: 0.4rem }
-.board-given-head { font-weight: 600 }
-.board-head dt { font-weight: 600 }
 .board-head { gap: 0 0.5rem }
 .bound-name { font-size: 34px }
-.bound-name { font-weight: 600 }
-.brand { font-weight: 700 }
 .brand { letter-spacing: 0.02em }
 .build { font-size: 0.75rem }
 .change-kind { border-radius: 3px }
-.change-kind { font-weight: 700 }
 .change-kind { margin-right: 0.4rem }
 .check .line, .report-line .line { margin: 0 0.3rem }
 .check .output { margin-top: 0.45rem }
 .check .output { padding-top: 0.45rem }
-.check .verdict, .report-line .verdict { font-weight: 700 }
-.check { border-radius: 6px }
 .check { margin-bottom: 0.4rem }
 .check { padding: 0.45rem 0.7rem }
 .column .about { font-size: 0.9rem }
 .column .about { margin: 0 0 0.8rem }
-.column .commit-about { font-size: 0.8rem }
 .column .commit-about { gap: 0 0.6rem }
 .column .commit-history li { padding: 0 0 0.7rem 1.4rem }
 .column .commit-history li::before { border-radius: 50% }
@@ -124,7 +90,6 @@
 .column .desk-facts { margin: 0 0 0.6rem }
 .column .desk-notes .notes-list > li, .column .specialist-notes > li { gap: 0.1rem 0.5rem }
 .column .desk-plans li, .column .waiting-list li { gap: 0.2rem 0.6rem }
-.column .desk-tasks .current-step { font-size: 0.85rem }
 .column .desk-tasks li { gap: 0.2rem 0.6rem }
 .column .desk-tasks { margin-bottom: 0.6rem }
 .column .doing { margin: 0 0 0.8rem }
@@ -133,9 +98,7 @@
 .column .escalations > ul { margin: 0 0 1rem }
 .column .panel { margin-top: 1rem }
 .column .plan-landing .landing-diff summary .change-size { margin-left: 0.3rem }
-.column .plan-landing h4 { font-size: 0.85rem }
 .column .plan-landing h4 { margin: 1rem 0 0.4rem }
-.column .plan-landing h5 { font-size: 0.8rem }
 .column .plan-landing h5 { margin: 0.6rem 0 0.3rem }
 .column .plan-moves .gate-quote > p { margin: 0.3rem 0 0 }
 .column .plan-moves .gate-quote { margin: 0 0 1rem }
@@ -155,14 +118,9 @@
 .column .plan-moves .plan-over ul { gap: 0.35rem }
 .column .plan-moves .plan-refusals { margin: 0 0 0.8rem }
 .column .plan-moves .plan-refusals { padding-left: 1.2rem }
-.column .plan-moves .quote-group { font-size: 0.85rem }
-.column .plan-moves .quote-group { font-weight: 700 }
 .column .plan-moves .quote-group { margin: 0.8rem 0 0.5rem }
-.column .plan-moves .quote-source { font-size: 0.85rem }
-.column .plan-moves .quote-source { font-weight: 700 }
 .column .plan-moves .quoted { margin-top: 0.3rem }
 .column .plan-moves .quoted { padding-left: 0.7rem }
-.column .plan-moves .step-go { font-weight: 700 }
 .column .plan-moves .step-letters { gap: 0.35rem }
 .column .plan-moves .step-letters { margin: 0 0 0.6rem }
 .column .plan-moves .widget.choose { margin: 0 0 1rem }
@@ -178,12 +136,10 @@
 .column .plan-steps { margin: 1rem 0 }
 .column .specialist > h3:first-child { margin-top: 0.6rem }
 .column .specialist-reasons { margin: 0 0 0.4rem }
-.column .step-facts { font-size: 0.8rem }
 .column .step-facts { gap: 0 0.7rem }
 .column .step-row { gap: 0.5rem }
 .column .step-row { padding: 0.35rem 0.5rem }
 .column .step-said { gap: 0.1rem }
-.column .step-state { font-weight: 600 }
 .column .tab-panel > :is(ul, ol):first-child { margin-top: 0.6rem }
 .column .talk { gap: 0.3rem }
 .column .talk { margin: 0 0 0.8rem }
@@ -194,7 +150,6 @@
 .column > .back { margin: 0.2rem 0.4rem 0 }
 .column > .back { padding: 0 0.6rem }
 .column details.about p { margin: 0.3rem 0 0 }
-.column details.about { font-size: 0.85rem }
 .column details.about { margin: 0 0 0.8rem }
 .column h3 { font-size: 0.95rem }
 .column h3 { margin: 1.4rem 0 0.5rem }
@@ -205,11 +160,8 @@
 .column-crumbs ol { gap: 0.1rem 0 }
 .column-crumbs { margin: 0 5.6rem 0.6rem 0 }
 .column-detail { padding: 0.9rem 1rem 3rem }
-.column-head .kind { font-size: 0.72rem }
-.column-head .kind { font-weight: 700 }
 .column-head .kind { letter-spacing: 0.06em }
 .column-head .named { gap: 0.5rem }
-.column-head .unavailable { font-size: 0.85rem }
 .column-head h2 { font-size: 1.1rem }
 .column-head { gap: 0.3rem 0.6rem }
 .column-head { margin-bottom: 0.8rem }
@@ -217,22 +169,16 @@
 .commands { gap: 0.5rem }
 .conversation .answer-told { font-size: 0.88rem }
 .conversation .answer-told { margin: 0 0 0.7rem }
-.conversation .answering .who { font-weight: 700 }
 .conversation .answering, .conversation .unanswered { font-size: 0.88rem }
 .conversation .answering, .conversation .unanswered { margin: 0 0 0.7rem }
 .conversation .ended-cards { gap: 0.3rem }
 .conversation .ended-cards { margin: 0.4rem 0 0 }
 .conversation .inline-actions { gap: 0.6rem }
 .conversation .inline-actions { margin: 0.4rem 0 0 }
-.conversation .lane-marker button, .conversation .jump { font-size: 0.8rem }
 .conversation .lane-marker button, .conversation .jump { padding: 0.1rem 0.7rem }
-.conversation .prompt { font-size: 0.8rem }
 .conversation .prompt { margin-left: 0.4rem }
 .conversation .row { gap: 0.5rem 0.8rem }
 .conversation .rows { gap: 0.5rem }
-.conversation .said .who { font-size: 0.8rem }
-.conversation .said .who { font-weight: 700 }
-.conversation .said > li { border-radius: 10px }
 .conversation .said > li { padding: 0.4rem 0.7rem }
 .conversation .said > li.quiet > .icon { margin-right: 0.3rem }
 .conversation .said > li.quiet > .long-text { margin: 0.1rem -0.35rem 0 }
@@ -245,24 +191,18 @@
 .conversation .speaker { gap: 0.5rem }
 .conversation .speaker { margin: 0 0 0.4rem }
 .conversation .tag.act-outcome { margin-top: 0.3rem }
-.conversation li[data-message]:focus { border-radius: 4px }
 .conversation { gap: 0.5rem }
 .conversation-head { gap: 0.5rem }
 .conversation.docked { padding: 0.6rem 1rem 0.8rem }
 .conversation:not(.docked) .answer-told { padding: 0.35rem 0.5rem }
-.count { border-radius: 999px }
 .count { font-size: 0.75rem }
-.count { font-weight: 600 }
 .count { margin-left: 0.3rem }
 .count { padding: 0.05rem 0.5rem }
-.crumbs { font-size: 0.85rem }
 .crumbs { margin-bottom: 0.5rem }
-.diff .file { font-weight: 600 }
 .diff .start { margin-top: 0.4rem }
 .diff .start { padding-top: 0.4rem }
 .diff mark { border-radius: 2px }
 .diff span { padding: 0 0.8rem }
-.diff { border-radius: 6px }
 .diff { margin-top: 0.7rem }
 .diff { padding: 0.4rem 0 }
 .diff.wrap span { padding-left: calc(0.8rem + 3ch) }
@@ -270,14 +210,12 @@
 .dot { margin-right: 0.4rem }
 .empty .primary { margin-bottom: 0.4rem }
 .empty p { margin: 0 0 0.6rem }
-.empty { border-radius: 10px }
 .empty { padding: 1.5rem }
 .evidence h3 { font-size: 0.95rem }
 .evidence h3 { margin: 0.8rem 0 0.3rem }
 .evidence h4 { font-size: 0.9rem }
 .evidence h4 { margin: 0.8rem 0 0.3rem }
 .evidence-origin + .evidence-origin { margin-top: 1rem }
-.facts dt { font-size: 0.72rem }
 .facts dt { letter-spacing: 0.04em }
 .facts { gap: 0.5rem 1.8rem }
 .facts { margin: 0.8rem 0 }
@@ -286,12 +224,10 @@
 .feedback-edit { margin-top: 0.6rem }
 .feedback-entry > .toolbar, .feedback-edit .toolbar { margin: 0.5rem 0 0 }
 .feedback-entry { padding: 0.7rem 0 }
-.feedback-head time { font-size: 0.85rem }
 .feedback-head { gap: 0.2rem 0.7rem }
 .feedback-kind label { gap: 0.35rem }
 .feedback-kind { gap: 0.3rem 1.2rem }
 .feedback-left-out { font-size: 0.87rem }
-.feedback-number { font-weight: 600 }
 .feedback-picture img { border-radius: 8px }
 .feedback-picture { gap: 0.5rem }
 .feedback-picture { margin-top: 0.4rem }
@@ -304,14 +240,12 @@
 .feedback-recorded-acts { gap: 0.6rem }
 .feedback-recorded-head { gap: 0.6rem }
 .feedback-state { margin-top: 0.15rem }
-.feedback-version, .feedback-state { font-size: 0.85rem }
 .feedback-words { margin-top: 0.35rem }
 .file-tree .files .files { margin-left: 0.3rem }
 .file-tree .files .files { padding-left: 0.7rem }
 .file-tree { margin: 0.4rem 0 }
 .files li { padding: 0.12rem 0 }
 .finding-kind { font-size: 0.75rem }
-.finding-kind { font-weight: 700 }
 .finding-kind { letter-spacing: 0.04em }
 .finding-kind { padding-top: 0.1rem }
 .findings > li { gap: 0.1rem }
@@ -321,116 +255,81 @@
 .folder-list .folder { border-radius: 5px }
 .folder-list .folder { gap: 0.5rem }
 .folder-list .folder { padding: 0.3rem 0.6rem }
-.folder-list .folder.is-repository .name { font-weight: 600 }
 .folder-list .none { padding: 0.5rem 0.6rem }
 .folder-list { border-radius: 8px }
 .folder-list { padding: 0.25rem }
 .followup-group h3 { margin: 0.4rem 0 0.2rem }
-.followups .count { font-weight: 700 }
-.friction-head time { font-size: 0.85rem }
 .friction-head { gap: 0.2rem 0.7rem }
 .friction-item { padding: 0.55rem 0 }
-.friction-kind { font-weight: 600 }
 .friction-more { margin-top: 0.4rem }
-.friction-passed .friction-check td { font-weight: 600 }
 .friction-quote { margin: 0.35rem 0 0 }
 .friction-quote { padding: 0.1rem 0 0.1rem 0.75rem }
-.friction-step { font-size: 0.85rem }
 .friction-tests li + li { margin-top: 0.4rem }
 .friction-tests { margin: 0.25rem 0 0 }
 .friction-tests { padding: 0 0 0 0.9rem }
 .friction-what { margin-top: 0.15rem }
-.gate-follow-up .follow-up-title { font-weight: 600 }
 .gate-follow-up .follow-up-title { margin: 0.2rem 0 }
 .gate-follow-up h3 { margin: 0.9rem 0 0.2rem }
 .gate-follow-up h4 { margin: 0.6rem 0 0.2rem }
-.grant-comparison td::before { font-weight: 400 }
 .grant-comparison th, .grant-comparison td { padding: 0.1rem 0 }
 .grant-comparison th, .grant-comparison td { padding: 0.25rem 0.4rem }
 .grant-comparison tr { padding: 0.4rem 0 }
-.grant-comparison tr.waits td { font-weight: 600 }
 .grant-same > summary { margin: 0.25rem 0 }
 .grant-withdrawn { margin: 0.25rem 0 }
 .grant-withdrawn { padding-left: 1.2rem }
 .graph .loop text { font-size: 11px }
-.graph .loop.used text { font-weight: 600 }
 .graph .node .id { font-size: 14px }
 .graph .node .id { font-weight: 650 }
 .graph .node .model { font-size: 11px }
-.graph .node .status { font-weight: 600 }
 .graph text { font-size: 12px }
-.graph-frame { border-radius: 10px }
 .graph-frame { margin: 1rem 0 }
 .graph-frame { padding: 0.5rem }
-.handover { font-size: 0.85rem }
 .handover { gap: 0.3rem 0.6rem }
-.icon-button { line-height: 1 }
 .icon-button { padding: 0.3rem }
-.inbox-head a { font-weight: 600 }
 .inbox-head { gap: 0.7rem }
 .inbox-item p { margin: 0.45rem 0 0 }
 .inbox-item { border-radius: 8px }
 .inbox-item { margin-bottom: 0.7rem }
 .inbox-item { padding: 0.8rem 1rem }
-.listener-acts button, .listener-promotion button { font-size: 0.85rem }
 .listener-acts { gap: 0.4rem }
-.listener-form label > span, .listener-preview label > span { font-size: 0.8rem }
 .listener-form label, .listener-preview label { gap: 0.2rem }
 .listener-form, .listener-preview { gap: 0.8rem }
 .listener-form, .listener-preview { margin: 0.8rem 0 }
-.listener-from { font-size: 0.85rem }
 .listener-promotion li { gap: 0.2rem 0.6rem }
 .listener-promotion li { margin-bottom: 0.4rem }
-.long-open { font-size: 0.8rem }
 .long-open { padding: 0.05rem 0.6rem }
 .long-text .long-preview { gap: 0.6rem }
 .long-text .long-preview { padding: 0.05rem 0.3rem }
 .long-text { gap: 0.6rem }
-.lost { border-radius: 10px }
 .lost { padding: 0.4rem 1.6rem }
-.machine-entry { border-radius: 6px }
 .machine-entry { font-size: 0.78rem }
 .machine-entry { padding: 0.3rem 0.5rem }
 .machine-flag { border-radius: 50% }
 .machine-flag { font-size: 0.75rem }
-.machine-flag { font-weight: 700 }
 .machine-flag { line-height: 1.1rem }
 .machine-heading { margin: 0.7rem 0 0.3rem }
 .machine-key span::before { border-radius: 2px }
 .machine-key span::before { margin-right: 0.3rem }
-.machine-key { font-size: 0.72rem }
 .machine-key { gap: 0.8rem }
 .machine-line { gap: 0.5rem }
 .machine-list { gap: 0.35rem }
 .machine-meter { font-size: 0.68rem }
 .machine-meter { gap: 0.4rem }
 .machine-meter { line-height: 1.2 }
-.machine-meter.holds-line .machine-label { font-weight: 700 }
 .machine-meters { gap: 0.1rem }
 .machine-panel .problem { margin: 0 0 0.5rem }
-.machine-panel { border-radius: 10px 10px 0 0 }
-.machine-panel { border-radius: 10px }
 .machine-panel { padding: 0.6rem 0.7rem }
-.machine-task { font-weight: 600 }
 .machine-toggle { gap: 0.5rem }
 .machine-toggle { padding: 0.15rem 0.5rem }
 .mark .label { font-size: 13px }
 .mark .label.inside { letter-spacing: 0.03em }
-.mark .letter { font-weight: 600 }
 .mark .sign text { font-size: 10px }
-.mark .sign text { font-weight: 700 }
 .mark.desk .label, .mark.repository .label { font-size: 30px }
-.mark.desk .label, .mark.repository .label { font-weight: 700 }
-.mark.fixture .label { font-weight: 400 }
 .mark.owner .label { font-size: 26px }
-.mark.owner .label { font-weight: 700 }
-.mark.segment .label { font-weight: 700 }
 .mark.task .label, .mark.plan .label, .mark.planstep .label { font-size: 21px }
-.mark.task .label, .mark.plan .label, .mark.planstep .label { font-weight: 600 }
 .markdown > :first-child { margin-top: 0.15rem }
 .markdown blockquote { margin: 0.45rem 0 0 }
 .markdown blockquote { padding-left: 0.7rem }
-.markdown code { border-radius: 4px }
 .markdown code { font-size: 0.86em }
 .markdown code { padding: 0.05rem 0.3rem }
 .markdown h4 { font-size: 1.02rem }
@@ -440,7 +339,6 @@
 .markdown li + li { margin-top: 0.15rem }
 .markdown li > ul, .markdown li > ol { margin-top: 0.15rem }
 .markdown p, .markdown ul, .markdown ol, .markdown pre { margin: 0.45rem 0 0 }
-.markdown pre { border-radius: 6px }
 .markdown pre { padding: 0.5rem 0.7rem }
 .markdown table { margin: 0.45rem 0 0 }
 .markdown th, .markdown td { padding: 0.2rem 0.5rem }
@@ -449,7 +347,6 @@
 .marking-keys { font-size: 0.87rem }
 .marking-keys { padding: 0.35rem 0.7rem }
 .menu.icon-button { gap: 0.2rem }
-.meter { border-radius: 999px }
 .modal h2 { font-size: 1.15rem }
 .modal { border-radius: 12px }
 .modal { gap: 0.8rem }
@@ -460,33 +357,19 @@
 .modal.picture-box { padding: 0.6rem }
 .modal.picture-box { padding: 1rem }
 .modal.text-modal .markdown p, .modal.text-modal .markdown ul, .modal.text-modal .markdown ol, .modal.text-modal .markdown pre { margin: 0.6rem 0 0 }
-.modal.text-modal { font-size: 1rem }
-.modal.text-modal { font-weight: 400 }
 .name { gap: 0.5rem }
-.note { font-size: 0.85rem }
 .note { margin: 0.6rem 0 }
-.older-server { font-size: 0.85rem }
 .outline .branch > .inside { margin-left: 0.85rem }
 .outline .branch > .inside { padding-left: 0.5rem }
-.outline .group-name { font-size: 0.72rem }
-.outline .group-name { font-weight: 700 }
 .outline .group-name { letter-spacing: 0.06em }
 .outline .group-name { margin: 0.7rem 0 0.2rem 0.5rem }
 .outline .none { margin: 0.3rem 0.5rem }
-.outline .row .kind { font-size: 0.72rem }
-.outline .row .letter { font-weight: 700 }
 .outline .row .letter { margin-right: 0.35em }
-.outline .row .open { font-size: 0.85rem }
-.outline .row .step-title { font-weight: 600 }
 .outline .row .step-title { margin-right: 0.35em }
-.outline .row { border-radius: 6px }
 .outline .row { gap: 0.1rem 0.6rem }
 .outline .row { padding-inline: 0.3rem }
 .outline .row { padding: 0.3rem 0.5rem }
 .outline .row.is-fold { margin-top: 0.5rem }
-.outline .row.is-repository .what { font-size: 1.05rem }
-.outline .row.is-repository .what { font-weight: 700 }
-.outline > .branch { border-radius: 10px }
 .outline > .branch { margin-bottom: 1rem }
 .outline > .branch { padding: 0.3rem 0.5rem 0.6rem }
 .outline { margin-inline: 0.8rem }
@@ -500,17 +383,13 @@
 .pair { margin: 2rem auto }
 .pair { padding: 0 1rem }
 .panel p { margin: 0.6rem 0 }
-.panel { border-radius: 10px }
 .panel { margin-top: 1rem }
 .panel { padding: 1rem 1.2rem 1.2rem }
 .panel-head { gap: 0.7rem }
 .path-bar button { padding: 0.3rem 0.7rem }
 .path-bar input { font-size: 0.87rem }
 .path-bar { gap: 0.4rem }
-.persistent-text { font-weight: 600 }
-.picture-dialog { font-size: 1rem }
 .picture-from { font-size: 0.75rem }
-.picture-since { font-size: 0.8rem }
 .picture-since { gap: 0.3rem }
 .picture-thumb .picture-none { font-size: 0.75rem }
 .picture-thumb .picture-none { line-height: 1.3 }
@@ -521,7 +400,6 @@
 .pictures.chosen { gap: 0.9rem }
 .plan-checks-run p.check { margin: 0 0 0.4rem }
 .plan-document .markdown h4 { font-size: 1.2rem }
-.plan-document .markdown h5 { font-size: 1.05rem }
 .plan-document > .markdown + .markdown > :first-child { margin-top: 0.45rem }
 .plan-document > .markdown + .markdown > :is(h4, h5, h6):first-child { margin-top: 0.7rem }
 .plan-document { border-radius: 8px }
@@ -534,31 +412,21 @@
 .plane-key h3 { letter-spacing: 0.06em }
 .plane-key h3 { margin: 0.5rem 0 0.2rem }
 .plane-key li { gap: 0.5rem }
-.plane-key summary { font-weight: 700 }
 .plane-key ul { gap: 0.15rem }
 .plane-key { border-radius: 8px }
-.plane-key { font-size: 0.8rem }
 .plane-key { padding: 0.3rem 0.7rem }
 .plane.far .mark.desk .label, .plane.far .mark.repository .label { font-size: 60px }
-.problem { border-radius: 4px }
 .problem { font-size: 0.75rem }
-.problem { font-weight: 600 }
 .problem { margin-left: 0.4rem }
 .problem { padding: 0.05rem 0.4rem }
-.quote-acts > .evidence-source > .long-text > .long-open { font-size: 0.8rem }
 .quote-acts { gap: 0 0.4rem }
 .quote-source, .evidence-source { margin-top: 0.3rem }
 .recommendation:not(.stale) { gap: 0.35rem }
 .recommendations { gap: 0.2rem }
 .recommendations { margin: 0.25rem 0 0.5rem }
 .record { margin-top: 0.7rem }
-.region-name { font-weight: 600 }
 .repo-icon { border-radius: 50% }
-.repo-icon { font-size: 0.8rem }
-.repo-icon { font-weight: 700 }
-.report .broken { font-weight: 600 }
 .report .broken { padding-left: 0.6rem }
-.report .failure .frame { font-size: 0.85rem }
 .report .failure .frame { margin-left: 1rem }
 .report .failure .message { margin: 0.3rem 0 0.3rem 1rem }
 .report .failures { margin: 0.3rem 0 }
@@ -566,7 +434,6 @@
 .report p { margin: 0.3rem 0 }
 .report { margin-top: 0.45rem }
 .report-figures > div { gap: 0.35rem }
-.report-figures { font-size: 0.85rem }
 .report-figures { gap: 0.1rem 1.2rem }
 .report-figures { margin: 0.3rem 0 0.5rem }
 .report-line { margin: 0.2rem 0 0 }
@@ -575,12 +442,9 @@
 .repository-list { gap: 0.4rem }
 .repository-list { margin: 0 0 0.8rem }
 .result .agent-report h3 { gap: 0.4rem }
-.result { border-radius: 0 6px 6px 0 }
 .result { margin: 0.8rem 0 }
 .result { padding: 0.6rem 0.9rem }
-.scope-mark { font-weight: 700 }
 .scope-mark { margin-right: 0.35rem }
-.scope-pattern { border-radius: 4px }
 .scope-pattern { margin-left: 0.4rem }
 .scope-pattern { padding: 0 0.4rem }
 .scope-word { font-size: 0.75rem }
@@ -588,21 +452,16 @@
 .side { padding: 0.6rem 0.6rem 1.5rem }
 .side-add { padding: 0.35rem 0.5rem }
 .side-heading { font-size: 0.75rem }
-.side-heading { letter-spacing: 0.05em }
 .side-heading { margin: 0.5rem 0.5rem 0.3rem }
-.side-link { border-radius: 6px }
 .side-link { gap: 0.5rem }
 .side-link { padding: 0.35rem 0.5rem }
-.side-link.active { font-weight: 600 }
 .side-list { gap: 0.15rem }
 .side-nav { gap: 0.15rem }
 .side-note { font-size: 0.87rem }
 .side-note { margin: 0.2rem 0.5rem }
 .side-notices > button, .side-notices summary, .side-notices p { padding: 0.35rem 0.5rem }
 .side-separator { margin: 0.5rem 0.3rem 0 }
-.side-toggle { line-height: 1 }
 .side-toggle { padding: 0.25rem 0.5rem }
-.side.collapsed .side-add::before { font-size: 1rem }
 .side.collapsed .side-link .count { font-size: 0.65rem }
 .side.collapsed .side-link .count { padding: 0 0.3rem }
 .side.collapsed .side-link { padding: 0.3rem }
@@ -611,15 +470,12 @@
 .side.collapsed { padding-right: 0.4rem }
 .side:not(.collapsed) .side-link .count { font-size: 0.65rem }
 .side:not(.collapsed) .side-link .count { padding: 0 0.3rem }
-.skins a { border-radius: 6px }
 .skins a { padding: 0.25rem 0.7rem }
-.skins a.active { font-weight: 700 }
 .skins summary { border-radius: 8px }
 .skins summary { padding: 0.2rem 0.7rem }
 .skins ul { border-radius: 8px }
 .skins ul { margin: 0.25rem 0 0 }
 .skins ul { padding: 0.25rem }
-.skins { font-size: 0.85rem }
 .specialist-listeners .listener-acts { margin-top: 0.2rem }
 .specialist-listeners li > b { margin-right: 0.6rem }
 .specialist-listeners li { margin-bottom: 0.8rem }
@@ -636,25 +492,19 @@
 .tab-panel > :first-child, .tab-panel > section:first-child { margin-top: 0.6rem }
 .tabs .state { font-size: 0.75rem }
 .tabs .state { margin-left: 0.15rem }
-.tabs button { font-weight: 600 }
 .tabs button { margin-bottom: -1px }
 .tabs button { padding: 0.5rem 0.9rem }
 .tabs { gap: 0.2rem }
 .tabs { margin-top: 1.2rem }
-.tabs.small button { font-size: 0.85rem }
 .tabs.small button { padding: 0.35rem 0.7rem }
 .tabs.small { margin: 0.4rem 0 0.2rem }
-.tag { border-radius: 999px }
-.tag { font-size: 0.72rem }
 .tag { padding: 0 0.5rem }
 .task-description { margin: 0.5rem 0 }
 .task-facts .facts { margin: 0.3rem 0 0 }
-.task-facts h4 { font-size: 0.85rem }
 .task-facts h4 { margin: 0.8rem 0 0 }
 .task-facts summary { gap: 0.6rem }
 .task-facts summary { row-gap: 0.1rem }
 .task-facts summary:has(.queued) { row-gap: 0.1rem }
-.task-facts { font-size: 0.85rem }
 .task-facts { margin: 0 0 0.8rem }
 .task-friction > .friction { border-radius: 8px }
 .task-friction > .friction { margin-top: 0.4rem }
@@ -665,23 +515,15 @@
 .task-list .where, .task-list .when { font-size: 0.87rem }
 .task-list a { gap: 0.8rem }
 .task-list a { padding: 0.6rem 0.9rem }
-.task-list { border-radius: 10px }
-.test-class { font-size: 0.85rem }
-.test-method { font-weight: 600 }
 .test-method { margin-right: 0.4rem }
-.test-name code.test-exact { font-size: 0.8rem }
 .toolbar .act-menu button { margin-top: 0.3rem }
 .toolbar .suggest-reason b { margin-right: 0.3rem }
-.toolbar a.full-width { border-radius: 6px }
 .toolbar { gap: 0.5rem }
 .toolbar { margin: 0 0 0.8rem }
 .toolbar.suggested { margin: 0.6rem 0 0 }
-.tooltip { border-radius: 6px }
-.tooltip { font-size: 0.8rem }
 .tooltip { line-height: 1.35 }
 .tooltip { padding: 0.3rem 0.55rem }
 .tooltip-row { gap: 0.8rem }
-.tooltip-title { font-weight: 600 }
 .top { gap: 0.5rem }
 .top { gap: 1rem }
 .top { padding-inline: 0.8rem }
@@ -691,14 +533,10 @@
 .transcript .call-input { margin: 0.2rem 0 0 }
 .transcript .call-line { gap: 0.5rem }
 .transcript .kind { font-size: 0.7rem }
-.transcript .kind { font-weight: 600 }
-.transcript .kind { letter-spacing: 0.05em }
 .transcript .left-behind { margin: 0.2rem 0 0 }
-.transcript .left-flag { font-weight: 600 }
 .transcript .said .text > .markdown > :first-child { margin-top: 0.1rem }
 .transcript .said .text { font-size: 0.95rem }
 .transcript .tool pre { margin: 0.2rem 0 0.3rem 1.1rem }
-.transcript .tool { font-size: 0.85rem }
 .transcript .when { font-size: 0.78rem }
 .transcript > li { padding: 0.15rem 0 }
 .transcript > li.said { padding: 0.45rem 0 }
@@ -707,24 +545,15 @@
 .transcript-search { margin: 0.3rem 0 }
 .tree-bare { padding-left: 1.1em }
 .tree-file .muted { margin-left: 0.4rem }
-.tree-flag { border-radius: 999px }
-.tree-flag { font-size: 0.72rem }
 .tree-flag { margin-left: 0.4rem }
 .tree-flag { padding: 0 0.5rem }
-.tree-flag.out { font-weight: 600 }
 .tree-name { font-size: 0.9em }
-.turn-figures { font-size: 0.8rem }
 .turn-figures { gap: 0.9rem }
-.usage tfoot th, .usage tfoot td { font-weight: 600 }
 .usage th, .usage td { padding: 0.3rem 0.6rem 0.3rem 0 }
-.usage-zone { font-size: 0.85rem }
 .usage.stacked .meter { margin: 0.3rem 0 }
-.usage.stacked .usage-name { font-weight: 600 }
-.usage.stacked .usage-name::before { font-weight: 400 }
 .usage.stacked th, .usage.stacked td { gap: 0.2rem 1rem }
 .usage.stacked th, .usage.stacked td { padding: 0.1rem 0 }
 .usage.stacked tr { padding: 0.4rem 0 }
-.widget .ask-question, .widget .fork { font-weight: 600 }
 .widget .blocks, .widget .why, .widget .stake, .widget .background { font-size: 0.87rem }
 .widget .draft-why { font-size: 0.87rem }
 .widget .fork .tag { margin-left: 0.5rem }
@@ -740,20 +569,13 @@
 .widget .options { gap: 0.4rem }
 .widget .proposal-details[open] > summary { margin-bottom: 0.4rem }
 .widget .say { margin-top: 0.4rem }
-.widget .something-else summary, .widget .proposal-details > summary { font-size: 0.85rem }
 .widget .tag.unavailable { font-size: 0.78rem }
 .widget .tag.unavailable { margin-left: 0.5rem }
 .widget .thread { gap: 0.5rem }
 .widget .thread { padding-left: 0.6rem }
-.widget .thread-toggle { font-size: 0.85rem }
-.widget .tool { font-size: 0.72rem }
-.widget .tool { font-weight: 700 }
 .widget .tool { letter-spacing: 0.06em }
-.widget > header .dismiss { font-size: 0.8rem }
 .widget > header .dismiss { padding: 0.05rem 0.6rem }
-.widget > header .dismiss-why > input { font-size: 0.85rem }
 .widget > header .dismiss-why { gap: 0.4rem }
-.widget > header .withdraw { font-size: 0.8rem }
 .widget > header .withdraw { padding: 0.05rem 0.6rem }
 .widget > header { gap: 0.5rem }
 .widget { border-radius: 8px }
@@ -762,45 +584,28 @@
 .widget { padding: 0.55rem 0.7rem }
 .widget.offer .step-failures h3 { font-size: 0.87rem }
 .widget.offer .step-failures p { margin: 0.2rem 0 0 }
-.widget.pending .fold > summary { font-size: 0.8rem }
 .widget.pending .fold[open] > summary { margin-bottom: 0.4rem }
-.widget.pending .from { font-size: 0.8rem }
-.widget.pending .held-still { font-size: 0.85rem }
 .widget.pending .line-end { gap: 0.4rem }
 .widget.pending .state { gap: 0.4rem }
-.widget.pending .state-line { font-size: 0.85rem }
 .widget.pending .wait-moves { gap: 0.4rem }
-.widget.pending .work-links { font-size: 0.85rem }
 .widget.pending .work-links.started { gap: 0.4rem }
 .widget.pending > .ended-row > .ended-line { gap: 0.4rem }
 .widget.pending > .ended-row { gap: 0.4rem }
 .widget.pending.plan-change .plan-refusals { padding-left: 1.2rem }
 .widget.pending[data-pending="answered"], .widget.pending[data-pending="ended"] { gap: 0.2rem }
 .widget.pending[data-pending="answered"], .widget.pending[data-pending="ended"] { padding-block: 0.35rem }
-.world-notice { font-size: 0.85rem }
 .world-notice { padding: 0.3rem 0.9rem }
 .world-skin > .page-head { padding-right: 6rem }
 .world-skin > .page-head, .world-skin > .empty, .world-skin > .banner { margin: 1.2rem 1.5rem 0 }
-.wrap-lines { font-size: 0.85rem }
 .wrap-lines { gap: 0.35rem }
-body { line-height: 1.45 }
-button, input, select, textarea { border-radius: 6px }
 button, input, select, textarea { padding: 0.3rem 0.6rem }
-button.primary { font-weight: 600 }
-code { border-radius: 4px }
 code { padding: 0.1em 0.35em }
 code, pre { font-size: 0.87rem }
-code.address { border-radius: 4px }
 code.address { font-size: 0.78rem }
 code.address { padding: 0.05rem 0.4rem }
 details.about { margin: 0.4rem 0 1rem }
 details.options summary, details.about summary { font-size: 0.87rem }
 details.options[open] summary { margin-bottom: 0.6rem }
-h1 { font-size: 1.45rem }
-h1 { line-height: 1.25 }
-h2 { font-size: 1.05rem }
-h3 { font-size: 0.8rem }
-h3 { letter-spacing: 0.05em }
 h3 { margin: 1.2rem 0 0.4rem }
 html { font-size: 15px }
 main > h1 { margin-bottom: 1.2rem }
@@ -813,6 +618,5 @@ section { margin-top: 1.6rem }
 span.archived { margin: 0 0.6rem 0.5rem 0 }
 td { padding: 0.55rem 0.7rem }
 th { font-size: 0.75rem }
-th { font-weight: 600 }
 th { letter-spacing: 0.04em }
 th { padding: 0.5rem 0.7rem }
