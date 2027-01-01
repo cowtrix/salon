@@ -5,6 +5,11 @@
     @switch (Tab)
     {
         case "work":
+            @if (Picture.Plans.Count + Picture.Tasks.Count == 0)
+            {
+                <p class="muted">No plans or tasks.</p>
+            }
+
             @if (Picture.Plans.Count > 0)
             {
                 <h3>Plans <span class="count">@Picture.Plans.Count</span></h3>
@@ -29,6 +34,12 @@
                 </ul>
             }
 
+            break;
+        case "notes" when Picture.NotesProblem is not null:
+            <p class="muted">Notes not read.</p>
+            break;
+        case "notes" when Picture.Notes.Count == 0:
+            <p class="muted">No notes yet.</p>
             break;
         case "notes":
             // Two notes may be alike in all they hold, so a key is the note and which of its like it is.

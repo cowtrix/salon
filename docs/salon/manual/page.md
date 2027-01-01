@@ -77,8 +77,11 @@
   goal, progress, last turn, what runs, the tasks it waits on (each a link,
   `SpecialistPicture.WaitsOn`), why it will take a turn and spending against its cap and the
   repository's limit; Work, with the plans that hold it (`Specialist: <name>`) and the
-  tasks it delegated (each a link); Notes, with its local notes; and Listeners. A tab with
-  nothing in it is left out. `WorldColumn` keeps the chosen tab for each Specialist. A goal,
+  tasks it delegated (each a link); Notes, with its local notes; and Listeners. All are drawn,
+  each but Status with its count, zero too, and an empty one says so in one line. Where the
+  notes or the listeners are not read, the tab has no count and its line says so. Listeners
+  is left out only where the host offers no Specialist commands.
+  `WorldColumn` keeps the chosen tab for each Specialist. A goal,
   progress or note longer than a few lines shows its first line and opens whole (`LongText`).
   Every reason for a turn is in place
   ([visual.md](../styles/visual.md#lists-in-a-column) rule 20). A Specialist whose definition
@@ -728,14 +731,18 @@
   a failed read of the merge queues, what the Desk is doing, and the counts that are not zero:
   finished tasks, Specialists and boards. Below are its lists, each in a
   tab: Waiting on you, Tasks, Merge queue, Plans, Notes and Commits. What is above the tabs is
-  drawn whichever tab is shown. A tab says how many entries it holds, and one with none is left
-  out; with none at all there are no tabs. Where nothing has been chosen the first tab is
-  shown, so "Waiting on you" opens where something waits. The tab on show does not change while
-  it is looked at: a wait that arrives adds its tab and count beside it. Where the tab on show
-  goes because its count fell to zero, the first tab is shown. A chosen tab is kept for each
-  Desk while the page is up.
+  drawn whichever tab is shown. All six tabs are always drawn. Each says how many entries it
+  holds, zero too, and an empty one holds one line that says so, such as "Nothing waits on
+  you.". What is not read is not drawn as none: the tab has no count and its line says that it
+  is not read or not available, and the reason is above the tabs. So it is for notes or queues
+  that cannot be read, for notes or commits the server does not give, and for every tab of a
+  missing repository. Where nothing is on show or chosen, the first tab with entries is
+  shown, or else the first, so "Waiting on you" opens where something waits. The tab on show
+  does not change while it is looked at, also where it empties: a wait that arrives changes the
+  count beside it. A chosen tab is kept for each Desk while the page is up.
   - **Waiting on you** is what in the repository waits on the person, each selected by its row.
-    Its count is marked as waiting on the person, so that it is seen from the other tabs.
+    While there is any, its count is marked as waiting on the person, so that it is seen from
+    the other tabs.
   - **Tasks** has a row for each task of the repository that is under way and does not wait on
     the person (stalled first, then paused, then running). A row shows the task's address as a
     badge, its name, which selects the task, its current step and its state. Every row is in
@@ -745,7 +752,8 @@
     of the tasks and plans in it, head first, the head marked with what it is doing (taking the
     branch in, mending, checking or merging) where its own state tells. A queue of one is not
     drawn. A place whose process has gone is left out, and stays in the file. Where the queues
-    cannot be read, the column says why above the tabs, and the tab keeps what was read last. A
+    cannot be read, the column says why above the tabs, and the tab keeps what was read last;
+    where that is nothing, it has no count and says that the queues are not read. A
     waiting plan or task reads "Waiting to merge", with no sign, count or warning colour: a
     plan's branch and place are in the hint on that state, a task's in its facts line. A held
     merge that waits its turn is offered no Merge, which would be refused. The `merge-queue`
@@ -753,11 +761,11 @@
   - **Plans** are the repository's live plans not already listed as waiting, each with its
     address as a badge beside its title, which selects it, and its state; those that ask
     something of the person, or hold something that waits, come first.
-  - **Notes** is drawn only where there is an entry. Each note shows its id and time and its
+  - **Notes** is the Desk's notes. Each note shows its id and time and its
     text as Markdown (HTML stays text): a short single line in place, a longer one as a preview
     of its first line that opens whole in a dialog titled "Desk note", its id, section and time,
     and closing it returns to that note's preview. A note file that cannot be read says so above
-    the tabs, and has no tab.
+    the tabs.
   - **Commits** is the history: the last 100 commits of the checked-out head, newest first, on
   a line with a mark for each, scrolling in itself. Each shows its subject, author and time,
   and the task, plan or plan's step the subject names (only a commit of salon's names one) as

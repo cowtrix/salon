@@ -238,17 +238,41 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
-    public void Each_tab_but_status_has_its_count_and_one_with_nothing_in_it_is_not_drawn()
+    public void Each_tab_but_status_has_its_count_and_one_with_nothing_in_it_stays_with_a_line()
     {
         Scene();
-        Services.AddSingleton<ISpecialistCommands>(World);
+        var commands = new GivingRetries(World);
+        Services.AddSingleton<ISpecialistCommands>(commands);
         var exports = World.Specialist(Exports)!;
 
         // Salon gives every Specialist five listeners, and one with samples a sixth.
         Assert.Equal(["Status", "Work 3", "Notes 3", "Listeners 6"], TabsOf(Column(exports)));
-        Assert.Equal(["Status", "Notes 1", "Listeners 6"], TabsOf(Column(World.Specialist(Reports)!)));
-        Assert.Equal(["Status", "Work 2", "Listeners 6"], TabsOf(Column(exports with { Plans = [], NotesProblem = "The notes cannot be read." })));
-        Assert.Equal(["Status"], TabsOf(Column(new SpecialistPicture("Unlisted", SpecialistPhase.Active))));
+        Assert.Equal(["Status", "Work 0", "Notes 1", "Listeners 6"], TabsOf(Column(World.Specialist(Reports)!)));
+        commands.Unheard = true;
+        var column = Column(exports with { Plans = [], Tasks = [], Notes = [] });
+        Assert.Equal(["Status", "Work 0", "Notes 0", "Listeners 0"], TabsOf(column));
+
+        foreach (var (tab, line) in new[] { ("Work", "No plans or tasks."), ("Notes", "No notes yet."), ("Listeners", "No listeners.") })
+        {
+            Choose(column, tab);
+            column.Render(p => p.Add(x => x.Tab, tab.ToLowerInvariant()));
+
+            Assert.Equal(line, column.Find("[role=tabpanel] p").TextContent);
+            Assert.Empty(column.FindAll("[role=tabpanel] ul, [role=tabpanel] ol, [role=tabpanel] h3"));
+        }
+    }
+
+    [Fact]
+    public void Notes_that_cannot_be_read_have_a_tab_with_no_count_and_a_line_that_says_so()
+    {
+        Scene();
+        var exports = World.Specialist(Exports)!;
+
+        var column = Column(exports with { Notes = [], NotesProblem = "The notes file is broken." }, "notes");
+
+        Assert.Equal(["Status", "Work 3", "Notes"], TabsOf(column));
+        Assert.Equal("Notes not read.", Panel(column).Trim());
+        Assert.Equal("The notes file is broken.", Assert.Single(column.FindAll(".banner.failed")).TextContent);
     }
 
     [Theory]
@@ -326,7 +350,7 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
-    public async Task A_kept_listeners_tab_is_returned_to_once_the_listeners_are_read()
+    public async Task A_kept_listeners_tab_is_shown_at_once_while_the_listeners_are_read()
     {
         Scene();
         var commands = new GivingRetries(World);
@@ -340,11 +364,14 @@ public class SpecialistTests : PlaneContext
         commands.Holding = new TaskCompletionSource();
         Session.Select(Exports);
         column.Render();
-        Assert.Equal("Status", Chosen(column));
+        Assert.Equal("Listeners", Chosen(column));
+        Assert.Contains("Listeners", TabsOf(column));
+        Assert.Equal("Listeners not read yet.", Panel(column).Trim());
 
         await column.InvokeAsync(commands.Holding.SetResult);
 
-        column.WaitForAssertion(() => Assert.Equal("Listeners", Chosen(column)));
+        column.WaitForAssertion(() => Assert.Contains("Listeners 6", TabsOf(column)));
+        Assert.Equal(6, column.FindAll("[role=tabpanel] .specialist-listeners li").Count);
     }
 
     [Fact]
@@ -385,19 +412,42 @@ public class SpecialistTests : PlaneContext
     }
 
     [Fact]
-    public void Listeners_that_cannot_be_read_have_no_tab_and_are_told_of_after_a_failed_turn()
+    public void Listeners_that_cannot_be_read_have_a_tab_with_no_count_and_are_told_of_after_a_failed_turn()
     {
         Scene();
         Services.AddSingleton<ISpecialistCommands>(new GivingRetries(World) { Unread = "The listeners cannot be read." });
 
-        var column = Column(World.Specialist(Exports)! with { Problem = "The provider refused.", TurnFailed = true });
+        var column = Column(World.Specialist(Exports)! with { Problem = "The provider refused.", TurnFailed = true }, "listeners");
 
         Assert.Equal(["The provider refused.", "The listeners cannot be read."], column.FindAll(".banner.failed").Select(b => b.TextContent));
-        Assert.Equal(["Status", "Work 3", "Notes 3"], TabsOf(column));
+        Assert.Equal(["Status", "Work 3", "Notes 3", "Listeners"], TabsOf(column));
+        Assert.Equal("Listeners not read.", Panel(column).Trim());
     }
 
     [Fact]
-    public void A_chosen_tab_that_goes_gives_way_to_status()
+    public void What_a_move_said_is_drawn_once_where_the_listeners_can_no_longer_be_read()
+    {
+        Scene();
+        var commands = new GivingRetries(World);
+        Services.AddSingleton<ISpecialistCommands>(commands);
+        Session.Select(Exports);
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        Choose(column, "Listeners");
+
+        column.FindAll(".specialist-operations button").Single(b => b.TextContent.Trim() == "Add listener").Click();
+        column.FindAll(".listener-form input")[0].Change("notes");
+        column.FindAll(".listener-form input")[2].Change("docs/notes/**");
+        commands.Unread = "The listeners cannot be read.";
+        column.Find(".listener-form").Submit();
+
+        column.WaitForAssertion(() => Assert.Contains("Listeners", TabsOf(column)));
+        Assert.Single(column.FindAll(".specialist-operations .banner.passed"));
+        Choose(column, "Status");
+        Assert.Empty(column.FindAll(".specialist-operations .banner.passed"));
+    }
+
+    [Fact]
+    public void A_chosen_tab_that_empties_stays_chosen()
     {
         Scene();
         var exports = World.Specialist(Exports)!;
@@ -406,8 +456,8 @@ public class SpecialistTests : PlaneContext
 
         column.Render(p => p.Add(x => x.Picture, exports with { Plans = [], Tasks = [] }));
 
-        Assert.Equal("Status", Chosen(column));
-        Assert.Contains(exports.Goal, Panel(column));
+        Assert.Equal("Work", Chosen(column));
+        Assert.Equal("No plans or tasks.", Panel(column).Trim());
     }
 
     [Fact]
@@ -634,7 +684,8 @@ public class SpecialistTests : PlaneContext
     /// <summary>
     /// Answers Done to a retry and leaves the picture as it was, as a turn held back or failing again the same way does.
     /// Where <see cref="Holding"/> is set, a read of the listeners is answered only once it is, with what they were when it began,
-    /// as a host that is slow to read them does. Where <see cref="Unread"/> is set, they cannot be read.
+    /// as a host that is slow to read them does. Where <see cref="Unread"/> is set, they cannot be read, and where
+    /// <see cref="Unheard"/> is, there are none.
     /// </summary>
     private sealed class GivingRetries(ISpecialistCommands inner) : ISpecialistCommands
     {
@@ -642,12 +693,19 @@ public class SpecialistTests : PlaneContext
 
         public string? Unread { get; set; }
 
+        public bool Unheard { get; set; }
+
         public Task<CommandOutcome> RetryTurnAsync(string repository, string specialist) => Task.FromResult(new CommandOutcome(true, $"{specialist} takes its turn again."));
 
         public async Task<(ListenerView? View, string? Problem)> ListenersAsync(string repository, string specialist)
         {
             var held = Holding;
             var found = Unread is { } problem ? (null, problem) : await inner.ListenersAsync(repository, specialist);
+            if (Unheard && found.Item1 is { } view)
+            {
+                found.Item1 = view with { Rules = [] };
+            }
+
             if (held is not null)
             {
                 await held.Task;

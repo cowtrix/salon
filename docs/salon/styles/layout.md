@@ -272,12 +272,15 @@ has none of the places.
   tabs: Waiting on you, Tasks, Merge queue, Plans, Notes and Commits.
   - The problems are never folded or put in a tab.
   - What waits on the person is in a tab, but stays in sight: that tab is first, is shown
-    where nothing has been chosen, and its count, marked as waiting on the person, is in the
-    strip whichever tab is open.
-  - A tab holds one kind of list and carries its count, and a tab with none is left out. With
-    none at all there are no tabs.
-  - The tab on show does not change while it is looked at: what arrives adds its tab and
-    count beside it. Where it goes, the first tab is shown.
+    where nothing has been chosen and something waits, and its count, marked as waiting on the
+    person while it is above zero, is in the strip whichever tab is open.
+  - A tab never comes or goes by what it holds, here and in a Specialist's column: a person
+    finds each where it was. A tab holds one kind of list and carries its count, zero too.
+    An empty one holds one plain, true line, and nothing of an empty list. What could not be
+    read is not drawn as none: the tab bears no count, and its line says that it is not read
+    or not available.
+  - The tab on show does not change while it is looked at, also where it empties. Where
+    nothing is on show or chosen, it is the first with entries, or else the first.
   - Tasks holds a row for each task under way that does not wait on the person (stalled
     first, then paused, then running; every one in place,
     [visual.md](visual.md#lists-in-a-column) rule 20).
@@ -287,9 +290,10 @@ has none of the places.
   what the last act said, the model, why it cannot run, a failed turn, listeners that cannot
   be read, its difference and how many questions wait. Then four tabs: Status, Work, Notes and
   Listeners.
-  - Every tab but Status carries its count, and a tab with none is left out. Listeners is also
-    left out where the listeners cannot be read. Status is always drawn and is the default.
-  - The chosen tab is kept for each Specialist.
+  - Every tab but Status carries its count, by the rule of a Desk's tabs above. Status is the
+    default. Listeners is left out only where the host offers no Specialist commands, which
+    does not change while the page is up. Its acts stay under an empty list.
+  - The chosen tab is kept for each Specialist, also where it empties.
   - Status holds its goal, progress, last turn, its last sample where it asks for samples,
     whether it takes a turn, what runs, why it will take a turn (every reason in place,
     [visual.md](visual.md#lists-in-a-column) rule 20), and what it spent of its cap with the

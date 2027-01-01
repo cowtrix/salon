@@ -4,8 +4,7 @@
 @inject IJSRuntime Script
 
 @* A Specialist's listeners on this machine, and the person's moves on them. *@
-@* What a move said is drawn even where the listeners can no longer be read, and so have no tab to be shown in. *@
-@if (Parts.Specialists is not null && (Shown || (_listeners is null && _message is not null)))
+@if (Parts.Specialists is not null && Shown)
 {
     <section class="specialist-operations" aria-label="@($"{Name}, listeners")">
         @if (_message is { } message && !RefusedInForm)
@@ -20,26 +19,34 @@
                 <p class="muted">@unable</p>
             }
 
-            <ul class="specialist-listeners">
-                @foreach (var rule in view.Rules)
-                {
-                    <li @key="rule.Listener.Name">
-                        <b>@rule.Listener.Name</b>
-                        <span>@string.Join(", ", rule.Listener.Assignment.Concat(rule.Listener.Paths)); origin @rule.Listener.Origin</span>
-                        <span class="muted listener-from">@rule.From@(rule.By is { } by && rule.At is { } at ? $", last changed by {by} {Format.Day(at)}" : "")</span>
-                        @if (Removable(rule) && !Parts.Paired)
-                        {
-                            <div class="listener-acts">
-                                @if (Settable(view))
-                                {
-                                    <button type="button" @ref="_edits[rule.Listener.Name]" aria-label="@($"Edit {rule.Listener.Name}")" disabled="@_busy" @onclick="() => Edit(rule.Listener)">Edit</button>
-                                }
-                                <button type="button" aria-label="@($"Remove {rule.Listener.Name}")" disabled="@_busy" @onclick="() => RemoveAsync(rule.Listener.Name)">Remove</button>
-                            </div>
-                        }
-                    </li>
-                }
-            </ul>
+            @if (view.Rules.Count == 0)
+            {
+                <p class="muted">No listeners.</p>
+            }
+            else
+            {
+                <ul class="specialist-listeners">
+                    @foreach (var rule in view.Rules)
+                    {
+                        <li @key="rule.Listener.Name">
+                            <b>@rule.Listener.Name</b>
+                            <span>@string.Join(", ", rule.Listener.Assignment.Concat(rule.Listener.Paths)); origin @rule.Listener.Origin</span>
+                            <span class="muted listener-from">@rule.From@(rule.By is { } by && rule.At is { } at ? $", last changed by {by} {Format.Day(at)}" : "")</span>
+                            @if (Removable(rule) && !Parts.Paired)
+                            {
+                                <div class="listener-acts">
+                                    @if (Settable(view))
+                                    {
+                                        <button type="button" @ref="_edits[rule.Listener.Name]" aria-label="@($"Edit {rule.Listener.Name}")" disabled="@_busy" @onclick="() => Edit(rule.Listener)">Edit</button>
+                                    }
+                                    <button type="button" aria-label="@($"Remove {rule.Listener.Name}")" disabled="@_busy" @onclick="() => RemoveAsync(rule.Listener.Name)">Remove</button>
+                                </div>
+                            }
+                        </li>
+                    }
+                </ul>
+            }
+
             @foreach (var edit in view.Edits.Where(e => e.Withdrawn.Count > 0))
             {
                 <p class="muted">Withdrawn from @edit.Name, being outside what the Specialist now concerns: @string.Join(", ", edit.Withdrawn).</p>
@@ -133,11 +140,16 @@
                 </ul>
             }
         }
+        else
+        {
+            <p class="muted">@(_unreadable ? "Listeners not read." : "Listeners not read yet.")</p>
+        }
     </section>
 }
 
 @code {
     private ListenerView? _listeners;
+    private bool _unreadable;
     private CommandOutcome? _message;
     private bool _busy;
     private int? _read;
@@ -212,7 +224,7 @@
                 return;
             }
 
-            _listeners = view;
+            (_listeners, _unreadable) = (view, problem is not null);
             await OnRead.InvokeAsync((view?.Rules.Count, problem));
         }
     }

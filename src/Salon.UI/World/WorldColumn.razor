@@ -290,22 +290,30 @@
                     .OrderBy(n => n.Stalled ? 0 : n.State is NodeState.Paused or NodeState.Pausing ? 1 : 2)
                     .ToList();
                 var deskNotes = World.Notes(node.Id);
-                var noteCount = deskNotes is { Problem: null } ? deskNotes.Entries.Count : 0;
-                var commits = World.CommitHistory(node.Id) ?? [];
+                var commits = World.CommitHistory(node.Id);
                 var queues = folder?.Queues ?? [];
-                var tabs = new (string Id, string Label, int Count)[]
-                    {
-                        ("waiting", "Waiting on you", waiting.Count), ("tasks", "Tasks", rows.Count), ("queue", "Merge queue", queues.Sum(q => q.Holders.Count)),
-                        ("plans", "Plans", plans.Count), ("notes", "Notes", noteCount), ("commits", "Commits", commits.Count),
-                    }
-                    .Where(t => t.Count > 0)
-                    .Select(t => CountedTab(t.Id, t.Label, t.Count, t.Id == "waiting" ? "count waiting-on-you" : "count"))
-                    .ToList();
+                var queued = queues.Sum(q => q.Holders.Count);
+                var gone = folder is { Missing: true };
+                // A null count is of what is not read, which is never drawn as none.
+                var views = new (string Id, string Label, int? Count, string None, string Unread)[]
+                {
+                    ("waiting", "Waiting on you", gone ? null : waiting.Count, "Nothing waits on you.", "What waits on you is not available."),
+                    ("tasks", "Tasks", gone ? null : rows.Count,
+                        waiting.Any(n => n.Kind == NodeKind.Task) ? "No other tasks under way." : "No tasks under way.", "Tasks not available."),
+                    ("queue", "Merge queue", gone || (folder?.QueueProblem is not null && queued == 0) ? null : queued,
+                        "Nothing waits to merge.", gone ? "Merge queues not available." : "Merge queues not read."),
+                    ("plans", "Plans", gone ? null : plans.Count,
+                        waiting.Any(n => n.Kind == NodeKind.Plan) ? "No other plans under way." : "No plans under way.", "Plans not available."),
+                    ("notes", "Notes", deskNotes is { Problem: null } ? deskNotes.Entries.Count : null,
+                        "No notes yet.", deskNotes is null ? "Notes not available." : "Notes not read."),
+                    ("commits", "Commits", commits?.Count, "No commits yet.", "Commits not available."),
+                };
+                var tabs = views.Select(t => CountedTab(t.Id, t.Label, t.Count, t.Id == "waiting" && t.Count > 0 ? "count waiting-on-you" : "count")).ToList();
 
-                // The tab on show stays until it goes, so that what arrives beside it does not move the person.
-                var wanted = _shown?.Tab ?? _tabs.GetValueOrDefault(node.Id);
-                var shown = tabs.Any(t => t.Id == wanted) ? wanted : tabs.FirstOrDefault()?.Id;
-                _shown = inView && shown is not null ? (node.Id, shown) : null;
+                // The tab on show stays, so that what arrives in another does not move the person.
+                var shown = _shown?.Tab ?? _tabs.GetValueOrDefault(node.Id) ?? views.FirstOrDefault(t => t.Count > 0).Id ?? views[0].Id;
+                _shown = inView ? (node.Id, shown) : null;
+                var open = views.First(t => t.Id == shown);
 
                 var finished = held.Count(n => n.Kind == NodeKind.Task && !n.Live);
                 var specialists = held.Count(n => n.Kind == NodeKind.Specialist);
@@ -350,12 +358,16 @@
                     </dl>
                 }
 
-                @if (shown is not null)
-                {
-                    <TabStrip Class="small" Label="Views of the Desk" Prefix="desk" Tabs="tabs" Selected="@shown" SelectedChanged="id => { _tabs[node.Id] = id; _shown = (node.Id, id); }" />
+                <TabStrip Class="small" Label="Views of the Desk" Prefix="desk" Tabs="tabs" Selected="@shown" SelectedChanged="id => { _tabs[node.Id] = id; _shown = (node.Id, id); }" />
 
-                    <div class="tab-panel" role="tabpanel" id="desk-panel" aria-labelledby="@($"desk-tab-{shown}")" tabindex="0">
-                    @switch (shown)
+                <div class="tab-panel" role="tabpanel" id="desk-panel" aria-labelledby="@($"desk-tab-{shown}")" tabindex="0">
+                @if (open.Count is null or 0)
+                {
+                    <p class="muted">@(open.Count is null ? open.Unread : open.None)</p>
+                }
+                else
+                {
+                    switch (shown)
                     {
                         case "waiting":
                         <ul class="waiting-list">
@@ -419,11 +431,11 @@
                             <DeskNotesPanel Notes="deskNotes!" Repository="@node.Repository" />
                             break;
                         case "commits":
-                            <CommitHistory Commits="commits" Session="Session" Repository="@node.Repository" />
+                            <CommitHistory Commits="commits!" Session="Session" Repository="@node.Repository" />
                             break;
                     }
-                    </div>
                 }
+                </div>
 
                 break;
             case NodeKind.Specialist:
@@ -594,12 +606,19 @@
     // The tab on show in the Desk's column, chosen or not, while that Desk stays in view.
     private (string Desk, string Tab)? _shown;
 
-    internal static TabStrip.Tab CountedTab(string id, string label, int count, string css = "count") => new(id, builder =>
+    // A null count is of what is not read: the tab then bears only its label.
+    internal static TabStrip.Tab CountedTab(string id, string label, int? count, string css = "count") => new(id, builder =>
     {
-        builder.AddContent(0, $"{label} ");
-        builder.OpenElement(1, "span");
-        builder.AddAttribute(2, "class", css);
-        builder.AddContent(3, count);
+        if (count is null)
+        {
+            builder.AddContent(0, label);
+            return;
+        }
+
+        builder.AddContent(1, $"{label} ");
+        builder.OpenElement(2, "span");
+        builder.AddAttribute(3, "class", css);
+        builder.AddContent(4, count);
         builder.CloseElement();
     });
 

@@ -87,23 +87,18 @@
 }
 
 @{
-    var tabs = new List<TabStrip.Tab> { new("status", builder => builder.AddContent(0, "Status")) };
-    if (Picture.Plans.Count + Picture.Tasks.Count is > 0 and var work)
+    var tabs = new List<TabStrip.Tab>
     {
-        tabs.Add(WorldColumn.CountedTab("work", "Work", work));
+        new("status", builder => builder.AddContent(0, "Status")),
+        WorldColumn.CountedTab("work", "Work", Picture.Plans.Count + Picture.Tasks.Count),
+        WorldColumn.CountedTab("notes", "Notes", Picture.NotesProblem is null ? Picture.Notes.Count : null),
+    };
+    // Whether the host offers Specialist commands does not change while the page is up.
+    if (Parts.Specialists is not null)
+    {
+        tabs.Add(WorldColumn.CountedTab("listeners", "Listeners", _heard.Count));
     }
 
-    if (Picture is { NotesProblem: null, Notes.Count: > 0 })
-    {
-        tabs.Add(WorldColumn.CountedTab("notes", "Notes", Picture.Notes.Count));
-    }
-
-    if (_heard.Count is { } listeners)
-    {
-        tabs.Add(WorldColumn.CountedTab("listeners", "Listeners", listeners));
-    }
-
-    // A chosen tab that is not there, or not there yet, shows Status and stays chosen.
     var chosen = tabs.Any(t => t.Id == Tab) ? Tab : "status";
 }
 
@@ -115,7 +110,7 @@
         <SpecialistPanel Picture="Picture" Repository="@Repository" Session="Session" Tab="@chosen" Running="@(_state is { Standing.Archived: false } running ? running.Running : null)" />
     }
 
-    @* Drawn under every tab: it reads the listeners, whose count the tab bears, and keeps what was typed in its forms. *@
+    @* Held under every tab: it reads the listeners, whose count the tab bears, and keeps what was typed in its forms. *@
     @if (Parts.Specialists is not null)
     {
         <SpecialistListeners Repository="@Repository" Name="@Picture.Name" Shown="@(chosen == "listeners")" Cannot="@_state?.Standing.CannotRun()"
