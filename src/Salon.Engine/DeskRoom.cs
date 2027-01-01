@@ -345,7 +345,7 @@ public sealed class DeskRoom
     public string? ActCause()
     {
         var (tasks, state) = (Tasks(), ConversationHost.Read(Settings.Directory));
-        if (Desk.EscalationsDue(tasks, state).Any() || state.Told.Keys.Any(key => key.StartsWith("plan:", StringComparison.Ordinal) && Escalations.Waits(state, key)))
+        if (Desk.EscalationsDue(tasks, state).Any() || state.Told.Keys.Any(key => OfPlanOrRecord(key) && Escalations.Waits(state, key)))
         {
             return ActCauses.Escalation;
         }
@@ -360,10 +360,15 @@ public sealed class DeskRoom
             : null;
     }
 
+    // A failed follow-up record is a matter of the same kind as a plan's escalation.
+    private static bool OfPlanOrRecord(string key) =>
+        key.StartsWith("plan:", StringComparison.Ordinal) || key.StartsWith(Escalations.RecordKeys, StringComparison.Ordinal);
+
     /// <summary>
-    /// The address of the task or plan behind the cause <see cref="ActCause"/> names, by the same order: the first
-    /// task escalated, else the plan of the first escalation the Desk waits on, else the task at the first gate, else
-    /// first task of a Specialist's, each in the order told. Null where none has an address, as for a Specialist's own matter.
+    /// The address of the task, plan or follow-up behind the cause <see cref="ActCause"/> names, by the same order: the
+    /// first task escalated, else the plan of the first escalation or the failed record the Desk waits on, else the task
+    /// at the first gate, else first task of a Specialist's, each in the order told. Null where none has an address, as
+    /// for a Specialist's own matter.
     /// </summary>
     public string? ActSubject()
     {
@@ -374,7 +379,7 @@ public sealed class DeskRoom
         }
 
         var told = state.Told.OrderBy(pair => pair.Value).Select(pair => pair.Key).ToList();
-        if (told.FirstOrDefault(key => key.StartsWith("plan:", StringComparison.Ordinal) && Escalations.Waits(state, key)) is { } planKey)
+        if (told.FirstOrDefault(key => OfPlanOrRecord(key) && Escalations.Waits(state, key)) is { } planKey)
         {
             return planKey.Split(':')[1];
         }
@@ -594,6 +599,11 @@ public sealed class DeskRoom
                 return Offer(step, line, title, act);
             }
 
+            if (Addresses.Parse(about.Trim()) is { Kind: Addresses.FollowUp } record)
+            {
+                return OfRecord(record, line, title, act);
+            }
+
             var parts = about.Trim().Split('/', 2);
             if (parts.Length == 2 && parts[0] == Escalations.Specialist)
             {
@@ -657,6 +667,35 @@ public sealed class DeskRoom
             {
                 return Refused($"The plan's log could not be read just now: {e.Message}");
             }
+        }
+
+        /// <summary>Records the Desk's line on a failed follow-up record, which already waits on the user.</summary>
+        private ToolCallResult OfRecord(Address record, string line, string title, string act)
+        {
+            if (!string.IsNullOrWhiteSpace(act))
+            {
+                return Refused("Give no `suggest` with a follow-up's address: salon suggests nothing of one.");
+            }
+
+            var (note, noted) = Escalations.Noted(title, "", budget: null);
+            if (noted is not null)
+            {
+                return Refused(noted);
+            }
+
+            var conversation = ConversationHost.Read(room.Settings.Directory);
+            var prefix = $"{Escalations.RecordKeys}{record}:";
+            // The latest failure it was told of: an earlier one is behind the user.
+            var key = conversation.Told.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal))
+                .OrderBy(key => int.Parse(key[prefix.Length..], System.Globalization.CultureInfo.InvariantCulture))
+                .LastOrDefault();
+            if (key is null || conversation.Passed.ContainsKey(key))
+            {
+                return Refused($"'{record}' names nothing salon has told you of that still waits on you.");
+            }
+
+            host.Record(room.Settings, new PassedUp { Key = key, Line = line, Title = note!.Title, Suggestion = note.Suggestion });
+            return new ToolCallResult("Recorded. The follow-up already waits on the user, who reads your line with it.", 0);
         }
 
         /// <summary>
@@ -1307,7 +1346,7 @@ public sealed class DeskRoom
             {
                 if (given.Length > 0 || !string.IsNullOrWhiteSpace(rewrites) || reshaped.Length > 0)
                 {
-                    return Refused("A task that mends a failed step is a task of no plan. Give `mends` without `builds`, `rewrites` or `reshapes`.");
+                    return Refused("A task that mends a failed step or follow-up is a task of no plan. Give `mends` without `builds`, `rewrites` or `reshapes`.");
                 }
 
                 (mending, var unmendable) = Mending(mends.Trim(), assembled ?? asRead);
@@ -1432,18 +1471,27 @@ public sealed class DeskRoom
             return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started.{waits} You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}{notes}", 0);
         }
 
-        /// <summary>The failure that a proposal to mend this step would mend, or why it may mend none.</summary>
+        /// <summary>The failure that a proposal to mend this step or follow-up would mend, or why it may mend none.</summary>
         private (MendedFailure? Failure, string? Refusal) Mending(string mends, Salon.Core.Workflow? workflow)
         {
-            if (Addresses.ParseStep(mends) is not { } step)
+            var record = Addresses.Parse(mends) is { Kind: Addresses.FollowUp } address ? address : (Address?)null;
+            var parsed = Addresses.ParseStep(mends);
+            if (parsed is null && record is null)
             {
-                return (null, $"'{Desk.Brief(mends)}' is no step of a plan. Give `mends` the full address of a step or part, such as SAL-PL-5c.");
+                return (null, $"'{Desk.Brief(mends)}' is no step of a plan and no follow-up. Give `mends` the full address of a step or part, such as SAL-PL-5c, or of a follow-up, such as SAL-FU-1.");
             }
 
             if (workflow is null || AuthorScopes(workflow).Count == 0)
             {
                 return (null, "The workflow writes nothing, so its task can mend nothing. Choose one that changes files.");
             }
+
+            if (record is { } followUp)
+            {
+                return MendingRecord(followUp);
+            }
+
+            var step = parsed!.Value;
 
             try
             {
@@ -1468,6 +1516,32 @@ public sealed class DeskRoom
             catch (Exception e) when (e is SalonSetupException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or JsonException)
             {
                 return (null, $"{step} could not be read: {e.Message}");
+            }
+        }
+
+        private (MendedFailure? Failure, string? Refusal) MendingRecord(Address record)
+        {
+            try
+            {
+                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
+                if (repository.ReadFileAt(repository.Head(), FollowUpRecord.PathOf(record)) is not { } text
+                    || FollowUpRecord.Read(record, text) is not { Standing: { } standing } read
+                    || read.MendOf(standing) is not null)
+                {
+                    return (null, $"{record} has no standing failure, so there is nothing to mend.");
+                }
+
+                // A merged mend of an earlier failure is done with; any other holds the record.
+                if (room._waits.MendsOfRecord(record, repository.CheckedOutBranch()).FirstOrDefault(mend => mend.Commit is null || mend.Of.Failure == standing) is { } other)
+                {
+                    return (null, $"Proposal {other.Proposal} mends {record} and is still open. A follow-up has one mend at a time.");
+                }
+
+                return (new MendedFailure(record.ToString(), standing), null);
+            }
+            catch (Exception e) when (e is SalonSetupException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or JsonException)
+            {
+                return (null, $"{record} could not be read: {e.Message}");
             }
         }
 

@@ -382,7 +382,7 @@ public class PlanSquashLandingTests
         repo.ConfigureUserName("test");
         repo.Write(Document, "# A plan\n\n- [ ] [[f]] Work.\n- [ ] [[a]] {after f; gate} Land.\n- [ ] [[b]] {after a; human} Look.\n");
         repo.CommitPath(Document, "A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        TestPlanCalls.ApprovedBeforeFollowUps(repo, One);
         var scheduler = Scheduler(repo);
         await Start(repo, "t", "TST-PL-1f");
         await Show(repo, scheduler);

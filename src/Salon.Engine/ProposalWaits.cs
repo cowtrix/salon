@@ -20,7 +20,7 @@ public sealed record AwaitedState(AwaitedStanding Standing, string Reason);
 /// <summary>A waiting proposal that is to be held: the first address it awaits that ended unmerged, and why.</summary>
 public sealed record ProposalToHold(string Id, string Awaited, string Why);
 
-/// <summary>A proposal that mends a failed step, while it can still mend it.</summary>
+/// <summary>A proposal that mends a failed step or follow-up record, while it can still mend it.</summary>
 /// <param name="Task">The proposal's task, by id, once one was started.</param>
 /// <param name="Commit">The commit that merged the task; null while it is not merged.</param>
 public sealed record Mend(MendedFailure Of, string Proposal, string? Task, string? Commit)
@@ -139,12 +139,25 @@ public sealed class ProposalWaits(
 
     /// <inheritdoc cref="Mends(Address, string?)"/>
     /// <param name="read">Reads the Desk's conversation, for a caller that keeps what it has read.</param>
-    public IReadOnlyList<Mend> Mends(Address plan, string? into, Func<string, ConversationState> read)
+    public IReadOnlyList<Mend> Mends(Address plan, string? into, Func<string, ConversationState> read) =>
+        MendsWhere(of => Addresses.ParseStep(of)?.Plan == plan, into, read);
+
+    /// <summary>
+    /// The mends of a follow-up record's failures that can still mend them, as <see cref="Mends(Address, string?)"/>
+    /// has those of a plan. <paramref name="into"/> is the repository's branch, which a record is read from.
+    /// </summary>
+    public IReadOnlyList<Mend> MendsOfRecord(Address record, string? into, Func<string, ConversationState> read) =>
+        MendsWhere(of => of == record.ToString(), into, read);
+
+    /// <inheritdoc cref="MendsOfRecord(Address, string?, Func{string, ConversationState})"/>
+    public IReadOnlyList<Mend> MendsOfRecord(Address record, string? into) => MendsOfRecord(record, into, ConversationHost.Read);
+
+    private IReadOnlyList<Mend> MendsWhere(Func<string, bool> mended, string? into, Func<string, ConversationState> read)
     {
         try
         {
             var desk = read(DeskRoom.Folder(dataFolder, repository)).ToldTo(GateSources.CheckoutOf(repositoryRoot));
-            return [.. desk.Proposals.Select(proposal => MendOf(proposal, plan, into)).OfType<Mend>()];
+            return [.. desk.Proposals.Where(proposal => proposal.Asked.Mends is { } of && mended(of.Step)).Select(proposal => MendOf(proposal, into)).OfType<Mend>()];
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -167,10 +180,9 @@ public sealed class ProposalWaits(
             ? new(record.LastSeq, record.IsMerged, record.EndedUnmerged, record.Merge)
             : _tasks.Read(taskId) is { } task ? new(task.LastSeq, task.IsMerged, task.EndedUnmerged, task.Merge) : null;
 
-    private Mend? MendOf(Proposal proposal, Address plan, string? into)
+    private Mend? MendOf(Proposal proposal, string? into)
     {
-        if (proposal.Asked.Mends is not { } of || Addresses.ParseStep(of.Step)?.Plan != plan
-            || proposal.Dropped || proposal.Withdrawn || proposal.Decided is { Approved: false })
+        if (proposal.Asked.Mends is not { } of || proposal.Dropped || proposal.Withdrawn || proposal.Decided is { Approved: false })
         {
             return null;
         }

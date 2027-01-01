@@ -283,7 +283,7 @@ public class PlanCheckTests
 
     [Fact]
     public void A_human_step_may_come_after_the_last_gate() =>
-        Assert.Empty(Codes("- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Look."));
+        Assert.Empty(Codes("- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Look.\n  - Tell: It is blue."));
 
     [Theory]
     [InlineData("- [ ] [[a]] One.\n- [ ] [[a]] {gate} Land.", PlanProblemCode.LetterTwice)]
@@ -487,6 +487,41 @@ public class PlanCheckTests
     [Fact]
     public void An_approved_plans_step_is_not_refused_for_an_order_written_only_in_words() =>
         Assert.Empty(Plans.CheckTogether([Plan("- [ ] [[a]] Start only after SAL-PL-2a.\n- [ ] [[b]] {gate} Land.") with { Approved = true }, Plan(Other, 2)]).Problems);
+
+    private static string Following(string beneath, string more = "") =>
+        $"- [ ] [[a]] Build.\n- [ ] [[g]] {{after a; gate}} Land.\n- [ ] [[h]] {{after g; human}} Try it.\n{beneath}{more}";
+
+    [Theory]
+    [InlineData("", PlanProblemCode.NoTell)]
+    [InlineData("  - Tell:\n", PlanProblemCode.NoTell)]
+    [InlineData("  - [ ] [[h.1]] {human} Half.\n", PlanProblemCode.NoTell)]
+    [InlineData("  - Due: 1\n  - [ ] [[h.1]] {human} Half.\n    - Tell: It starts.\n", PlanProblemCode.BadTell)]
+    [InlineData("  - Tell: It starts.\n  - Due: 3651\n", PlanProblemCode.BadDue)]
+    [InlineData("  - Tell: It starts.\n  - Due: soon\n", PlanProblemCode.BadDue)]
+    public void A_follow_up_is_refused_for_its_items(string beneath, PlanProblemCode code) =>
+        Assert.Equal([code], Codes(Following(beneath)));
+
+    [Fact]
+    public void A_follow_up_that_says_how_to_tell_and_when_it_is_due_passes() =>
+        Assert.Empty(Codes(Following("  - Tell: It starts.\n  - Due: 3650\n")));
+
+    [Theory]
+    [InlineData("- [ ] [[a]] Build.\n  - Tell: It starts.\n- [ ] [[g]] {after a; gate} Land.\n")]
+    [InlineData("- [ ] [[a]] {human} Ask.\n  - Due: 1\n- [ ] [[g]] {after a; gate} Land.\n")]
+    [InlineData("- [ ] [[a]] Build.\n- [ ] [[g]] {after a; gate} Land.\n- [ ] [[h]] {after g; human} Try it.\n  - Tell: It starts.\n- [ ] [[i]] {after h; human} Say.\n  - Tell: Yes.\n")]
+    public void Tell_or_due_on_a_step_that_is_no_follow_up_is_refused(string text) =>
+        Assert.Equal([PlanProblemCode.BadTell], Codes(text));
+
+    [Fact]
+    public void A_wait_on_another_plans_follow_up_is_refused_once_on_the_plan_that_waits()
+    {
+        var waiter = Plan("- [ ] [[a]] {after SAL-PL-2h} Start.\n- [ ] [[g]] {after a; gate} Land.\n");
+        var waited = Plan(Following("  - Tell: It starts.\n"), 2);
+
+        var problem = Assert.Single(Plans.CheckTogether([waiter, waited]).Problems);
+
+        Assert.Equal((PlanProblemCode.WaitOnTell, waiter.Address, "a"), (problem.Code, problem.Plan, problem.Letter));
+    }
 
     private const string Gate = "- [ ] [[g]] {after a, b; gate} Land.\n";
 

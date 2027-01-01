@@ -254,6 +254,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
     public IReadOnlyList<RepositoryPlan> Plans => _snapshot.PlansOf ?? [];
 
+    public IReadOnlyList<RepositoryFollowUp> FollowUps => _snapshot.FollowUpsOf ?? [];
+
     public TaskView? Find(string repository, string taskId) => _snapshot.ById.GetValueOrDefault((repository, taskId));
 
     /// <summary>
@@ -521,6 +523,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                 {
                     repository.Tasks = null;
                     repository.Plans = null;
+                    repository.Records = null;
                     repository.SoughtAt = _time.GetTimestamp();
                     changed = true;
                     continue;
@@ -537,6 +540,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
                 changed |= repository.Tasks.Refresh(clock, ended);
                 changed |= repository.Plans?.Refresh(_logger, clock, ended) ?? false;
+                changed |= repository.Records?.Refresh(_logger, _time.GetUtcNow()) ?? false;
                 changed |= ReadPauses(repository);
                 changed |= ReadQueues(repository);
             }
@@ -564,7 +568,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
                     plans,
                     _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!.Archive),
                     _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, w => w.Tasks!),
-                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, Unread));
+                    _watched.Values.Where(w => w.Tasks is not null).ToDictionary(w => w.Key, Unread),
+                    [.. _order.SelectMany(key => _watched[key].Records?.FollowUps ?? [])]);
             }
         }
 
@@ -595,7 +600,11 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             .Select(plan => EscalationsOf(WorldView.PlanNodeId(repository.Key, plan))),
         .. (repository.Plans?.UnreadAfter ?? []).Select(plan => AfterOf(WorldView.PlanNodeId(repository.Key, plan))),
         .. repository.Plans is { UnapprovedUnread: true } ? [UnapprovedOf(repository.Key)] : Array.Empty<string>(),
+        .. repository.Records?.Unread ?? [],
     ];
+
+    /// <summary>How all of a repository's follow-up records are named in what could not be read.</summary>
+    internal static string RecordsOf(string repository) => $"records:{repository}";
 
     /// <summary>How a plan's escalations are named in what could not be read.</summary>
     internal static string EscalationsOf(string planNodeId) => $"escalations:{planNodeId}";
@@ -661,6 +670,10 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
             repository.Tasks = archive is null ? null : new RepositoryTasks(repository.Key, archive, _records.Over(archive), Reads,
                 _dataFolder is null ? null : Holds(_dataFolder, repository.Key, repository.Path), _time, _logger);
             repository.Plans = repository.Tasks is null ? null : new RepositoryPlans(repository.Key, repository.Path, _dataFolder, _sourceControl, _readers.Reader(), _outside, _activity, Reads, repository.Tasks, _limits, _builds, _time);
+            repository.Records = repository.Tasks is null ? null : new RepositoryRecords(repository.Key, repository.Path, _sourceControl, _builds,
+                _dataFolder is null ? null : new RecordsDesk(DeskRoom.Folder(_dataFolder, repository.Key), new ProposalWaits(
+                    _dataFolder, repository.Key, repository.Path, new TaskArchiveFactory(_sourceControl), _sourceControl, _outside,
+                    ForkHoldsFactory.Of(_sourceControl, _time).For(_dataFolder, repository.Key, repository.Path))));
             (awaited, repository.Awaited) = (repository.Awaited, false);
         }
 
@@ -701,7 +714,8 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         IReadOnlyList<RepositoryPlan>? PlansOf = null,
         IReadOnlyDictionary<string, TaskArchive>? Archives = null,
         IReadOnlyDictionary<string, RepositoryTasks>? RepositoryTasksOf = null,
-        IReadOnlyDictionary<string, IReadOnlyList<string>>? UnreadOf = null);
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? UnreadOf = null,
+        IReadOnlyList<RepositoryFollowUp>? FollowUpsOf = null);
 
     /// <summary>
     /// How the checkout's branch files stand, so that a branch made, moved or deleted by git, or a checkout changed,
@@ -1395,6 +1409,115 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         }
     }
 
+    /// <summary>Where a repository's Desk keeps what it was told and proposed of failed records.</summary>
+    private sealed record RecordsDesk(string Folder, ProposalWaits Waits);
+
+    /// <summary>
+    /// The follow-up records of one repository, read from the commit its checkout is at and again only when that moves,
+    /// and what each is to the person at the time of the reading: one comes due with no file written.
+    /// </summary>
+    private sealed class RepositoryRecords(string key, string path, Salon.SourceControl.ISourceControl sourceControl, BuildWork? builds, RecordsDesk? desk)
+    {
+        private string? _branch;
+        private Salon.SourceControl.IRepository? _repository;
+        private string _stamp = "";
+        private string _head = "";
+        private IReadOnlyList<ReadFollowUp> _records = [];
+        private IReadOnlyList<Address> _unreadable = [];
+        private readonly Dictionary<Address, (string Branch, string Commit, DateTimeOffset At)> _arrived = [];
+        private bool _failed;
+
+        public IReadOnlyList<RepositoryFollowUp> FollowUps { get; private set; } = [];
+
+        /// <summary>What could not be read, by the names of <see cref="Found"/>.</summary>
+        public IEnumerable<string> Unread =>
+            _unreadable.Concat(_failed ? _records.Select(read => read.Record.Address) : [])
+                .Select(address => WorldView.FollowUpNodeId(key, address.ToString()))
+                .Concat(_failed ? [RecordsOf(key)] : []);
+
+        /// <summary>Returns whether they differ from the last reading.</summary>
+        public bool Refresh(ILogger logger, DateTimeOffset now)
+        {
+            var changed = false;
+            try
+            {
+                var stamp = RefsStamp(path);
+                // A checkout with no folder of records, from which none was read before, is asked nothing.
+                var any = _records.Count > 0 || _unreadable.Count > 0 || Directory.Exists(System.IO.Path.Combine(path, FollowUpRecord.Folder));
+                if (any && (stamp.Length == 0 || stamp != _stamp || _failed))
+                {
+                    _repository ??= PlanLandings.Open(path, sourceControl);
+                    var head = _repository.Head();
+                    // A mend is of the branch checked out, which can change with the commit the same.
+                    _branch = _repository.CheckedOutBranch();
+                    if (head != _head)
+                    {
+                        var (records, unreadable) = FollowUpRecords.Read(_repository, head, _arrived);
+                        changed = !records.Select(Written).SequenceEqual(_records.Select(Written)) || !unreadable.SequenceEqual(_unreadable);
+                        (_records, _unreadable, _head) = (records, unreadable, head);
+                    }
+
+                    _stamp = stamp;
+                }
+
+                changed |= _failed;
+                _failed = false;
+            }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                if (!_failed)
+                {
+                    logger.LogWarning(e, "The follow-up records of {Path} could not be read: {Reason}", path, e.Message);
+                    (_failed, changed) = (true, true);
+                }
+            }
+
+            IReadOnlyList<RepositoryFollowUp> followUps =
+            [
+                .. _records.Select(read => Salon.Core.FollowUps.Of(read.Record, read.Arrived, now)).OfType<FollowUp>()
+                    .Select(followUp => new RepositoryFollowUp(key, Told(followUp))),
+            ];
+            changed |= !followUps.Select(Shown).SequenceEqual(FollowUps.Select(Shown));
+            if (changed)
+            {
+                FollowUps = followUps;
+            }
+
+            return changed;
+        }
+
+        private static string Written(ReadFollowUp read) => $"{read.Arrived}\n{read.Record.Write()}";
+
+        // What can differ while a record's text stays the same.
+        private static (string, FollowUpState, string?, string, BuildHolding?) Shown(RepositoryFollowUp one) =>
+            (one.FollowUp.Address, one.FollowUp.State, one.FollowUp.Mending, one.FollowUp.Line, one.FollowUp.Build);
+
+        /// <summary>A follow-up with what the Desk and the running build say of it. What cannot be read is left unsaid.</summary>
+        private FollowUp Told(FollowUp followUp)
+        {
+            if (followUp.State != FollowUpState.Failed)
+            {
+                return builds is null || _repository is null ? followUp : builds.With(_repository, followUp);
+            }
+
+            if (desk is null || followUp.Record is not { Standing: { } failure } record)
+            {
+                return followUp;
+            }
+
+            try
+            {
+                var mend = desk.Waits.MendsOfRecord(record.Address, _branch).FirstOrDefault(mend => mend.Of.Failure == failure);
+                var line = ConversationHost.Read(desk.Folder).Passed.GetValueOrDefault(Escalations.RecordKey(record.Address, failure)) ?? "";
+                return followUp with { Mending = mend?.Task, Line = line };
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                return followUp;
+            }
+        }
+    }
+
     private sealed class Watched(string key, string path)
     {
         public string Key => key;
@@ -1403,6 +1526,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
         /// <summary>Null until the repository has been found, and again once its folder has gone.</summary>
         public RepositoryTasks? Tasks;
         public RepositoryPlans? Plans;
+        public RepositoryRecords? Records;
         public string? Icon;
         public Task? Seeking;
 

@@ -2,6 +2,7 @@
   In `lines`, indent beneath a line what belongs to the line. A line that takes a step's place also takes the place of what is beneath the step. Repeat what is to stay.
   - A gate never asks the person to try, run or use the work. A choice at a gate does not ask for such a trial either.
   - Put such a trial in a `human` step after the gate that lands the work. Other steps wait on it only to use its verdict.
+  - A `human` step after the last gate that no step, choice or plan waits on is a follow-up. A follow-up that you add or replace is refused without an item `- Tell: <how to tell good from bad>`. For a measurement, also give `- Due: <days>`. No other step has a `Tell:` or `Due:` item.
   - A gate's `Read:` line is ``- Read: `<path>`, "<heading>"``, or ``- Read: `<path>`, <item id>``.
   - A gate's `Read:` line may also be `- Read: account of <step address>` or ``- Read: added lines holding `<words>` ``.
   - A choice line is such as `- [ ] [[m]] {after c; choice} **Default size.** Which size is the default?`.

@@ -10,7 +10,7 @@ namespace Salon.Engine;
 /// <param name="Waits">It was not merged because the repository's branch has moved, or the landing's checks are not yet recorded: the server sees to both.</param>
 public sealed record Landed(string? Commit, string? Held, bool Waits)
 {
-    /// <summary>Why each step of another plan picked at this landing was not ticked.</summary>
+    /// <summary>Why each step of another plan picked at this landing was not ticked, and why the catalogue its follow-ups were addressed in was left uncommitted.</summary>
     public IReadOnlyList<string> NotTicked { get; init; } = [];
 
     /// <summary>Why the plan is finished by this landing and was not moved to <c>done/</c>; empty otherwise.</summary>
@@ -26,7 +26,7 @@ public sealed record Landed(string? Commit, string? Held, bool Waits)
 /// <summary>The person's decision at a plan's gate, and the merge it brings.</summary>
 public sealed class PlanLandings(
     TimeProvider time, OutsideMet outside, PlanBranchesFactory branches, PlanSummaries summaries, LandedWork landedWork,
-    BoardPosts posts, LookSweep looks, ForkHoldsFactory forks, MergeQueuesMaker mergeQueues)
+    BoardPosts posts, LookSweep looks, ForkHoldsFactory forks, MergeQueuesMaker mergeQueues, CatalogueFactory catalogues)
 {
     /// <summary>The repository a folder is in. Throws <see cref="SalonSetupException"/> when it is in none.</summary>
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
@@ -468,7 +468,8 @@ public sealed class PlanLandings(
     /// branch and stands as the landing's checks passed it. The gate is ticked in a commit on top, the repository's
     /// branch is moved to it and then the plan's, so a merge cut off is found by the plan's branch being behind.
     /// An approval is withdrawn where the plan's branch is no longer the commit it was for. The plan's last gate
-    /// lands with the plan's summary in a commit of its own.
+    /// lands with the plan's summary in a commit of its own. It also writes a record for each follow-up, in a commit
+    /// each on top of the tick, and ticks those steps.
     /// <para>
     /// Where landings are squashed, the repository's branch instead takes one commit of those files, and the plan's
     /// branch a join of the two. The log records all three before a branch moves (<see cref="LandingSquashed"/>),
@@ -584,10 +585,67 @@ public sealed class PlanLandings(
                 .Select(GateChoice.Of);
             var answers = state.ChoicesOf(approving).Concat(away).Select(state.AnswerTo).OfType<ChoiceAnswered>().ToList();
             var marked = PlanQuestions.Answered(Plans.Tick(log.Plan, text, [gate, .. answers.Select(a => a.Choice.Step)]), log.Plan, answers);
+
+            // Only the last gate hands follow-ups over. One with no Tell: is of a plan approved before they had one,
+            // and stays the person's.
+            var last = onBranch.LastGate?.Letter == gate;
+            var standing = HumanSteps.Ticked(Plans.Read(log.Plan, marked), state);
+            var followUps = last ? standing.Steps.Where(step => !step.Ticked && step.Tell is not null && standing.IsFollowUp(step)).ToList() : [];
+            List<FollowUpRecord> records = [];
+            string? catalogueLeft = null;
+            if (followUps.Count > 0)
+            {
+                bool Met(After wait) => outside.Holds(repository, at, wait, ref unmet);
+                var catalogue = catalogues.For(repository.MainRootFolder, log.Plan.Prefix);
+                foreach (var step in followUps)
+                {
+                    // Claimed by the step, so a landing tried again or cut off writes the same record.
+                    Address address;
+                    try
+                    {
+                        address = FollowUpRecords.Mint(catalogue, repository, $"{log.Plan}{step.Letter}/{Addresses.FollowUp}");
+                    }
+                    catch (CatalogueException e)
+                    {
+                        // Nothing of the landing is written, and the approval stands for a later try.
+                        landed = new Landed(null, e.Message, false);
+                        return null;
+                    }
+
+                    catalogueLeft ??= catalogue.LeftUncommitted;
+                    var (steps, waits) = PlanSchedule.StillBefore(state, standing, step, Met);
+                    string[] undone = [.. steps.Select(before => $"{log.Plan}{before.Letter} ({before.Title})"), .. waits.Select(wait => wait.ToString())];
+                    records.Add(new FollowUpRecord
+                    {
+                        Address = address,
+                        Title = step.Title,
+                        Follows = log.Plan,
+                        Commits = [at],
+                        Try = undone.Length == 0 ? step.Text : $"{step.Text}\n\nStill to be done first: {string.Join(", ", undone)}.",
+                        Judge = step.Tell!,
+                        Days = step.Due ?? 0,
+                    });
+                }
+
+                marked = Plans.Tick(log.Plan, marked, [.. followUps.Select(step => step.Letter)]);
+                // The mint commits the catalogue on the branch that is checked out, which may be this one.
+                from = repository.ResolveBranch(into);
+            }
+
             var tick = Written(repository, log.Plan, at, document, marked, CommitLines.Message(CommitKind.Tick, $"gate {gate}") with { Plan = log.Plan });
             timing.Ticked();
             (tick, var notTicked) = OtherPlansTicks.Tick(repository, log.Plan, tick, [.. answers.SelectMany(a => a.PickedTicks)]);
-            if (Plans.Read(log.Plan, marked).LastGate?.Letter == gate)
+            if (catalogueLeft is not null)
+            {
+                notTicked = [.. notTicked, catalogueLeft];
+            }
+
+            foreach (var record in records)
+            {
+                tick = Written(repository, log.Plan, tick, FollowUpRecord.PathOf(record.Address), record.Write(), CommitLines.Message(CommitKind.Tick, $"{record.Address} left") with { Plan = log.Plan });
+            }
+
+            if (last)
             {
                 var summary = summaries.Text(repository, log, state, marked, spending,
                     new LandingMerged { Gate = gate, Commit = "", From = from, Seq = state.LastSeq + 1, At = time.GetUtcNow() });

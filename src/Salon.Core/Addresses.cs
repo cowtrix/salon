@@ -141,6 +141,9 @@ public static partial class Addresses
     /// <summary>The kind of a Desk's proposal.</summary>
     public const string Proposal = "PR";
 
+    /// <summary>The kind of a follow-up record.</summary>
+    public const string FollowUp = "FU";
+
     public const int PrefixLength = 3;
     public const int KindLength = 2;
 

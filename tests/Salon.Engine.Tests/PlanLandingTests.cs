@@ -25,10 +25,17 @@ public class PlanLandingTests
 
     private static readonly SalonConfig Merging = DefaultConfig with { LandAs = SalonConfig.Merge };
 
-    private static SimulatedTestRepo Approved(SalonConfig? config = null, string text = Text)
+    /// <param name="beside">A file committed before the plan is approved.</param>
+    private static SimulatedTestRepo Approved(SalonConfig? config = null, string text = Text, (string Path, string Text)? beside = null)
     {
         var repo = new SimulatedTestRepo(config);
         repo.ConfigureUserName("test");
+        if (beside is { } file)
+        {
+            repo.Write(file.Path, file.Text);
+            repo.Commit($"Add {file.Path}");
+        }
+
         repo.Write(Document, text);
         repo.CommitPath(Document, "A plan");
         PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
@@ -293,9 +300,10 @@ public class PlanLandingTests
     private static Salon.SourceControl.IRepository Source(SimulatedTestRepo repo) => repo.Source.Open(repo.Root, new("test", "test@localhost"));
 
     /// <summary>A plan whose first gate is shown, and the scheduler that showed it.</summary>
-    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler, PlanLanding Shown)> Shown(SalonConfig? config = null)
+    private static async Task<(SimulatedTestRepo Repo, PlanScheduler Scheduler, PlanLanding Shown)> Shown(
+        SalonConfig? config = null, string text = Text, (string Path, string Text)? beside = null)
     {
-        var repo = Approved(config);
+        var repo = Approved(config, text, beside);
         var (scheduler, _) = Scheduler(repo);
         await Start(repo, "t", "TST-PL-1a");
         Assert.Empty(Next(scheduler));
@@ -649,6 +657,229 @@ public class PlanLandingTests
         Assert.Null(state.Approving);
         Assert.Null(await scheduler.CheckAsync(One));
         Assert.Equal(["TST-PL-1c"], Next(scheduler));
+    }
+
+    private const string Following = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n"
+        + "- [ ] [[c]] {after b; human} Install it.\n- [ ] [[d]] {after c; human} Try the import.\n  - Tell: It ends before six.\n  - Due: 3\n";
+
+    private static FollowUpRecord Record(SimulatedTestRepo repo, string at)
+    {
+        var address = new Address("TST", "FU", 1);
+        return FollowUpRecord.Read(address, repo.Show(at, FollowUpRecord.PathOf(address)))!;
+    }
+
+    private static bool Recorded(SimulatedTestRepo repo, string branch, long number) =>
+        Source(repo).ReadFileAt(Source(repo).ResolveBranch(branch), FollowUpRecord.PathOf(new Address("TST", "FU", number))) is not null;
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalonConfig.Merge)]
+    public async Task A_landing_writes_one_record_of_a_follow_up_and_ticks_it_though_held_the_first_time(string? landAs)
+    {
+        var repo = Approved(DefaultConfig with { LandAs = landAs }, Following);
+        using var _1 = repo;
+        var (scheduler, _) = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        var main = repo.CheckedOutBranch()!;
+        var approved = Log(repo).State().Landing!.Commit;
+        repo.Write("src/ok.txt", "mine\n");
+
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Held);
+        Assert.False(Recorded(repo, main, 1));
+
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
+
+        var record = Record(repo, main);
+        Assert.Equal(("Try the import", One, "It ends before six.", 3), (record.Title, record.Follows, record.Judge, record.Days));
+        Assert.Equal([approved], record.Commits);
+        // It comes after c, which is not done.
+        Assert.Contains("TST-PL-1c", record.Try);
+        Assert.False(Recorded(repo, main, 2));
+        var document = repo.Show(main, Document);
+        Assert.Contains("- [x] [[d]]", document);
+        Assert.Contains("- [ ] [[c]]", document);
+        var source = Source(repo);
+        var landed = TestEngine.Of<LandedWork>(repo.Source).In(source)(approved, source.ResolveBranch(main));
+        Assert.True(landed);
+    }
+
+    [Fact]
+    public async Task A_record_names_the_open_parts_and_waits_its_follow_up_still_comes_after()
+    {
+        const string Splitting = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n"
+            + "- [ ] [[c]] {after b; human} Install it.\n  - [x] [[c.1]] {human} Here.\n  - [ ] [[c.2]] {human} There.\n"
+            + "- [ ] [[e]] {after b, TST-PL-2a; human, dropped} Tell them.\n"
+            + "- [ ] [[d]] {after c, e, TST-PL-2b; human} Try the import.\n  - Tell: It ends before six.\n";
+        var (repo, _, _) = await Shown(text: Splitting,
+            beside: ("docs/salon/plans/TST-PL-2-another.md", "# Another\n\n- [ ] [[a]] Elsewhere.\n- [ ] [[b]] {after a; gate} Land.\n"));
+        using var _1 = repo;
+
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
+
+        var said = Record(repo, repo.CheckedOutBranch()!).Try;
+        Assert.Contains("TST-PL-1c.2", said);
+        Assert.DoesNotContain("TST-PL-1c.1", said);
+        Assert.Contains("TST-PL-2b", said);
+        // Only the dropped step waits on it, and that one is given up.
+        Assert.DoesNotContain("TST-PL-2a", said);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalonConfig.Merge)]
+    public async Task A_landing_with_a_follow_up_cut_off_before_it_was_recorded_is_recorded_with_one_record(string? landAs)
+    {
+        var (repo, scheduler, shown) = await Shown(DefaultConfig with { LandAs = landAs }, Following);
+        using var _1 = repo;
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
+        var main = repo.CheckedOutBranch()!;
+        var head = repo.Head();
+        File.WriteAllLines(Log(repo).File, File.ReadAllLines(Log(repo).File).Where(line => !line.Contains("\"landingMerged\"", StringComparison.Ordinal)).ToArray());
+        repo.MoveBranch("tst/pl-1", shown.Commit);
+
+        Assert.Empty(Next(scheduler));
+        Assert.Empty(Next(scheduler));
+
+        Assert.Single(Log(repo).State().Landed);
+        Assert.Equal(head, repo.Head());
+        Assert.True(Recorded(repo, main, 1));
+        Assert.False(Recorded(repo, main, 2));
+        Assert.Contains("- [x] [[d]]", repo.Show(main, Document));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(SalonConfig.Merge)]
+    public async Task A_follow_ups_record_reaches_the_repositorys_branch_though_the_checkout_is_on_another(string? landAs)
+    {
+        var (repo, _, _) = await Shown(DefaultConfig with { LandAs = landAs }, Following);
+        using var _1 = repo;
+        var main = repo.CheckedOutBranch()!;
+        repo.CreateBranch("elsewhere");
+        repo.CheckOutBranch("elsewhere");
+
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+
+        Assert.Equal(Source(repo).ResolveBranch(main), landed.Commit);
+        Assert.True(Recorded(repo, main, 1));
+        Assert.Contains("- [x] [[d]]", repo.Show(main, Document));
+        Assert.False(Recorded(repo, "elsewhere", 1));
+    }
+
+    [Fact]
+    public async Task A_landing_whose_catalogue_could_not_be_committed_keeps_its_record_and_says_so()
+    {
+        var (repo, _, _) = await Shown(text: Following, beside: (".gitignore", "docs/salon/catalogue.json\n"));
+        using var _1 = repo;
+
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+
+        Assert.Contains(landed.NotTicked, said => said.Contains("was not committed", StringComparison.Ordinal));
+        Assert.True(Recorded(repo, repo.CheckedOutBranch()!, 1));
+    }
+
+    [Fact]
+    public async Task A_landing_over_a_catalogue_that_cannot_be_understood_is_held_until_it_is_mended()
+    {
+        var (repo, _, shown) = await Shown(text: Following);
+        using var _1 = repo;
+        var main = repo.CheckedOutBranch()!;
+        var head = repo.Head();
+        var catalogue = Path.Combine(repo.Root, Catalogue.RelativePath);
+        var mended = File.ReadAllText(catalogue);
+        File.WriteAllText(catalogue, "<<<<<<< HEAD\n");
+
+        var held = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+
+        Assert.Contains("cannot be understood", held.Held);
+        Assert.Equal(head, repo.Head());
+        Assert.Equal(shown, Log(repo).State().Approving);
+
+        File.WriteAllText(catalogue, mended);
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
+        Assert.True(Recorded(repo, main, 1));
+        Assert.False(Recorded(repo, main, 2));
+    }
+
+    [Fact]
+    public async Task A_landing_the_catalogue_holds_up_does_not_stop_the_other_plans()
+    {
+        const string Other = "docs/salon/plans/TST-PL-2-another.md";
+        var (repo, scheduler, _) = await Shown(text: Following, beside: (Other, "# Another\n\n- [ ] [[a]] Elsewhere.\n- [ ] [[b]] {after a; gate} Land.\n"));
+        using var _1 = repo;
+        // As an approval on the page leaves it where the place in the queue is not yet the plan's: the look merges it.
+        Log(repo).Append(TimeProvider.System, state => new LandingApproved { Gate = state.Landing!.Gate, Commit = state.Landing.Commit });
+        PlanApprovals.Approve(repo.Root, repo.Source, Two, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        File.WriteAllText(Path.Combine(repo.Root, Catalogue.RelativePath), "<<<<<<< HEAD\n");
+
+        Assert.Equal(["TST-PL-2a"], Next(scheduler));
+        Assert.NotNull(Log(repo).State().Approving);
+    }
+
+    [Fact]
+    public async Task A_reverted_landing_leaves_no_record_and_its_follow_up_unticked()
+    {
+        var repo = Approved(text: Following);
+        using var _1 = repo;
+        var (scheduler, _) = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+        var main = repo.CheckedOutBranch()!;
+        repo.Write("src/ok.txt", "mine\n");
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Held);
+        File.Delete(Path.Combine(repo.Root, "src", "ok.txt"));
+
+        PlanLandings.Reject(Source(repo), One, null, TimeProvider.System);
+        Assert.Empty(Next(scheduler));
+
+        Assert.False(Recorded(repo, main, 1));
+        Assert.False(Recorded(repo, "tst/pl-1", 1));
+        Assert.Contains("- [ ] [[d]]", repo.Show(main, Document));
+        Assert.Contains("- [ ] [[d]]", repo.Show("tst/pl-1", Document));
+    }
+
+    [Fact]
+    public async Task A_plan_whose_only_open_step_is_a_follow_up_is_moved_to_done_by_the_landing()
+    {
+        var repo = Approved(text: "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Try it.\n  - Tell: It starts.\n");
+        using var _1 = repo;
+        var (scheduler, _) = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+
+        var landed = PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source);
+
+        Assert.Empty(landed.NotFinished);
+        var main = repo.CheckedOutBranch()!;
+        Assert.True(Recorded(repo, main, 1));
+        Assert.Contains("- [x] [[c]]", repo.Show(main, Document.Replace("plans/", "plans/done/")));
+    }
+
+    [Fact]
+    public async Task A_plan_approved_before_follow_ups_lands_with_its_human_step_open_and_no_record()
+    {
+        const string Old = "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Try it.\n";
+        var repo = new SimulatedTestRepo();
+        using var _1 = repo;
+        repo.ConfigureUserName("test");
+        repo.Write(Document, Old);
+        repo.CommitPath(Document, "A plan");
+        TestPlanCalls.ApprovedBeforeFollowUps(repo, One, 100_000);
+        var (scheduler, _) = Scheduler(repo);
+        await Start(repo, "t", "TST-PL-1a");
+        Assert.Empty(Next(scheduler));
+        Assert.Null(await scheduler.CheckAsync(One));
+
+        Assert.NotNull(PlanLandings.Approve(Source(repo), One, TimeProvider.System, repo.Source).Commit);
+
+        var main = repo.CheckedOutBranch()!;
+        Assert.False(Recorded(repo, main, 1));
+        Assert.Contains("- [ ] [[c]]", repo.Show(main, Document));
     }
 
     private static string CommitOnPlan(SimulatedTestRepo repo)

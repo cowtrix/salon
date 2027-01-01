@@ -152,7 +152,7 @@ public sealed class StepToolAccountTests : IDisposable
         Assert.All(
             [
                 ToolCondition.Naming, ToolCondition.PlanSteps, ToolCondition.CitedLogs, ToolCondition.FileTools, ToolCondition.WebRead, ToolCondition.Search,
-                ToolCondition.ProjectCommands, ToolCondition.AddressRequests, ToolCondition.Transport,
+                ToolCondition.ProjectCommands, ToolCondition.AddressRequests, ToolCondition.Transport, ToolCondition.FollowUps,
             ],
             condition => Assert.Null(Holds(today, condition)));
         Assert.True(Holds(today, ToolCondition.Checks));

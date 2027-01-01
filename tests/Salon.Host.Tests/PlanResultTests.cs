@@ -32,7 +32,7 @@ public class PlanResultTests
     private static async Task<SimulatedTestRepo> Shown(string text = Text)
     {
         var repo = Committed(text);
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 100_000, ["src/**", "tests/**"], TimeProvider.System);
+        TestPlanCalls.ApprovedBeforeFollowUps(repo, One, 100_000);
         await repo.DriverWithChecks(new FakeProvider(Script(Passing)))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
         var scheduler = TestEngine.Of<PlanSchedulerFactory>(repo.Source)
@@ -44,6 +44,7 @@ public class PlanResultTests
     private static PlanMoves Moves(SimulatedTestRepo repo) =>
         new(new FixedRepositories(new ListedRepository("repo", repo.Root)), new NotEnding(), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source),
             TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source),
+            TestEngine.Of<FollowUpMarks>(repo.Source),
             TestEngine.Of<PlanLandings>(repo.Source), TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source),
             TestEngine.Of<PlanDeclines>(repo.Source), dataFolder: null, resources: null, changed: null);
 
@@ -208,6 +209,7 @@ public class PlanResultTests
         var ending = new Ending();
         var moves = new PlanMoves(new FixedRepositories(new ListedRepository("repo", repo.Root)), ending, repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source),
             TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source),
+            TestEngine.Of<FollowUpMarks>(repo.Source),
             TestEngine.Of<PlanLandings>(repo.Source), TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source),
             TestEngine.Of<PlanDeclines>(repo.Source), dataFolder: null, resources: null, changed: null);
 
@@ -239,6 +241,7 @@ public class PlanResultTests
 
         var moves = new PlanMoves(new FixedRepositories(new ListedRepository("repo", repo.Root)), new EndingOnly("first"), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source),
             TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source),
+            TestEngine.Of<FollowUpMarks>(repo.Source),
             TestEngine.Of<PlanLandings>(repo.Source), TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source),
             TestEngine.Of<PlanDeclines>(repo.Source), dataFolder: null, resources: null, changed: null);
 

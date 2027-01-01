@@ -299,6 +299,7 @@ public sealed record StepExplanation
     {
         TaskNamed => TaskNames.Tool,
         ChangeDescribed => DescribeChange.Tool,
+        FollowUpLeft => LeaveFollowUp.Tool,
         ReportSent => AgentReports.Tool,
         FrictionReported => ReportFriction.Tool,
         QuestionAsked => Questions.Ask,

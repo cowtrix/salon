@@ -50,6 +50,9 @@ public interface ITaskFeed
     /// <summary>The approved plans of every repository, each naming its repository, in the order of the list. A snapshot. A feed that has none gives none.</summary>
     IReadOnlyList<RepositoryPlan> Plans => [];
 
+    /// <summary>The follow-ups of each repository's records, as they stand now.</summary>
+    IReadOnlyList<RepositoryFollowUp> FollowUps => [];
+
     /// <summary>A task by its id, archived or not.</summary>
     TaskView? Find(string repository, string taskId);
 

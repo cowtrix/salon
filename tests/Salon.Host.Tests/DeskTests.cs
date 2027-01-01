@@ -1509,7 +1509,7 @@ public class DeskFeedTests : IDisposable
         repo.ConfigureUserName("test");
         repo.Write(document, "# First\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Look.\n- [ ] [[d]] {after c; human} More.\n");
         repo.CommitPath(document, "A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, plan, 100_000, ["src/**"], TimeProvider.System);
+        TestPlanCalls.ApprovedBeforeFollowUps(repo, plan, 100_000);
         await repo.DriverWithChecks(new FakeProvider(SimulatedTestRepo.Script(SimulatedTestRepo.Passing)))
             .StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "t", Steps = ["TST-PL-1a"] });
         var scheduler = TestEngine.Of<PlanSchedulerFactory>(repo.Source)
@@ -1517,7 +1517,7 @@ public class DeskFeedTests : IDisposable
         Assert.Empty(scheduler.Next(new(2026, 11, 30, 12, 0, 0, TimeSpan.Zero)).Select(s => s.Step));
         Assert.Null(await scheduler.CheckAsync(plan));
         var column = new PlanMoves(new FixedRepositories(new ListedRepository("repo", repo.Root)), new NoEnding(), repo.Source, TestEngine.Of<PlanBranchesFactory>(repo.Source),
-            TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(repo.Source), TestEngine.Of<PlanApprovals>(repo.Source), TestEngine.Of<PlanMarksDone>(repo.Source), TestEngine.Of<FollowUpMarks>(repo.Source),
             TestEngine.Of<PlanLandings>(repo.Source), TestEngine.Of<PlanChanges>(repo.Source), TestEngine.Of<PlanBudgets>(repo.Source),
             TestEngine.Of<PlanDeclines>(repo.Source), dataFolder: null, resources: null, changed: null);
 

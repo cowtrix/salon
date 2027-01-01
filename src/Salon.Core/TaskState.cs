@@ -87,6 +87,9 @@ public sealed record TaskState
     public string? Name { get; init; }
     public string? Icon { get; init; }
 
+    /// <summary>The follow-up an author of the task last left; null where none has.</summary>
+    public FollowUpLeft? FollowUp { get; init; }
+
     /// <summary>Per step, what an author last said its change does, and in which attempt.</summary>
     public ImmutableDictionary<string, ChangeDescribed> ChangesDescribed { get; init; } = ImmutableDictionary<string, ChangeDescribed>.Empty;
 
@@ -487,6 +490,7 @@ public sealed record TaskState
             TaskNamed x => this with { Name = x.Name, Icon = x.Icon },
             ConceptAddressed x => this with { Concept = x.Address, CatalogueUncommitted = x.CatalogueUncommitted ?? CatalogueUncommitted },
             ChangeDescribed x => this with { ChangesDescribed = ChangesDescribed.SetItem(x.StepId, x) },
+            FollowUpLeft x => this with { FollowUp = x },
             ReportSent x => this with
             {
                 ReportsSent = ReportsSent.SetItem(x.StepId, x),

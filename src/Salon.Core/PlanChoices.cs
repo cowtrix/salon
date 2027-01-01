@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -41,6 +42,26 @@ public sealed partial record PlanStep
 
     /// <summary>Why it may share a file with a step it does not come after, from its <c>Same file:</c> item; null where it has none.</summary>
     public string? SameFile => Beneath.FirstOrDefault(l => l.StartsWith("Same file:", StringComparison.Ordinal))?[10..].Trim();
+
+    /// <summary>How the person tells good from bad, from its <c>Tell:</c> items; null where they say nothing.</summary>
+    public string? Tell => string.Join(' ', Beneath.Where(l => l.StartsWith("Tell:", StringComparison.Ordinal)).Select(l => l[5..].Trim()).Where(said => said.Length > 0)) is { Length: > 0 } tell ? tell : null;
+
+    /// <summary>Whether a <c>Tell:</c> or <c>Due:</c> item is written, empty or not: only a follow-up takes them.</summary>
+    public bool HasFollowUpItem => HasTellItem || Beneath.Any(l => l.StartsWith("Due:", StringComparison.Ordinal));
+
+    /// <summary>Whether a <c>Tell:</c> item is written, empty or not.</summary>
+    public bool HasTellItem => Beneath.Any(l => l.StartsWith("Tell:", StringComparison.Ordinal));
+
+    /// <summary>
+    /// The days until a follow-up is due, from its <c>Due:</c> item: nought where it has none, and null where what is
+    /// written is no one whole number from 0 to <see cref="LeaveFollowUp.MostDays"/>.
+    /// </summary>
+    public int? Due => Beneath.Where(l => l.StartsWith("Due:", StringComparison.Ordinal)).ToList() switch
+    {
+        [] => 0,
+        [var one] when int.TryParse(one.AsSpan(4).Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var days) && days <= LeaveFollowUp.MostDays => days,
+        _ => null,
+    };
 
     public IReadOnlyList<DoesLine> Does => [.. Beneath.Select(Plans.DoesOf).OfType<DoesLine>()];
 
@@ -93,6 +114,8 @@ public static partial class Plans
         GateLines.Parse(line) is not null
         || line.StartsWith("Files:", StringComparison.Ordinal)
         || line.StartsWith("Same file:", StringComparison.Ordinal)
+        || line.StartsWith("Tell:", StringComparison.Ordinal)
+        || line.StartsWith("Due:", StringComparison.Ordinal)
         || (choice && (OptionLine().IsMatch(line) || line.StartsWith("Why:", StringComparison.Ordinal) || line.StartsWith("Does:", StringComparison.Ordinal)));
 
     /// <summary>
@@ -201,6 +224,33 @@ public static partial class Plans
 
     private static PlanProblem Refused(PlanProblemCode code, PlanDocument plan, PlanStep step, string message) =>
         new(code, plan.Address, step.Letter, step.Line, message);
+
+    /// <summary>What one plan's follow-ups, and its <c>Tell:</c> and <c>Due:</c> items, are refused for.</summary>
+    private static void CheckFollowUps(PlanDocument plan, List<PlanProblem> problems)
+    {
+        foreach (var step in plan.Steps)
+        {
+            if (!plan.IsFollowUp(step))
+            {
+                if (step.HasFollowUpItem)
+                {
+                    problems.Add(Refused(PlanProblemCode.BadTell, plan, step, $"{Called(step)} has a `Tell:` or `Due:` item and is no follow-up. Only a `human` step or part after the last gate, that no step waits on and that has no parts, takes them."));
+                }
+
+                continue;
+            }
+
+            if (step.Tell is null)
+            {
+                problems.Add(Refused(PlanProblemCode.NoTell, plan, step, $"{Called(step)} is a follow-up: the person's, after the last gate, and no step waits on it. Give it an indented `- Tell:` item that says how to tell good from bad."));
+            }
+
+            if (step.Due is null)
+            {
+                problems.Add(Refused(PlanProblemCode.BadDue, plan, step, $"{Called(step)} has a `Due:` item that is not one whole number of days from 0 to {LeaveFollowUp.MostDays}."));
+            }
+        }
+    }
 
     /// <summary>What one plan's choices and <c>Read:</c> lines are refused for, as far as the plan alone can tell.</summary>
     private static void CheckChoices(PlanDocument plan, List<PlanProblem> problems)

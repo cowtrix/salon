@@ -408,6 +408,7 @@ public static class Policy
         "docs/salon/roles/**",
         "docs/salon/tasks/**",
         "docs/salon/plan-runs/**",
+        $"{FollowUpRecord.Folder}/**",
         SpecialistDrafting.Protected,
     ];
 

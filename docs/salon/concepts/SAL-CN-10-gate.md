@@ -8,6 +8,13 @@ A **gate** is a step of a plan, marked `gate`, where the plan stops until the us
 what its branch holds. A **landing** is what a gate carries to the repository's branch when the
 user approves it.
 
+## A task's merge gate
+
+A task of no plan has a gate too: a step of its workflow where the person approves the merge of
+that one task. The rest of this page is about a plan's gate unless it says otherwise. Where the
+task leaves a [follow-up](SAL-CN-21-follow-up.md), the task's merge gate shows it before the person
+approves: its title, what to try or measure, how to tell good from bad and when it is due.
+
 ## Choices and Read lines
 
 A choice written `{at k; choice}` (SAL-CN-7) is put at the gate `k`: it waits on what the gate
@@ -215,7 +222,10 @@ that needs the user to use the work goes in a `human` step (SAL-CN-8) after the 
 the work. The user tries the landed work where the user uses it, such as the installed build, and
 records a bad result with Fail step (SAL-CN-7). A step, gate or choice that builds on the work
 does not wait on that `human` step, unless it relies on the verdict. The plan's texts say this to
-planners, reviewers and owners. The plan's check does not test it.
+planners, reviewers and owners. The plan's check does not test it. Where such a step comes after
+the plan's last gate and no step, choice or plan waits on it, it is a follow-up: the check asks
+it for a `Tell:` item, and the landing of that gate hands it to a record (SAL-CN-7, Human steps
+and landing).
 
 A plan at a gate starts no step. A gate is reached when every step it waits on is ticked on
 the plan's branch, and whatever it comes after outside the plan is met. Once every task of

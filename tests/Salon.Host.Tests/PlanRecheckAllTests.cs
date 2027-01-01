@@ -42,7 +42,7 @@ public sealed class PlanRecheckAllTests : IDisposable
         var branches = new ServiceCollection().AddSalonEngine().AddSingleton(_repo.Source).AddSingleton(TimeProvider.System)
             .AddSingleton<ICommandRunner>(checks).BuildServiceProvider().GetRequiredService<PlanBranchesFactory>();
         return new PlanMoves(new FixedRepositories(new ListedRepository("repo", _repo.Root)), new NoEnding(), _repo.Source, branches,
-            TestEngine.Of<SpendingLimitFactory>(_repo.Source), TestEngine.Of<PlanApprovals>(_repo.Source), TestEngine.Of<PlanMarksDone>(_repo.Source),
+            TestEngine.Of<SpendingLimitFactory>(_repo.Source), TestEngine.Of<PlanApprovals>(_repo.Source), TestEngine.Of<PlanMarksDone>(_repo.Source), TestEngine.Of<FollowUpMarks>(_repo.Source),
             TestEngine.Of<PlanLandings>(_repo.Source), TestEngine.Of<PlanChanges>(_repo.Source), TestEngine.Of<PlanBudgets>(_repo.Source),
             TestEngine.Of<PlanDeclines>(_repo.Source), dataFolder: null, resources: null, changed: null);
     }

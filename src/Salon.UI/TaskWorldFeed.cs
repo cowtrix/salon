@@ -8,7 +8,8 @@ namespace Salon.UI;
 /// </summary>
 public sealed class TaskWorldFeed(ITaskFeed feed) : IWorldFeed
 {
-    private (IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, IReadOnlyList<RepositoryPlan> Plans, WorldView World)? _mapped;
+    private (IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, IReadOnlyList<RepositoryPlan> Plans,
+        IReadOnlyList<RepositoryFollowUp> FollowUps, WorldView World)? _mapped;
 
     public event Action? Changed
     {
@@ -20,14 +21,15 @@ public sealed class TaskWorldFeed(ITaskFeed feed) : IWorldFeed
     {
         get
         {
-            var (repositories, tasks, plans) = (feed.Repositories, feed.Tasks, feed.Plans);
-            if (_mapped is { } mapped && ReferenceEquals(mapped.Repositories, repositories) && ReferenceEquals(mapped.Tasks, tasks) && ReferenceEquals(mapped.Plans, plans))
+            var (repositories, tasks, plans, followUps) = (feed.Repositories, feed.Tasks, feed.Plans, feed.FollowUps);
+            if (_mapped is { } mapped && ReferenceEquals(mapped.Repositories, repositories) && ReferenceEquals(mapped.Tasks, tasks) && ReferenceEquals(mapped.Plans, plans)
+                && ReferenceEquals(mapped.FollowUps, followUps))
             {
                 return mapped.World;
             }
 
-            var world = WorldView.Of(repositories.Select(r => r.World), tasks, plans);
-            _mapped = (repositories, tasks, plans, world);
+            var world = WorldView.Of(repositories.Select(r => r.World), tasks, plans, followUps);
+            _mapped = (repositories, tasks, plans, followUps, world);
             return world;
         }
     }

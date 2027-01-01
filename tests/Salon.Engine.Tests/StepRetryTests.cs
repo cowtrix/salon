@@ -33,7 +33,7 @@ public sealed class StepRetryTests : IDisposable
         repo.ConfigureUserName("test");
         repo.Write(Document, Plan);
         repo.CommitPath(Document, "A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        TestPlanCalls.ApprovedBeforeFollowUps(repo, One);
         _key = new RepositoryList(_data.Path, repo.Source).Add(repo.Root).Key;
         return repo;
     }

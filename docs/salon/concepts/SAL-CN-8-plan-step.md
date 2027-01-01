@@ -51,7 +51,9 @@ the next continue. A path already written that is now outside is not rolled back
 the refusal at the next write check and at review. A plan's task whose territory reaches
 past `docs/` and whose workflow has no check between an author and its review is refused
 when it starts (SAL013, [workflows](../manual/workflows.md#workflows)). A `human` step is work
-that the user does, a trial of landed work included (SAL-CN-10, Rules). It is marked
+that the user does, a trial of landed work included (SAL-CN-10, Rules). One after the last
+gate that nothing waits on is a follow-up, which the landing hands to a record and ticks: the
+tick does not say that the user did it (SAL-CN-7). Any other is marked
 done with `salon plan done`, or recorded as failed with `salon plan fail`; one that failed
 may be given up with `salon plan drop`, and once a failure is mended it is the person's to
 mark either way again (SAL-CN-7).

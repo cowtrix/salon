@@ -160,6 +160,34 @@ public class ApprovedPlanRulesTests
     }
 
     [Fact]
+    public void A_change_is_refused_for_a_follow_up_it_adds_without_tell_and_not_for_one_it_makes_of_an_old_step()
+    {
+        using var repo = ApprovedBeforeTheRule("Territory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b; human} Try it.\n"
+            + "- [ ] [[d]] {after b} Two.\n- [ ] [[e]] {after d; gate} Land the rest.\n");
+        // With the later gate dropped, c comes after the last gate and nothing waits on it.
+        const string Dropping = "- [ ] [[d]] {after b; dropped} Two.\n- [ ] [[e]] {after d; gate, dropped} Land the rest.";
+
+        var (refused, refusals) = PlanChanges.Propose(Source(repo), One, $"{Dropping}\n- [ ] [[f]] {{after b; human}} Say so.", null, 0, "Less.", TimeProvider.System);
+        Assert.Null(refused);
+        Assert.StartsWith("Step f on line", Assert.Single(refusals));
+
+        var (change, none) = PlanChanges.Propose(Source(repo), One, Dropping, null, 0, "Less.", TimeProvider.System);
+        Assert.Empty(none);
+        Assert.NotNull(change);
+    }
+
+    [Fact]
+    public void A_change_is_refused_for_a_follow_up_it_makes_by_the_human_mark_alone_without_tell()
+    {
+        using var repo = ApprovedBeforeTheRule("Territory: src/**\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n- [ ] [[c]] {after b} Try it.\n");
+
+        var (refused, refusals) = PlanChanges.Propose(Source(repo), One, "- [ ] [[c]] {after b; human} Try it.", null, 0, "Yours.", TimeProvider.System);
+
+        Assert.Null(refused);
+        Assert.StartsWith("Step c on line", Assert.Single(refusals));
+    }
+
+    [Fact]
     public async Task A_plan_not_approved_is_refused_for_its_long_title_as_ever()
     {
         using var repo = new SimulatedTestRepo();

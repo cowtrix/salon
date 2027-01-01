@@ -220,11 +220,11 @@ public sealed class StalledTasksFactory(TaskArchiveFactory archives)
 public sealed class OwnerNewsFactory(
     ISourceControl sourceControl, TimeProvider time, TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending,
     PlanChanges changes, PlanBudgets budgets, PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits,
-    ReadingRepositoryFactory readers, SpecialistObservations observations, SampleDraws samples)
+    ReadingRepositoryFactory readers, SpecialistObservations observations, SampleDraws samples, FollowUpMarks followUps)
 {
     /// <summary>News used alone, which forgets what it read at each call, until a server's rounds take it on.</summary>
     public OwnerNews For(string dataFolder, string repository, string repositoryRoot) =>
-        new(dataFolder, repository, repositoryRoot, sourceControl, readers.Reader(), time, archives, hosts, spending, changes, budgets, pauses, landedWork, waits, observations, samples);
+        new(dataFolder, repository, repositoryRoot, sourceControl, readers.Reader(), time, archives, hosts, spending, changes, budgets, pauses, landedWork, waits, observations, samples, followUps);
 }
 
 public sealed class PlanSchedulerFactory(
@@ -298,6 +298,7 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
         string? scratch,
         bool asking,
         PlanDocumentChange? planDocument,
+        bool followUps,
         int fetched,
         int reported,
         string description,
@@ -318,7 +319,7 @@ internal sealed class StepToolsFactory(ISourceControl sourceControl)
             head: head, afterStarted: afterStarted, naming: naming, commands: commands, resources: resources, taskId: taskId, runner: runner, time: time,
             planNotes: planNotes, looker: looker, scratch: scratch, asking: asking, planDocument: planDocument, fetched: fetched, reported: reported,
             description: description, budget: budget, files: files, address: address, definition: definition,
-            searcher: searcher, searched: searched, searchKey: searchKey, found: found, sourceSteps: sourceSteps, submodules: submodules, runChecks: runChecks, spared: spared);
+            searcher: searcher, searched: searched, searchKey: searchKey, found: found, sourceSteps: sourceSteps, submodules: submodules, runChecks: runChecks, spared: spared, followUps: followUps);
 }
 
 public sealed class DriverFactory

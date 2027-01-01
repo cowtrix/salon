@@ -107,7 +107,7 @@ public sealed class PlanOwnerHostTests : IDisposable
     public async Task A_declined_plan_may_not_be_talked_to_and_refuses_with_its_reason()
     {
         var moves = new PlanMoves(_world.List, _world.Machine, _world.Repo.Source, TestEngine.Of<PlanBranchesFactory>(_world.Repo.Source), TestEngine.Of<SpendingLimitFactory>(_world.Repo.Source),
-            TestEngine.Of<PlanApprovals>(_world.Repo.Source), TestEngine.Of<PlanMarksDone>(_world.Repo.Source), TestEngine.Of<PlanLandings>(_world.Repo.Source),
+            TestEngine.Of<PlanApprovals>(_world.Repo.Source), TestEngine.Of<PlanMarksDone>(_world.Repo.Source), TestEngine.Of<FollowUpMarks>(_world.Repo.Source), TestEngine.Of<PlanLandings>(_world.Repo.Source),
             TestEngine.Of<PlanChanges>(_world.Repo.Source), TestEngine.Of<PlanBudgets>(_world.Repo.Source), TestEngine.Of<PlanDeclines>(_world.Repo.Source),
             _world.Home, resources: null, () => { });
         var declined = await moves.DeclineAsync(_world.Key, One, "not wanted");

@@ -40,6 +40,7 @@ public enum ToolCondition
     Transport,
     Search,
     KeptSources,
+    FollowUps,
 }
 
 /// <summary>Something a <see cref="ToolCondition"/> is decided from.</summary>
@@ -105,6 +106,7 @@ public sealed record ToolsToday(
             : state is null ? null
             : PlanStepTool.Built(state) is var (_, letters) && PlanStepTool.Offered(Addresses.Parse(state.Address), letters);
         bool? cited = !agent ? false : state is null ? null : CitedLogs.Offered(step, state.Description);
+        bool? followUps = step.Kind != StepKind.Author ? false : state is null ? null : LeaveFollowUp.OfferedTo(state);
         bool? web = config is not null ? Rights.WebReadGrant(config, step) is not null
             : Rights.HeldBy(step).Any(r => r.Name == Rights.WebRead) ? null : false;
         bool? search = config is not null ? Rights.SearchGrant(config, step) is not null
@@ -131,6 +133,7 @@ public sealed record ToolsToday(
             new(ToolCondition.Checks, checks, [workflowInput]),
             new(ToolCondition.Questions, asking, [workflowInput]),
             new(ToolCondition.PlanSteps, planSteps, [workflowInput, taskStart]),
+            new(ToolCondition.FollowUps, followUps, [workflowInput, taskStart]),
             new(ToolCondition.Drafting, SpecialistDrafting.OfferedTo(step, drafting), [workflowInput]),
             new(ToolCondition.CitedLogs, cited, [taskStart]),
             new(ToolCondition.FileTools, today.FileTools, [Provider(today.FileTools)]),
@@ -145,7 +148,7 @@ public sealed record ToolsToday(
         // Each condition only ever adds tools, so the least and the most come from taking the unknown ones as false and as true.
         IReadOnlyList<string> Offered(bool otherwise) => Rights.ToolsOf(
             config ?? new SalonConfig { Registered = today.Registered }, step, checks, naming ?? otherwise, asking, planSteps ?? otherwise, state?.Description ?? "",
-            fileTools: today.FileTools ?? otherwise, drafting: drafting, sources: sources, runnable: runnable);
+            fileTools: today.FileTools ?? otherwise, drafting: drafting, sources: sources, runnable: runnable, followUps: followUps ?? otherwise);
 
         var least = Offered(false).Where(tool => config is not null || tool != AddressRequests.Tool).ToList();
         // An empty configuration names none of these, and one that was not read may name any.

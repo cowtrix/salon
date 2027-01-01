@@ -515,11 +515,17 @@
   fit. The arrows reach the Archive control after the Board. Above each circle, under the
   repository's name, is the follow-ups' control, no part of the doughnut: a round mark with the
   number of follow-ups that wait on you, or a list sign where none do. A follow-up is a step or
-  part of yours that a landed plan leaves neither ticked nor dropped (SAL-CN-21). A press, or
-  Enter after the arrows reach it, opens the repository's follow-ups dialog, which lists Ready,
-  Not yet due and Failed, an empty group left out. A row selects the follow-up, whose column
-  says which plan it follows, its text, failures, mend and build line, and offers Complete
-  step, Fail step and Drop step as the step did. The list has the same follow-ups in the same
+  part of yours that a landed plan leaves neither ticked nor dropped, or a follow-up record that
+  is neither done nor dropped (SAL-CN-21). A press, or Enter after the arrows reach it, opens
+  the repository's follow-ups dialog, which lists Ready, Not yet due and Failed, an empty group
+  left out. A row selects the follow-up. A step's column says which plan it follows, its text,
+  failures, mend and build line, and offers Complete step, Fail step and Drop step as the step
+  did. A record's column says which task or plan it follows, the day it is due where that has
+  not come, its commits, what to try or measure, how to tell good from bad, the build line and its
+  failures, with "Mended, try again", the task and the commit where the latest is mended, the
+  Desk's line where it left one, and the mend task under Mends while it is open. It
+  offers Complete step and Fail step, and Drop step once it has failed, each as on a step, and
+  each makes the mark `salon followup` makes. The list has the same follow-ups in the same
   three groups, and no row where there are none (the `plan-waits-on-you` scene shows them).
   The circles outside hold the plans and the tasks of no plan
   together, the oldest innermost: a task by the date and time its id begins with, a plan by
@@ -653,7 +659,11 @@
   while the proposal is open or its task is under way, the failure is not listed as waiting on
   you: you see the proposal, then its task. The failure comes back only where that comes to
   nothing ([server](server.md)). A failed step of a landed plan waits on you as a follow-up
-  from the failure on, also while a mend is proposed or under way.
+  from the failure on, also while a mend is proposed or under way. So does a failed follow-up
+  record, whose address the proposal names under Mends; its column shows the task while it is
+  open, also where the plan it follows has left the plane.
+- **A mended record is yours to try again**, whatever its days say. Its column says "Mended, try
+  again", with the task, the commit and your notes.
 - **A mended step is yours to try again.** Once the task that mends it is merged, the step
   waits on you again (in a landed plan its follow-up does), and a landed plan names it among
   your steps. Its column says "Mended, try again" below the toolbar, with the task, the commit
@@ -665,14 +675,17 @@
   or follow-up that waits on you, one line below the toolbar reads "Build 8158ceba3e01 holds this
   work." or "Build 8158ceba3e01 lacks this work: install first." The build is the one the
   server runs. The work is the landing of each gate of the plan that the step comes after, and
-  the mend of its failure. There is no line where salon cannot tell: on a server built from
-  the source tree, in a project other than salon itself, on a step with no landed gate before
-  it and no mend, where a commit is missing, or where git fails. The line stops nothing:
+  the mend of its failure; for a record it is the record's commits and the mend. There is no line
+  where salon cannot tell: on a server built from the source tree, in a project other than salon
+  itself, on a step with no landed gate before it and no mend, on a record with no commits and no
+  mend, where a commit is missing, or where git fails. A record that has failed or is not yet due
+  has none. The line stops nothing:
   Complete step, Fail step and Drop step stay as they were.
 - **A failed step can be given up.** A step with a failure that stands, mended or not, offers
   Drop step, "Drop c.1" for a part. It is last and apart, and asks again with a field for why.
   An empty note is refused, and a note that is refused stays in the field. It does what
-  `salon plan drop` does: the step is marked dropped, and nothing waits on it any more.
+  `salon plan drop` does: the step is marked dropped, and nothing waits on it any more. A record
+  that was marked failed, mended or not, offers Drop step too, and is marked dropped.
 - **Pause, Resume and Abort** do what `salon pause|resume|abort` do, and say the same lines.
   A task, a plan, a Desk and a repository offer Pause and Abort unless finished; a plan's step
   offers none. With a pause of its own, Resume is the main act. While a parent holds it, Resume
@@ -823,7 +836,9 @@
   Wherever Markdown is drawn, the stars of a path such as `src/**` are shown as written and are
   not read as bold or italic. While one of its texts or pictures is open, the summary stays as it was,
   and a decision made elsewhere shows once that is closed. A decided gate shows its decision
-  and no summary. **Workflow** is the graph;
+  and no summary. Where the task leaves a
+  [follow-up](../concepts/SAL-CN-21-follow-up.md), a gate that waits shows it below the summary:
+  its title, when it is due, what to try or measure and how to tell good from bad. **Workflow** is the graph;
   choosing a step opens Step for it. **Brief** is the task's description, its plan step's
   instructions and the role instructions, each named by source; the whole prompt is not
   recorded. A step's role name opens it. **Budget** is the tokens used against the budget, by step and

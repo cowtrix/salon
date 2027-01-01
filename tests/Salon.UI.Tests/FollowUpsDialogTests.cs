@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.UI.Pages;
 using Salon.UI.Plane;
@@ -25,7 +26,7 @@ public class FollowUpsDialogTests : PlaneContext
     private List<WorldNode> Plans => [.. World.World.Nodes.Where(n => n.Repository == Demo && n.Kind == NodeKind.Plan)];
 
     [Fact]
-    public void The_control_above_a_repository_opens_its_follow_ups_in_groups_and_leaves_an_empty_group_out()
+    public void The_control_above_a_repository_opens_its_follow_ups_in_groups()
     {
         var page = Page();
 
@@ -33,8 +34,8 @@ public class FollowUpsDialogTests : PlaneContext
 
         var dialog = page.Find(".followups-backdrop [role=dialog]");
         Assert.Equal("Follow-ups of demo", dialog.GetAttribute("aria-label"));
-        Assert.Equal(["Ready", "Failed"], page.FindAll(".followup-group").Select(g => g.GetAttribute("aria-label")));
-        Assert.Equal(5, page.FindAll(".followups-backdrop .archive-row").Count);
+        Assert.Equal(["Ready", "Not yet due", "Failed"], page.FindAll(".followup-group").Select(g => g.GetAttribute("aria-label")));
+        Assert.Equal(7, page.FindAll(".followups-backdrop .archive-row").Count);
     }
 
     [Fact]
@@ -192,8 +193,52 @@ public class FollowUpsDialogTests : PlaneContext
         var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
 
         var counted = World.World.Nodes.Count(n => n.Repository == Demo && WaitRule.Counted(n));
-        Assert.Equal(5, counted);
+        Assert.Equal(6, counted);
         Assert.Equal(counted, column.FindAll(".waiting-list li").Count);
+    }
+
+    [Fact]
+    public void A_follow_ups_row_under_the_Desks_waiting_list_shows_its_address_title_and_state()
+    {
+        Page();
+        Session.Select(World.World.Nodes.First(n => n.Kind == NodeKind.Desk && n.Repository == Demo).Id);
+
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+
+        var rows = column.FindAll(".waiting-list li").Select(row => row.TextContent).ToList();
+        Assert.Contains(rows, row => row.Contains("DEM-PL-3d") && row.Contains("Print the page") && row.Contains("Mended, try again"));
+        Assert.Contains(rows, row => row.Contains("DEM-FU-1") && row.Contains("Watch the nightly import"));
+        Assert.DoesNotContain(rows, row => row.Contains("DEM-FU-2"));
+    }
+
+    private sealed class Marking : IPlanMoves
+    {
+        public List<string> Asked { get; } = [];
+
+        public Task<CommandOutcome> MarkFollowUpAsync(string repository, Address followUp, FollowUpMarkKind kind, string note)
+        {
+            Asked.Add($"{repository} {followUp} {kind} '{note}'");
+            return Task.FromResult(new CommandOutcome(true, "Marked."));
+        }
+    }
+
+    [Fact]
+    public void A_follow_up_record_is_failed_from_its_column_once_it_has_a_note()
+    {
+        var moves = new Marking();
+        Services.AddSingleton<IPlanMoves>(moves);
+        Page();
+        Session.Select(WorldView.FollowUpNodeId(Demo, "DEM-FU-1"));
+        var column = Render<WorldColumn>(p => p.Add(x => x.Session, Session));
+        void Fail() => column.FindAll("button").Single(button => button.TextContent.Trim() == "Fail step").Click();
+
+        Fail();
+        Fail();
+        Assert.Empty(moves.Asked);
+        column.Find("input[aria-label='Note on what failed']").Input("Rows are skipped.");
+        Fail();
+
+        Assert.Equal([$"{Demo} DEM-FU-1 Failed 'Rows are skipped.'"], moves.Asked);
     }
 
     [Fact]

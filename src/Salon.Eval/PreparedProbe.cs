@@ -375,7 +375,7 @@ internal sealed class PreparedProbe : IDisposable
             Rights.NamingOffered(step, workflow, 1, state.Name is not null),
             Questions.OfferedTo(step, workflow),
             description: probe.Description, fileTools: files is not null, sources: Rights.WebStepsVerified(step, workflow).Count > 0,
-            runnable: ToolCommands.Runnable(config, workflow));
+            runnable: ToolCommands.Runnable(config, workflow), followUps: LeaveFollowUp.OfferedTo(state));
 
         Offer(probe, names, settings, files, path => Globs.MatchesAny(step.WriteScope, path) && !Policy.IsProtected(Policy.ProtectedPaths(config), path));
         Text = PromptBuilder.Build(step, 1, state, context, diffPath, Offered ? names : [], ToolCommands.CanSelect(config), config, workflow, inWorktree: true);

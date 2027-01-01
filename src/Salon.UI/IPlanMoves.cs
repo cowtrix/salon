@@ -24,6 +24,9 @@ public interface IPlanMoves
     /// <summary>Records that a human step or part of an approved plan failed, as <c>salon plan fail</c> does.</summary>
     Task<CommandOutcome> FailStepAsync(string repository, Address plan, string letter, string note) => Refused();
 
+    /// <summary>Marks a follow-up record done, failed or dropped, as <c>salon followup</c> does.</summary>
+    Task<CommandOutcome> MarkFollowUpAsync(string repository, Address followUp, FollowUpMarkKind kind, string note) => Refused();
+
     /// <summary>
     /// Approves the landing that waits. Done when it lands, or when the approval is recorded and the server will
     /// land it; not done, though recorded, when it could not be merged as things stand.

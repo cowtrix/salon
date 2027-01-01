@@ -109,6 +109,7 @@ public sealed record StepSelection(Step Step, StepRecord Record)
         ProviderLimitReached x => (x.StepId, x.Attempt),
         ConceptAddressed x => (x.StepId, x.Attempt),
         ChangeDescribed x => (x.StepId, x.Attempt),
+        FollowUpLeft x => (x.StepId, x.Attempt),
         ReportSent x => (x.StepId, x.Attempt),
         FrictionReported x => (x.StepId, x.Attempt),
         QuestionPut x => (x.StepId, x.Attempt),
@@ -179,7 +180,7 @@ public sealed record StartRecord
         // A compression is a run before the step's own, so what it reports says nothing about the start's request.
         var reached = events.Any(e => e is AgentOutput or FileChanged or ModelsReported or ProviderVersionReported
                 or UsageReported { Compression: false } or SessionCompressed { Trigger: not "requested" }
-                or ProviderLimitReached or StepHeld or ToolCallStarted or ToolCallRefused or ConceptAddressed or ChangeDescribed
+                or ProviderLimitReached or StepHeld or ToolCallStarted or ToolCallRefused or ConceptAddressed or ChangeDescribed or FollowUpLeft
                 or ReportSent or FrictionReported or QuestionPut or TaskNamed)
             || (step.RunsOnProvider && finished is { Succeeded: true });
         return new StartRecord

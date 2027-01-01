@@ -185,6 +185,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
     /// <param name="submodules">The submodules of the working copy. No tool writes into one, and a step that writes may move its pointer. Null where it has none.</param>
     /// <param name="runChecks">The checks <c>run_check</c> may run. Null where it may run none.</param>
     /// <param name="spared">The names of the task's kept pictures that the limit of those kept leaves alone, as it stands. Null where none is.</param>
+    /// <param name="followUps">Whether the task may leave a follow-up: <see cref="LeaveFollowUp.OfferedTo"/>.</param>
     public StepTools(
         SalonConfig config,
         Step step,
@@ -226,7 +227,8 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         IReadOnlyList<Submodule>? submodules = null,
         StepChecks? runChecks = null,
         StepLibraries? libraries = null,
-        Func<IReadOnlySet<string>>? spared = null)
+        Func<IReadOnlySet<string>>? spared = null,
+        bool followUps = false)
     {
         _libraries = libraries;
         _spared = spared;
@@ -269,7 +271,7 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         _files = files;
         // Only a drafting task is given a definition to check.
         _protectedPaths = libraries?.ProtectedPaths ?? SpecialistDrafting.Guarding(Policy.ProtectedPaths(config), definition is not null);
-        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null, sources: _sourceSteps.Count > 0, submodules: _submodules.Count > 0, runnable: runChecks?.Names);
+        Names = Rights.ToolsOf(config, step, commands, naming, asking, planDocument?.Offered == true, description, fileTools: files is not null, drafting: definition is not null, sources: _sourceSteps.Count > 0, submodules: _submodules.Count > 0, runnable: runChecks?.Names, followUps: followUps);
 
         _ignored = Names.Count == 0 ? [] : Ignored();
     }
@@ -654,6 +656,11 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
             if (tool == DescribeChange.Tool)
             {
                 return Described(select);
+            }
+
+            if (tool == LeaveFollowUp.Tool)
+            {
+                return FollowUpLeft(select);
             }
 
             if (tool == AgentReports.Tool)
@@ -2472,6 +2479,30 @@ internal sealed class StepTools : IStepTools, IAsyncDisposable
         }
 
         return string.Join('/', segments);
+    }
+
+    private ToolCallResult FollowUpLeft(IReadOnlyList<string> given)
+    {
+        if (!Names.Contains(LeaveFollowUp.Tool))
+        {
+            return Refuse(LeaveFollowUp.Tool, given, _step.Kind == StepKind.Author
+                ? "This task is of a plan, whose follow-ups are steps of the plan."
+                : "Only an author leaves a follow-up.");
+        }
+
+        if (given is not [var title, var toTry, var tell, var days])
+        {
+            return Refuse(LeaveFollowUp.Tool, given, "Give the title, what to try or measure, how to tell good from bad and the days.");
+        }
+
+        var (left, why) = LeaveFollowUp.Read(title, toTry, tell, days);
+        if (left is null)
+        {
+            return Refuse(LeaveFollowUp.Tool, given, why!);
+        }
+
+        _append(new FollowUpLeft { StepId = _step.Id, Attempt = _attempt, Title = left.Title, Try = left.Try, Judge = left.Judge, Days = left.Days });
+        return new ToolCallResult("Kept. The person reads it before approving, and salon records it when the work merges. Calling again replaces it.", 0);
     }
 
     private ToolCallResult Described(IReadOnlyList<string> given)

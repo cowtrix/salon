@@ -128,6 +128,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     private readonly Dictionary<string, int> _minted = [];
     private readonly List<WorldNode> _extras = [];
     private readonly List<RepositoryPlan> _plans = [];
+    private readonly List<(string Repository, FollowUpRecord Record, DateTimeOffset Arrived)> _records = [];
     private readonly Dictionary<string, string> _doing = [];
     private readonly Dictionary<string, IReadOnlyList<CommitHistoryEntry>> _commits = [];
     private readonly Dictionary<string, OwnerNoteView> _ownerNotes = [];
@@ -142,7 +143,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     private readonly HashSet<string> _repositoryFolders = new(StringComparer.Ordinal) { $"{Projects}/orchard" };
     private DateTimeOffset? _origin;
     private TimeSpan _elapsed;
-    private volatile Shown _shown = new([], [], [], [], WorldView.Empty);
+    private volatile Shown _shown = new([], [], [], [], [], WorldView.Empty);
 
     internal MockWorld(string scene, string about, bool proposal)
     {
@@ -192,6 +193,11 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
     public IReadOnlyList<TaskView> Archived => _shown.Archived;
 
     public IReadOnlyList<RepositoryPlan> Plans => _shown.Plans;
+
+    public IReadOnlyList<RepositoryFollowUp> FollowUps => _shown.FollowUps;
+
+    /// <summary>A follow-up record of a repository, whose work arrived that long before the scene begins.</summary>
+    internal void AddRecord(string repository, FollowUpRecord record, TimeSpan ago) => _records.Add((repository, record, Start - ago));
 
     public WorldView World => _shown.World;
 
@@ -1693,7 +1699,10 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         TaskView[] tasks = [.. all.Where(t => !_archived.Contains((t.Repository, t.TaskId)))];
         RepositoryPlan[] plans = [.. _plans.Select(p => Counted(p, all))
             .Select(p => queued.TryGetValue((p.Repository, p.Plan.Address.ToString()), out var place) ? p with { Plan = PlanActivity.Queued(p.Plan, place) } : p)];
-        var mapped = WorldView.Of(_repositories.Select(r => r.World), tasks, plans);
+        RepositoryFollowUp[] followUps = [.. _records
+            .Select(one => Core.FollowUps.Of(one.Record, one.Arrived, Now) is { } open ? new RepositoryFollowUp(one.Repository, open) : null)
+            .OfType<RepositoryFollowUp>()];
+        var mapped = WorldView.Of(_repositories.Select(r => r.World), tasks, plans, followUps);
         // A Desk the scene made stands in place of the plain one every repository has.
         var made = _extras.Select(n => n.Id).ToHashSet();
         WorldNode[] nodes =
@@ -1715,7 +1724,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
             nodes = [.. WaitRule.Inside([.. nodes.Select(n => waiting.Contains(n.Id) || tasksAsking.Contains(n.Id) ? WaitRule.Asking(n) : n)], [])];
         }
 
-        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks).Select(t => t with { Address = codes[WorldView.TaskNodeId(t.Repository, t.TaskId)] })], [.. plans.Where(p => listed.Contains(p.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
+        _shown = new Shown([.. _repositories], tasks, [.. all.Except(tasks).Select(t => t with { Address = codes[WorldView.TaskNodeId(t.Repository, t.TaskId)] })], [.. plans.Where(p => listed.Contains(p.Repository))], [.. followUps.Where(one => listed.Contains(one.Repository))], new WorldView(nodes, world.Links.Where(l => world.Find(l.From) is not null && world.Find(l.To) is not null)));
         _machine = MachineOf(ShowsMachine ? tasks : [], codes, ClaimCommand, LineHeldBy, BranchCheckWaits);
     }
 
@@ -1799,7 +1808,7 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         return plan with { Plan = plan.Plan with { Spent = spent with { Tasks = used } } };
     }
 
-    private sealed record Shown(IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<RepositoryPlan> Plans, WorldView World);
+    private sealed record Shown(IReadOnlyList<RepositoryView> Repositories, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<RepositoryPlan> Plans, IReadOnlyList<RepositoryFollowUp> FollowUps, WorldView World);
 
     private sealed class Timed
     {

@@ -898,6 +898,10 @@ button.link:hover { text-decoration: underline; }
 .picture-from { color: var(--muted); font-size: 0.75rem; }
 .picture-since { align-items: center; color: var(--escalated); display: flex; font-size: 0.8rem; gap: 0.3rem; }
 .pictures.chosen .picture-thumb { height: 8.5rem; width: 100%; }
+.gate-follow-up { min-width: 0; overflow-wrap: anywhere; }
+.gate-follow-up h3 { margin: 0.9rem 0 0.2rem; }
+.gate-follow-up h4 { margin: 0.6rem 0 0.2rem; }
+.gate-follow-up .follow-up-title { font-weight: 600; margin: 0.2rem 0; }
 .approval-summary h3 { margin: 0.9rem 0 0.2rem; }
 .approval-summary > p { margin: 0.2rem 0; }
 .approval-summary .summary-said { align-items: baseline; display: flex; flex-wrap: wrap; gap: 0 0.5rem; margin: 0.3rem 0 0.1rem; }

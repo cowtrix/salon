@@ -213,7 +213,7 @@ public sealed class Catalogue(string mainCheckout, string prefix, Salon.SourceCo
 
     // A task's or a plan's branch. A commit would move it from where salon left it, and the task would be
     // refused as moved outside salon, or a landing's approval withdrawn.
-    private static bool IsOfAnAddress(string prefix, string branch) =>
+    internal static bool IsOfAnAddress(string prefix, string branch) =>
         branch.Split('/') is [_, var rest]
         && Addresses.Parse($"{prefix}-{rest.ToUpperInvariant()}") is { Kind: Addresses.Task or Addresses.Plan } named
         && named.Branch == branch;

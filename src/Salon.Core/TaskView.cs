@@ -265,6 +265,10 @@ public sealed record TaskView
     /// <summary>The paths the plan lets its tasks write. Null for a task that has no plan.</summary>
     public IReadOnlyList<string>? Territory { get; init; }
 
+    /// <summary><see cref="TaskState.FollowUp"/>.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public FollowUpLeft? FollowUp { get; init; }
+
     /// <summary><see cref="TaskState.WritesPlan"/>.</summary>
     public string? WritesPlan { get; init; }
 
@@ -909,6 +913,7 @@ public sealed record TaskView
             Plan = state.Plan,
             Territory = state.Territory,
             WritesPlan = state.WritesPlan,
+            FollowUp = state.FollowUp,
             RewrittenDocument = state.RewrittenDocument,
             Address = state.Address,
             Name = state.Name,

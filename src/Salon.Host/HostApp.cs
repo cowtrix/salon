@@ -302,7 +302,8 @@ public static class HostApp
                 ? new PlanMoves(
                     provider.GetRequiredService<IRepositorySource>(), ending, provider.GetRequiredService<ISourceControl>(),
                     provider.GetRequiredService<PlanBranchesFactory>(), provider.GetRequiredService<SpendingLimitFactory>(),
-                    provider.GetRequiredService<PlanApprovals>(), provider.GetRequiredService<PlanMarksDone>(), provider.GetRequiredService<PlanLandings>(),
+                    provider.GetRequiredService<PlanApprovals>(), provider.GetRequiredService<PlanMarksDone>(), provider.GetRequiredService<FollowUpMarks>(),
+                    provider.GetRequiredService<PlanLandings>(),
                     provider.GetRequiredService<PlanChanges>(), provider.GetRequiredService<PlanBudgets>(), provider.GetRequiredService<PlanDeclines>(),
                     Data(provider),
                     Queues(provider),

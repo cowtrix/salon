@@ -211,6 +211,27 @@ public static class Escalations
         + $"and call `{Tool}` with `about` `{DeskAbout(plan, failure.About)}` and a line for the user. It goes to the user when your turn ends, with your line or without. "
         + "While a mend of the failure is open, the user is not asked: it goes to them only where the proposal is declined or its task ends without merging.";
 
+    /// <summary>What the key begins with that a Desk is told of a failed follow-up record under: <c>record:{address}:{failure}</c>.</summary>
+    public const string RecordKeys = "record:";
+
+    /// <param name="failure">The failure's place among the record's marks.</param>
+    public static string RecordKey(Address record, int failure) => $"{RecordKeys}{record}:{failure}";
+
+    /// <summary>What a Desk is told of a failed follow-up record, whose failure stands.</summary>
+    public static string RecordDeskText(FollowUpRecord record)
+    {
+        static string Quoted(string text) => $"\"{OneLine(text).Replace('"', '\'')}\"";
+        var failure = record.Standing!.Value;
+        var earlier = record.Marks.Take(failure).Select(mark => Quoted(mark.Note)).ToList();
+        return $"The user marked follow-up {record.Address} failed. Its title: {Quoted(record.Title)}. The user's note: {Quoted(record.Marks[failure].Note)}."
+            + (earlier.Count == 0 ? "" : $" Earlier notes of its failing: {string.Join(", ", earlier)}.")
+            + $" It follows {record.Follows}, and `{FollowUpRecord.PathOf(record.Address)}` says what was to be tried."
+            + $" Propose a task that mends the fault, and give `mends` `{record.Address}`: its work goes into the repository's branch. "
+            + "You cannot mark the follow-up. Say what you make of it, "
+            + $"and call `{Tool}` with `about` `{record.Address}` and a line for the user. "
+            + "The follow-up already waits on the user, who reads your line with it.";
+    }
+
     /// <summary>Who has an escalation now. A failed step has no owner to settle it, and begins with the Desk.</summary>
     public static string With(IReadOnlyList<EscalationPass> passes, string key) =>
         passes.Any(pass => pass.Key == key && pass.From == Desk) ? User
@@ -223,7 +244,8 @@ public static class Escalations
 
     /// <summary>Whether what a Desk was told under a key is something it is given a turn for. What it is only told of is not.</summary>
     public static bool Wakes(string key) =>
-        key.StartsWith("plan:", StringComparison.Ordinal) || key.StartsWith(SpecialistKeys, StringComparison.Ordinal)
+        key.StartsWith("plan:", StringComparison.Ordinal) || key.StartsWith(RecordKeys, StringComparison.Ordinal)
+        || key.StartsWith(SpecialistKeys, StringComparison.Ordinal)
         || key.StartsWith(HeldKeys, StringComparison.Ordinal) || key.StartsWith(ForkKeys, StringComparison.Ordinal);
 
     /// <summary>

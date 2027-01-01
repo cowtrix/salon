@@ -347,7 +347,9 @@ public sealed class WorldView
     /// stands behind it. A task is labelled by the name its agent gave it, and by the first line of what was
     /// asked until it has one. A task's address is its id until it has a shortcode.
     /// </summary>
-    public static WorldView Of(IEnumerable<WorldRepository> repositories, IEnumerable<TaskView> tasks, IEnumerable<RepositoryPlan>? plans = null)
+    /// <param name="followUps">The follow-ups of records, as they stand; those of plans' steps are read from <paramref name="plans"/>.</param>
+    public static WorldView Of(IEnumerable<WorldRepository> repositories, IEnumerable<TaskView> tasks, IEnumerable<RepositoryPlan>? plans = null,
+        IReadOnlyList<RepositoryFollowUp>? followUps = null)
     {
         var nodes = new List<WorldNode>();
         var links = new List<WorldLink>();
@@ -384,6 +386,7 @@ public sealed class WorldView
                 Parent = repository.Key,
                 Repository = repository.Key,
             });
+            nodes.AddRange((followUps ?? []).Where(one => one.Repository == repository.Key).Select(one => FollowUpNode(repository.Key, one.FollowUp)));
         }
 
         var ofListed = tasks.Where(t => listed.Contains(t.Repository)).ToList();

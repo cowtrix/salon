@@ -23,7 +23,7 @@ The written form of an address is its **shortcode**:
   `salon.json` gives, else the first three letters and digits of its name, filled out with `X`.
 - `KIND`: two capital letters, the kind of thing. Salon fixes the kinds, and no project
   setting adds one. It gives addresses of these: `TK` a task, `PL` a plan, `CN` a concept,
-  `PR` a Desk's proposal.
+  `PR` a Desk's proposal, `FU` a follow-up record (SAL-CN-21).
 - `number`: a sequential number within the prefix and kind, written with no leading zeroes:
   `SAL-TK-7`, not `SAL-TK-0007`. It is at least 1. An address written with leading zeroes is
   still read as the same address.

@@ -1,0 +1,129 @@
+@using Salon.Core
+@implements IDisposable
+
+@* The marks a person makes on a follow-up record, and what the last of them answered. *@
+<div class="plan-moves">
+    @if (_asking is null)
+    {
+        <div class="toolbar" role="group" aria-label="Acts">
+            <button type="button" class="primary" disabled="@State.Busy" @onclick='() => Open(FollowUpMarkKind.Done)'>Complete step@(Sent("done"))</button>
+            <button type="button" disabled="@State.Busy" @onclick='() => Open(FollowUpMarkKind.Failed)' @attributes='Tip.On("The note says what did not work")'>Fail step@(Sent("fail"))</button>
+            @if (Failed)
+            {
+                <button type="button" class="danger" disabled="@State.Busy" @onclick='() => Open(FollowUpMarkKind.Dropped)' @attributes='Tip.On("Gives it up, so that nothing waits on it")'>Drop step@(Sent("drop"))</button>
+            }
+        </div>
+    }
+    else if (_asking == FollowUpMarkKind.Dropped)
+    {
+        <div class="toolbar" role="alertdialog" aria-label="Confirm dropping the step">
+            <span><b>Drop step?</b> Nothing waits on it after.</span>
+            <input type="text" aria-label="Why it is dropped" placeholder="Why you give it up" @bind="_note" @bind:event="oninput" />
+            <button type="button" class="danger" disabled="@State.Busy" @onclick="MarkAsync">Drop step</button>
+            <button type="button" @onclick="Close">Cancel</button>
+        </div>
+    }
+    else
+    {
+        var done = _asking == FollowUpMarkKind.Done;
+        <div class="toolbar" role="group" aria-label="@(done ? "Complete step" : "Fail step")">
+            <input type="text" aria-label="@(done ? "Note on the step" : "Note on what failed")" placeholder="@(done ? "Note, if any" : "What did not work")" @bind="_note" @bind:event="oninput" />
+            <button type="button" class="primary" disabled="@State.Busy" @onclick="MarkAsync">@(done ? "Complete step" : "Fail step")</button>
+            <button type="button" @onclick="Close">Cancel</button>
+        </div>
+    }
+
+    @if (_wanting)
+    {
+        <p class="muted" role="alert">Give a note first.</p>
+    }
+
+    @if (State.Answer is { } answer)
+    {
+        <PlanAnswer @key="answer" Answer="answer" />
+    }
+</div>
+
+@code {
+    private PlanMoveState? _watching;
+    private FollowUpMarkKind? _asking;
+    private string _note = "";
+    private bool _wanting;
+
+    [Parameter, EditorRequired]
+    public IPlanMoves Moves { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public string Repository { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public Address Record { get; set; } = default!;
+
+    /// <summary>Whether a failure stands, which is when the record may be dropped.</summary>
+    [Parameter, EditorRequired]
+    public bool Failed { get; set; }
+
+    [Parameter, EditorRequired]
+    public PlanMoveState State { get; set; } = default!;
+
+    protected override void OnParametersSet()
+    {
+        if (!ReferenceEquals(_watching, State))
+        {
+            Dispose();
+            _watching = State;
+            _watching.Changed += OnMoved;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_watching is not null)
+        {
+            _watching.Changed -= OnMoved;
+            _watching = null;
+        }
+    }
+
+    private void OnMoved() => _ = InvokeAsync(StateHasChanged);
+
+    private RenderFragment Sent(string button) => __builder =>
+    {
+        @if (State.Pressed == button)
+        {
+            <SentMark />
+        }
+    };
+
+    private void Open(FollowUpMarkKind kind)
+    {
+        _asking = kind;
+        _note = "";
+        _wanting = false;
+    }
+
+    private void Close()
+    {
+        _asking = null;
+        _wanting = false;
+    }
+
+    private async Task MarkAsync()
+    {
+        if (_asking is not { } kind)
+        {
+            return;
+        }
+
+        var note = _note.Trim();
+        if (kind != FollowUpMarkKind.Done && note.Length == 0)
+        {
+            _wanting = true;
+            return;
+        }
+
+        var (repository, record) = (Repository, Record);
+        Close();
+        await State.SendAsync(() => Moves.MarkFollowUpAsync(repository, record, kind, note), kind switch { FollowUpMarkKind.Done => "done", FollowUpMarkKind.Failed => "fail", _ => "drop" });
+    }
+}

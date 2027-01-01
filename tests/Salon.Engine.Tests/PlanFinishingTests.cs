@@ -96,7 +96,8 @@ public sealed class PlanFinishingTests : IDisposable
     [Fact]
     public async Task A_plan_with_a_human_step_left_stays_until_that_step_is_marked_done()
     {
-        Approved(Staged + "- [ ] [[c]] {after b; human} Look.\n");
+        // Before the gate, so no follow-up: the landing leaves it to the person.
+        Approved(Staged + "- [ ] [[c]] {after a; human} Look.\n");
         await LandAsync();
         Assert.True(_repo.BranchHas("main", First));
 

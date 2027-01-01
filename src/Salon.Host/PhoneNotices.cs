@@ -149,7 +149,9 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
             var repository = repositories.GetValueOrDefault(key, key);
             var view = views.GetValueOrDefault(node.Id);
             var followUp = node.FollowUp;
-            var planId = followUp is not null ? WorldView.PlanNodeId(key, followUp.Follows)
+            // A record's follow-up is of no plan's step, whatever it follows.
+            var planId = followUp is { Record: not null } ? null
+                : followUp is not null ? WorldView.PlanNodeId(key, followUp.Follows)
                 : node.Kind == NodeKind.PlanStep ? node.Parent
                 : node.Id;
             var plan = planId is null ? null : plans.GetValueOrDefault(planId);
@@ -158,6 +160,7 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 NodeKind.Desk => "Desk",
                 NodeKind.Task => view is null ? node.Label : NameOf(view),
                 NodeKind.Plan or NodeKind.PlanStep or NodeKind.FollowUp when plan is not null => NameOf(plan),
+                NodeKind.FollowUp when followUp is { Record: { } record } => record.Title,
                 _ => node.Label,
             };
 
@@ -198,14 +201,16 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 continue;
             }
 
-            string[] restsOn = node.Kind is NodeKind.PlanStep or NodeKind.FollowUp ? [planId!] : [node.Id];
+            string[] restsOn = followUp is { Record: not null } ? [node.Id, FolderTaskFeed.RecordsOf(key)]
+                : node.Kind is NodeKind.PlanStep or NodeKind.FollowUp ? [planId!]
+                : [node.Id];
             if (plan is { Unapproved: true })
             {
                 restsOn = [.. restsOn, FolderTaskFeed.UnapprovedOf(key)];
             }
 
             // A follow-up's turn goes by the name of its step's, so that neither a landing nor an upgrade tells it again.
-            var named = followUp is null ? node.Id : WorldView.PlanStepNodeId(key, followUp.Follows, followUp.Letter.Split('.')[0]);
+            var named = followUp is { Letter: { } ofStep } ? WorldView.PlanStepNodeId(key, followUp.Follows, ofStep.Split('.')[0]) : node.Id;
 
             void Add(string id, string kind, params string[] also) =>
                 waiting.Add(new Notice($"{named} {id}", source, [.. restsOn, .. also], kind, repository, name, Address("at", node.Id)));
@@ -292,9 +297,13 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 }
             }
             // A failed one sends none of its own.
+            else if (followUp is { State: FollowUpState.Ready, Letter: { } of })
+            {
+                Add(of.Contains('.') ? $"turn:{of}" : "turn", "Your step", FolderTaskFeed.AfterOf(planId!));
+            }
             else if (followUp is { State: FollowUpState.Ready })
             {
-                Add(followUp.Letter.Contains('.') ? $"turn:{followUp.Letter}" : "turn", "Your step", FolderTaskFeed.AfterOf(planId!));
+                Add("due", "Follow-up");
             }
         }
 

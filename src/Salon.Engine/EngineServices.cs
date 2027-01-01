@@ -50,6 +50,7 @@ public static class EngineServices
         .AddSingleton<PlanDeclines>()
         .AddSingleton<PlanLandings>()
         .AddSingleton<PlanMarksDone>()
+        .AddSingleton<FollowUpMarks>()
         .AddSingleton<PlanNoteFolders>()
         .AddSingleton<PlanSummaries>()
         .AddSingleton<PlanTasks>()

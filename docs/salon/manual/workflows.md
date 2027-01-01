@@ -958,6 +958,9 @@ The reason says what prevents the work and what would have to change. The author
 both the change description and the report, even if the attempt already changed files.
 
 Otherwise, an author with a change to commit calls `describe_change` for the commit message.
+An author of a task of no plan whose brief asks for a [follow-up](../concepts/SAL-CN-21-follow-up.md)
+calls `leave_follow_up` with a `title`, `toTry`, `tell` and, optionally, `days`. The title is one
+line of at most 100 characters and each text at most 2,000.
 An author, a planner among them, then sends a report with `send_report` before the step ends:
 a verdict, `done`, `partly done` or `needs you`, and findings of the same kinds. Any other
 verdict is refused, and a later call replaces an earlier one. The author's last message stays the

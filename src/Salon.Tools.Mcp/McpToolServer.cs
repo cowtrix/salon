@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.ComponentModel;
+using System.Globalization;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -456,6 +457,17 @@ internal sealed class StepToolCalls
         [Description("What your change does.")] string text,
         CancellationToken cancellationToken = default) =>
         Call(accessor, DescribeChange.Tool, [text], cancellationToken);
+
+    [McpServerTool(Name = LeaveFollowUp.Tool)]
+    [Description("Leaves the person a follow-up: something to try or measure once your task's work has merged. Call it when your brief asks for a follow-up. The person reads it before approving, and salon records it when the work merges. One for a task: a later call replaces it. Only an author of a task that belongs to no plan may call it.")]
+    public static Task<string> LeaveFollowUpForPerson(
+        IHttpContextAccessor accessor,
+        [Description("One line that says what the follow-up is, at most 100 characters.")] string title,
+        [Description("What to try or measure, at most 2000 characters.")] string toTry,
+        [Description("How to tell good from bad, at most 2000 characters.")] string tell,
+        [Description("Days after the work lands until it is due, a whole number from 0 to 3650. Leave out for due when the work lands.")] int? days = null,
+        CancellationToken cancellationToken = default) =>
+        Call(accessor, LeaveFollowUp.Tool, [title, toTry, tell, days?.ToString(CultureInfo.InvariantCulture) ?? ""], cancellationToken);
 
     [McpServerTool(Name = AgentReports.Tool)]
     [Description("Sends your report of this step: its findings, and from an author a verdict. A reviewer's findings become its step's result. A later call replaces an earlier one. A plan's owner or the Desk sends it with the message of its turn, with a verdict, and it is kept with that message. Only an agent whose instructions name this tool may call it.")]
@@ -942,7 +954,7 @@ internal sealed class StepToolCalls
         [Description("The addresses of the plans the task splits or rewrites, approved or not, such as \"SAL-PL-4, SAL-PL-7\". When the user approves the proposal, and when the task is merged or declined, salon tells each plan's owner and Specialists on the board. The plan in `rewrites` counts without being named here.")] string? reshapes = null,
         [Description("Work the task waits on, comma-separated: tasks (SAL-TK-n), proposals (SAL-PR-n), and plan steps or gates (SAL-PL-63f). Once the user approves, the task is made only when everything named has merged; for a plan step, when the gate that carries it lands. Refused for work done already or ended unmerged, for an address salon cannot find or read, for a plan step that no gate carries, and for a step this proposal builds itself.")] string? after = null,
         [Description("With a named workflow: rights to add to its steps for this task only, as an object from a step's id to a list, such as { \"plan\": [ { \"name\": \"search\" } ] }; `web-read` takes `hosts` or `any` as well. The user sees each right in the preview, and approval grants them. Refused with steps, for a step the workflow lacks or that is not an author, and for a right or host the repository does not offer.")] JsonElement? rights = null,
-        [Description("The address of a plan's step or part that the user marked failed, such as \"SAL-PL-5c\", which the task mends. While the proposal or its task is open, the user is not asked about the failure; once the task is merged into the branch the plan lands into, the failure is mended. Refused for a step with no standing failure, with `builds`, `rewrites` or `reshapes`, for a workflow that writes nothing, and while another proposal or task that mends the step is open.")] string? mends = null,
+        [Description("The address of a plan's step or part, such as \"SAL-PL-5c\", or of a follow-up record, such as \"SAL-FU-1\", that the user marked failed, which the task mends. While the proposal or its task is open, the user is not asked about a step's failure; a follow-up waits on the user all along. Once the task is merged into the branch the plan lands into, or for a follow-up into the repository's branch, the failure is mended. Refused for an address with no standing failure, with `builds`, `rewrites` or `reshapes`, for a workflow that writes nothing, and while another proposal or task that mends the same failure's step or follow-up is open.")] string? mends = null,
         CancellationToken cancellationToken = default)
     {
         if (ListArguments.ReadAll(out var refusal, (writes, "writes")) is not [var written])

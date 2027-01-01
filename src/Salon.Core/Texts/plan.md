@@ -40,7 +40,11 @@ A step is a line such as `- [ ] [[a]] {after b, SAL-PL-2c; gate} **Retry after a
   - `gate` where the person decides whether the work so far lands
   - `plan` for a step that is a plan of its own
 - Where a step waits on nothing and has no mark, leave out the braces.
-- A `human` step may come after the plan's last gate. The person marks such a step done, and the plan is not finished until the person has marked the step done.
+- A `human` step that comes after the plan's last gate, and that no step, choice or plan waits on, is a follow-up. The landing of the last gate writes a record of each follow-up for the person, and ticks the step.
+  - Give each follow-up an indented item `- Tell: <how to tell good from bad>`.
+  - Where the follow-up is a measurement, also give `- Due: <days>`, a whole number from 0 to 3650.
+  - Where a follow-up has parts, give the items to each part. Give no other step a `Tell:` or `Due:` item.
+- Another `human` step may also come after the last gate, such as one that a step waits on. The person marks such a step done, and the plan is not finished until then.
 - Where work of this plan must come after work of another plan, write the order as a wait in `after`. Where the work needs the other plan to have landed, wait on the gate at which the other plan lands, such as `SAL-PL-2c`.
 - Put a wait on another plan only on the first steps that need the other plan's work. The later steps wait through the first steps.
 - Never write a `human` step only to confirm that another plan or task has landed. A `human` step that has other work for the person may itself wait on the other plan.

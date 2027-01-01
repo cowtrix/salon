@@ -28,6 +28,9 @@ public static class Rights
     /// <summary>Say what the step's change does, for its commit message, with <see cref="DescribeChange.Tool"/>.</summary>
     public const string Describe = "describe";
 
+    /// <summary>Leave the person something to try once the task's work has merged, with <see cref="LeaveFollowUp.Tool"/>.</summary>
+    public const string FollowUp = "follow-up";
+
     /// <summary>Leave the note for the owner of a plan, with <see cref="PlanNotes.Tool"/>.</summary>
     public const string PlanNote = "plan-note";
 
@@ -66,6 +69,7 @@ public static class Rights
         new(Name, "Give the task a name and an icon, once."),
         new(GiveUp, "Say the work cannot be done as asked, which ends the attempt."),
         new(Describe, "Say what the step's change does, for its commit message."),
+        new(FollowUp, "Leave a follow-up for the person, in a task that belongs to no plan."),
         new(PlanNote, "Leave the note for the agent that will own a plan the step writes."),
         new(PlanStep, "Tick the steps of a plan the task builds, and split them into parts."),
         new(Question, "Ask the person a question, or put a choice to them, before the plan is written."),
@@ -216,8 +220,11 @@ public static class Rights
                .. (right.Hosts ?? []).Select(h => h?.ToLowerInvariant() ?? "").Distinct().Order(StringComparer.Ordinal)]),
     ];
 
-    /// <summary>The rights a step holds, given whether it is offered checks, naming and questions, and whether its task builds steps of a plan.</summary>
-    public static IReadOnlyList<string> Held(Step step, bool checks, bool naming, bool asking = false, bool planSteps = false)
+    /// <summary>
+    /// The rights a step holds, given whether it is offered checks, naming and questions, whether its task builds steps
+    /// of a plan and whether its task may leave a follow-up.
+    /// </summary>
+    public static IReadOnlyList<string> Held(Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, bool followUps = false)
     {
         var held = new List<string>();
         if (step.Kind == StepKind.Author && step.WriteScope.Count > 0)
@@ -239,6 +246,11 @@ public static class Rights
         {
             held.Add(GiveUp);
             held.Add(Describe);
+        }
+
+        if (followUps && step.Kind == StepKind.Author)
+        {
+            held.Add(FollowUp);
         }
 
         if (PlanNotes.OfferedTo(step))
@@ -279,9 +291,10 @@ public static class Rights
     /// <param name="sources">Whether a step the reviewer verifies holds a web right: <see cref="WebStepsVerified"/>.</param>
     /// <param name="submodules">Whether the step's folder has a submodule, whose pointer a step that writes may move.</param>
     /// <param name="runnable">The checks of the task's workflow that <c>run_check</c> may run: <see cref="ToolCommands.Runnable"/>.</param>
-    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false, bool sources = false, bool submodules = false, IReadOnlyList<string>? runnable = null)
+    /// <param name="followUps">Whether the task may leave a follow-up: <see cref="LeaveFollowUp.OfferedTo"/>.</param>
+    public static IReadOnlyList<string> ToolsOf(SalonConfig config, Step step, bool checks, bool naming, bool asking = false, bool planSteps = false, string description = "", bool fileTools = false, bool drafting = false, bool sources = false, bool submodules = false, IReadOnlyList<string>? runnable = null, bool followUps = false)
     {
-        var held = Held(step, checks, naming, asking, planSteps);
+        var held = Held(step, checks, naming, asking, planSteps, followUps);
         var tools = new List<string>();
         foreach (var right in All)
         {
@@ -313,6 +326,9 @@ public static class Rights
                     break;
                 case Describe:
                     tools.Add(DescribeChange.Tool);
+                    break;
+                case FollowUp:
+                    tools.Add(LeaveFollowUp.Tool);
                     break;
                 case PlanNote:
                     tools.Add(PlanNotes.Tool);

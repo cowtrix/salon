@@ -187,11 +187,11 @@ Each says the test that holds it. One held by no test is held by these words alo
   `docs/salon/styles/language.md`. `tests/Salon.Core.Tests/TextRulesTests.cs` holds the rules
   a program can check, for every template.
 - Agents never write `docs/salon/salon.json`, `docs/salon/catalogue.json`,
-  `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**` or
-  `docs/salon/plan-runs/**`; salon refuses such a change (`Policy.BuiltInProtectedPaths` in
-  `src/Salon.Core/SalonConfig.cs`). Only the driver writes under `tasks/`, only salon's
-  commands and server under `plan-runs/`, and only salon's allocator writes
-  `catalogue.json`. The exceptions are a task's `record.json`, which any reader of salon may
+  `docs/salon/workflows/**`, `docs/salon/roles/**`, `docs/salon/tasks/**`,
+  `docs/salon/plan-runs/**` or `docs/salon/follow-ups/**`; salon refuses such a change
+  (`Policy.BuiltInProtectedPaths` in `src/Salon.Core/SalonConfig.cs`). Only the driver writes
+  under `tasks/`, only salon's commands and server under `plan-runs/`, and only salon's
+  allocator writes `catalogue.json`. Under `follow-ups/`, a mark is the person's. The exceptions are a task's `record.json`, which any reader of salon may
   write under the task's lock, and its `looks/`, which salon's sweep removes under that lock
   once the pictures are no longer needed (`LookSweepTests`).
 - `Directory.Build.rsp` and `Directory.Build.props` turn off reused build nodes and the

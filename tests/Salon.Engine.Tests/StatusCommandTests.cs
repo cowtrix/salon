@@ -52,6 +52,43 @@ public class StatusCommandTests : IDisposable
 
     private Task<(int ExitCode, string Output)> Status(params string[] args) => StatusIn(_repo.Root, args);
 
+    [Fact]
+    public async Task A_task_waiting_at_its_gate_shows_the_follow_up_it_leaves()
+    {
+        Task("waits", 1,
+            new FollowUpLeft { StepId = "implement", Attempt = 1, Title = "Watch the import", Try = "Read the log.", Judge = "No row is skipped.", Days = 3 },
+            new GateOpened { StepId = "approve" });
+
+        var (_, all) = await Status();
+        var (_, one) = await Status("TST-TK-1");
+
+        Assert.Contains("gate approve, with a follow-up: Watch the import", all);
+        Assert.All(["Watch the import", "3 days after the work lands", "Read the log.", "No row is skipped."], part => Assert.Contains(part, one));
+    }
+
+    [Fact]
+    public async Task A_due_follow_up_record_and_a_failed_one_are_listed_as_waiting()
+    {
+        _repo.ConfigureUserName("test");
+        foreach (var (number, title) in new[] { (1, "Watch the import"), (2, "Watch the export") })
+        {
+            var address = new Address("TST", "FU", number);
+            FollowUpRecords.Write(_repo.Root, new FollowUpRecord
+            {
+                Address = address, Title = title, Follows = new Address("TST", "TK", 1), Commits = [], Try = "Read the log.", Judge = "No row is skipped.", Days = 0,
+            });
+            _repo.CommitPath(FollowUpRecord.PathOf(address), "A record");
+        }
+
+        new FollowUpMarks(TimeProvider.System).Mark(
+            PlanLandings.Open(_repo.Root, _repo.Source), new Address("TST", "FU", 2), FollowUpMarkKind.Failed, PlanMarksDone.ByCommand, "Rows are skipped.");
+
+        var (_, output) = await InProcessSalon.RunAsync(_repo.Root, _data.Path, _repo.Source, ["status"]);
+
+        Assert.Contains("TST-FU-1  Watch the import: Follow-up is due", output);
+        Assert.Contains("TST-FU-2  Watch the export: Follow-up failed", output);
+    }
+
     private Task<(int ExitCode, string Output)> StatusIn(string folder, params string[] args) => InProcessSalon.RunAsync(
         folder, _data.Path, _repo.Source, salon => salon.AddSingleton<TimeProvider>(new HardeningTests.FixedTime(Now)), ["status", .. args]);
 

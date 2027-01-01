@@ -132,6 +132,8 @@ internal static class Composition
             services.GetRequiredService<SpecialistRoomFactory>(),
             services.GetRequiredService<SpendingLimitFactory>(),
             services.GetRequiredService<PlanCheckFactory>(),
+            services.GetRequiredService<FollowUpMarks>(),
+            services.GetRequiredService<LandedWork>(),
             services.GetRequiredService<StatusCommandFactory>(),
             services.GetRequiredService<TaskEvals>(),
             services.GetRequiredService<PausesMaker>(),

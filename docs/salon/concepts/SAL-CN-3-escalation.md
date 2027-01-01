@@ -159,6 +159,12 @@ and asked for nothing. A step failed again is a new matter, which an earlier men
 nor ends. The matter ends once the failure no longer stands, or once a task that mends it is
 merged into the branch the plan lands into, which salon records as `stepMended`.
 
+A follow-up record the person marked failed (SAL-CN-21) is told to the repository's Desk in the
+same way, once for each failure, with the earlier notes. It waits on the person from the failure on,
+and a mend does not hold it back; the Desk's `pass_up`, with the record's address as `about`, adds
+its line to the record. The matter ends once the record is ended or marked failed again, or once a
+task that mends it is merged into the repository's branch, which salon writes into the record.
+
 The owner acts on a task only so often before someone else has: `salon.json`'s
 `"escalation": { "acts": 1 }`, counted for each task over `retry_task` and `add_budget`.
 At that number its tools for the task are refused, it is told so when the task waits

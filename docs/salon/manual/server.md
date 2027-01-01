@@ -132,7 +132,8 @@ What the reach port does:
 - A paired device may decide, send back and decline gates, landings, plan changes, plans and
   proposals; answer questions and choices; message agents, ask an agent to hand over, post to
   a board and use the Desk's drafts; pause, resume, abort and retry, also after another task; merge an approved branch an
-  earlier try left unmerged; mark a `human` step done or failed, or drop a failed one; run
+  earlier try left unmerged; mark a `human` step or a follow-up record done or failed, or drop
+  a failed one; run
   failed checks again; archive tasks; and give, edit and delete feedback and set its state,
   attaching a picture as it gives a piece and removing one.
 - On a Specialist it may also activate it, and confirm or decline the waiting difference of its
@@ -162,6 +163,8 @@ Notices when something waits:
   ([SAL-CN-21](../concepts/SAL-CN-21-follow-up.md)), once: one already told while its plan ran is
   not told again when the plan lands. One not yet due is not told. A failure sends no notice of
   its own, and a mend that makes the follow-up ready again sends one.
+- A follow-up record is told, once, when its days have passed, though no file changes then. The
+  name its notice holds is the record's title.
 - A notice holds the kind of thing, the repository, and the task's or plan's name, and no other
   text of the work. A task with no name is named by its address or id, a Desk by "Desk" and a
   Specialist by its name. It also holds the address in salon that a press opens. It goes through
@@ -355,6 +358,18 @@ what is happening and what to do next.
   command bar, until the step is marked done or dropped, or mended. On a landed plan the step's
   follow-up waits on the person from the failure on, also during the Desk's turn. A Desk that
   cannot take the turn is treated as for any other matter passed up to it.
+- A follow-up record you failed (SAL-CN-21) is told to the Desk in the same way, once for each
+  failure, also across a restart, with your notes. It waits on you as a follow-up from the failure
+  on, and adds no item of its own to the Desk's conversation. The Desk's `pass_up`, with the
+  record's address as `about`, adds its line to the record's column. Records are read from the
+  checkout's commit: while a salon branch or no branch is checked out, the Desk is told of none
+  and no mend is recorded.
+- The Desk mends a record by giving `propose_task` its address as `mends`, refused as for a step.
+  At its next look after the task is merged into the repository's branch, the server writes the
+  task and the commit into the record's file and commits it there, once. Where the checkout takes
+  no commit, as with an uncommitted change to the file or a merge under way, it tries again at a
+  later look. A task merged into another branch mends nothing. An older build cannot read a
+  record that has a mend.
 - The Desk may offer you a press of your own at a step of a plan, told of it or not, by giving
   `pass_up` the step's full address as `about`, such as `SAL-PL-100b`: **approve** for a gate
   whose landing waits for your approval, and **complete step** for a `human` step or part that

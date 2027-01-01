@@ -131,6 +131,21 @@
                 {
                     <ApprovalSummaryView @key="TaskId" Task="summed" Repository="@Repository" GoneWhy="@PicturesGone"
                                          OnChange="OnChange" OnOpenChanged="SummaryReading" />
+
+                    @if (summed.FollowUp is { } left)
+                    {
+                        <section class="gate-follow-up" aria-label="Follow-up">
+                            <h3>Follow-up</h3>
+                            <p class="follow-up-title">@left.Title</p>
+                            <dl class="facts">
+                                <div><dt>Due</dt><dd>@LeaveFollowUp.Due(left.Days)</dd></div>
+                            </dl>
+                            <h4>What to try or measure</h4>
+                            <LongText @key='(TaskId, "try")' Title="What to try or measure" Text="@left.Try" Repository="@Repository" OnOpenChanged="Reading" />
+                            <h4>How to tell good from bad</h4>
+                            <LongText @key='(TaskId, "judge")' Title="How to tell good from bad" Text="@left.Judge" Repository="@Repository" OnOpenChanged="Reading" />
+                        </section>
+                    }
                 }
             }
             else if (urgent)

@@ -198,6 +198,10 @@ only while a process gives it: one whose process has ended leaves what is held P
 `pauses.json`, `specialists.json`, or whether an agent under a held node is taking a turn, cannot be
 read, `salon status` prints what it can, writes the reason to the error output and fails.
 
+Where a task waiting at its gate leaves a [follow-up](../concepts/SAL-CN-21-follow-up.md),
+`salon status` names its title after the gate, `salon status <task>` shows it whole, and a command
+that stops at the gate prints it.
+
 `salon status` also shows each [merge queue](../concepts/SAL-CN-20-merge-queue.md) of the
 repository in which something waits, under `Merge queue into <branch>`: the tasks and plans in it
 by address, numbered by place, the head marked with what it is doing where its own state tells. A
@@ -722,7 +726,7 @@ Salon sets `SALON_STEP` for every check and tool command it runs for a task, and
 its agents start. Where it is set, only these commands run:
 
 - what only reads: `validate`, `status`, `friction`, `measure`, `profile preview`, `version`,
-  `plan check`, `plan show`, `repos` with no more words, and `reach devices`;
+  `plan check`, `plan show`, `followup list`, `repos` with no more words, and `reach devices`;
 - `serve --mock`, which the `look` tool starts.
 
 All others are the person's and are refused, and so is any command not in this list. Among them are
@@ -793,3 +797,34 @@ where it fails or is the last, the recheck records its result.
 Where the checkout refused the merge of an approved landing, `salon plan show` says so beneath the landing: git's reason, then the files in the way and that they are to be committed, stashed or discarded in the folder, after which salon merges by itself.
 
 Where an approval of a landing was withdrawn by anything but the person's own act or the merge, `salon plan show` says the gate, when it was approved and why it asks again, in one line, the words of the plan's page: above the landing where one waits, and also while the plan is still on its way back to the gate. The "Started again: …" line, which says why a landing went round again, is left out where this line already gives that cause for the same gate: a task merged, or the branch changed by hand. SAL-CN-10, "Why a gate asks again", lists the causes and what ends the line.
+
+## Follow-up records
+
+A follow-up record ([SAL-CN-21](../concepts/SAL-CN-21-follow-up.md)) is read and marked by its
+address, in the repository the command is run in:
+
+```
+salon followup list [<address>]              the records nobody has marked done or dropped, or the one given, in full
+salon followup done <address> [--note <text>]  marks it done
+salon followup fail <address> --note <text>    records that what you tried did not work, and what did not
+salon followup drop <address> --note <text>    gives up a failed one: nothing waits on it any more
+```
+
+`list` gives each open record its state: "waiting on you", "failed", "Mended, try again", or the
+day it is due. Records are read from the commit the checkout is at. Given an address, it shows each
+mark, and beneath a mended failure the task and the commit that mended it. Under a record that waits
+on you to be tried, an installed `salon` says whether its own build holds the work: "Build
+8158ceba3e01 holds this work." or "Build 8158ceba3e01 lacks this work: install first." The work is
+the record's commits and the mend of its latest failure.
+
+Each mark is one commit on the repository's branch, and is refused, with nothing committed or
+written, where no repository's branch is checked out or the checkout is on a task's or a plan's
+branch, where a merge or the like is under way, where the record's file holds a change that is not
+committed, where the record is already marked done or dropped, where `fail` or `drop` has no note,
+and where `drop` has no failure that stands. The refusal says which, and the command exits with 1.
+Inside a task's step the three marks are refused; `list` runs there.
+
+A `human` step with a `Tell:` item that comes after a plan's last gate, and that nothing waits on,
+becomes a record when that gate lands, and the step is ticked: mark the record. The other steps a
+landed plan leaves to you are follow-ups too, and are not records: mark them with
+`salon plan done`, `fail` and `drop`.

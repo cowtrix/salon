@@ -83,6 +83,7 @@ public class DriverTests
     [InlineData("docs/salon/salon.json")]
     [InlineData("Docs/Salon/tasks/r/events.jsonl")]
     [InlineData("docs/salon/workflows/mine.json")]
+    [InlineData("docs/salon/follow-ups/SAL-FU-1.md")]
     [InlineData(".claude/settings.json")]
     public void A_protected_path_is_outside_every_scope(string path)
     {

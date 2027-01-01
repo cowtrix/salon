@@ -70,6 +70,31 @@ public class ApprovalSummaryUiTests : BunitContext
     }
 
     [Fact]
+    public void The_follow_up_is_on_the_gates_step_tab_beside_the_summary_and_in_no_other_tab()
+    {
+        const string task = "20261125-0900-reviewed";
+        var events = Samples.ToTheGate(task).ToList();
+        events.Insert(2, new FollowUpLeft { StepId = "implement", Attempt = 1, Title = "Watch the import", Try = "Read the log.", Judge = "No row is skipped.", Days = 3 });
+
+        var detail = Open(Samples.Build(task, [.. events]));
+
+        var shown = detail.Find(".gate-follow-up").TextContent;
+        Assert.All(["Watch the import", "Read the log.", "No row is skipped.", "3 days after the work lands"], part => Assert.Contains(part, shown));
+        Assert.Empty(detail.FindAll(".approval-summary .gate-follow-up"));
+        string[] others = [.. detail.FindAll("[role=tab]").Select(tab => tab.TextContent.Trim()).Where(name => name != "Step")];
+        Assert.NotEmpty(others);
+        Assert.All(others, name =>
+        {
+            var tab = detail.FindAll("[role=tab]").FirstOrDefault(one => one.TextContent.Trim() == name);
+            if (tab is not null)
+            {
+                tab.Click();
+                Assert.DoesNotContain("Watch the import", detail.Markup);
+            }
+        });
+    }
+
+    [Fact]
     public void A_picture_the_author_chose_is_shown_with_its_caption_and_that_the_work_changed_since()
     {
         const string task = "20261125-0900-reviewed";

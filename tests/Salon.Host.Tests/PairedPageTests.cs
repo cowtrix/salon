@@ -24,7 +24,7 @@ public class PairedPageTests
     [
         "IPauseCommands.AbortAsync", "IPauseCommands.PauseAsync", "IPauseCommands.ResumeAsync",
         "IPlanMoves.AnswerChoiceAsync", "IPlanMoves.ApproveChangeAsync", "IPlanMoves.ApproveLandingAsync", "IPlanMoves.ApprovePlanAsync",
-        "IPlanMoves.DeclineAsync", "IPlanMoves.MarkStepDoneAsync", "IPlanMoves.FailStepAsync", "IPlanMoves.DropStepAsync", "IPlanMoves.RecheckAsync", "IPlanMoves.RejectChangeAsync",
+        "IPlanMoves.DeclineAsync", "IPlanMoves.MarkStepDoneAsync", "IPlanMoves.FailStepAsync", "IPlanMoves.DropStepAsync", "IPlanMoves.MarkFollowUpAsync", "IPlanMoves.RecheckAsync", "IPlanMoves.RejectChangeAsync",
         "IPlanMoves.RejectLandingAsync", "IPlanMoves.SendBackLandingAsync",
         "ISpecialistCommands.AbortAsync", "ISpecialistCommands.ActivateAsync", "ISpecialistCommands.ConfirmAsync",
         "ISpecialistCommands.DeclineAsync", "ISpecialistCommands.ListenersAsync", "ISpecialistCommands.LookAsync",

@@ -20,6 +20,7 @@ public sealed class PlanMoves(
     SpendingLimitFactory spending,
     PlanApprovals approvals,
     PlanMarksDone marks,
+    FollowUpMarks followUps,
     PlanLandings landings,
     PlanChanges changes,
     PlanBudgets budgets,
@@ -108,6 +109,13 @@ public sealed class PlanMoves(
         marks.Fail(opened, plan, letter, PlanMarksDone.ByPage, note);
         return new CommandOutcome(true, $"{plan}{letter} is recorded as failed.");
     });
+
+    public Task<CommandOutcome> MarkFollowUpAsync(string repository, Address followUp, FollowUpMarkKind kind, string note) =>
+        MakeAsync(repository, followUp, Addresses.FollowUp, (opened, _) =>
+        {
+            var marked = followUps.Mark(opened, followUp, kind, PlanMarksDone.ByPage, note);
+            return Task.FromResult(new CommandOutcome(true, $"{followUp} is marked {FollowUpRecord.Word(kind)}, in a commit on {marked.Branch}."));
+        });
 
     /// <summary>A move as answered by its message alone, unless it left the plan finished and salon could not move it: then why, as a warning.</summary>
     private static CommandOutcome Moved(string said, string verdict, IReadOnlyList<PlanFact> facts, IReadOnlyList<string> notFinished) =>
@@ -321,8 +329,11 @@ public sealed class PlanMoves(
     private Task<CommandOutcome> MakeAsync(string repository, Address plan, Func<IRepository, string, CommandOutcome> move) =>
         MakeAsync(repository, plan, (opened, folder) => Task.FromResult(move(opened, folder)));
 
+    private Task<CommandOutcome> MakeAsync(string repository, Address plan, Func<IRepository, string, Task<CommandOutcome>> move) =>
+        MakeAsync(repository, plan, Addresses.Plan, move);
+
     /// <summary>Makes a move in the listed repository of that key, off the caller's thread. What goes wrong is answered, not thrown.</summary>
-    private Task<CommandOutcome> MakeAsync(string repository, Address plan, Func<IRepository, string, Task<CommandOutcome>> move) => Task.Run(async () =>
+    private Task<CommandOutcome> MakeAsync(string repository, Address plan, string kind, Func<IRepository, string, Task<CommandOutcome>> move) => Task.Run(async () =>
     {
         try
         {
@@ -331,9 +342,9 @@ public sealed class PlanMoves(
                 return NotDone($"No repository '{repository}' is listed.");
             }
 
-            if (plan.Kind != Addresses.Plan)
+            if (plan.Kind != kind)
             {
-                return NotDone($"{plan} is not the address of a plan.");
+                return NotDone($"{plan} is not the address of a {(kind == Addresses.Plan ? "plan" : "follow-up")}.");
             }
 
             try

@@ -30,6 +30,28 @@ internal static class TestPlanCalls
         where T : notnull =>
         TestEngine.Of<T>(sourceControl ?? new SimulatedSourceControl(), time);
 
+    /// <summary>
+    /// Approves the committed plan as salon did before the check knew follow-ups: its branch and its record, with
+    /// nothing of the check, so that a <c>human</c> step after the last gate may lack <c>Tell:</c>.
+    /// </summary>
+    public static void ApprovedBeforeFollowUps(SimulatedTestRepo repo, Address plan, long budget = 1000)
+    {
+        var document = PlanFiles.PathsOf(repo.Root, plan).Single();
+        var steps = Plans.Read(plan, File.ReadAllText(Path.Combine(repo.Root, document))).Steps;
+        repo.CreateBranch(plan.Branch);
+        new PlanLog(repo.Root, plan).Append(TimeProvider.System, _ => new PlanApproved
+        {
+            Plan = plan.ToString(),
+            Branch = plan.Branch,
+            Document = document,
+            Base = repo.Head(),
+            Into = repo.CheckedOutBranch()!,
+            Steps = [.. steps.Select(ApprovedStep.Of)],
+            Budget = budget,
+            Territory = ["src/**", "tests/**"],
+        });
+    }
+
     extension(OutsideMet)
     {
         public static bool Holds(IRepository repository, ISourceControl sourceControl, string tip, After after, ref bool unmetPlan) =>

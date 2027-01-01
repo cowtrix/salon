@@ -23,6 +23,7 @@ public enum TaskOutcome
 [JsonDerivedType(typeof(TaskNamed), "taskNamed")]
 [JsonDerivedType(typeof(ConceptAddressed), "conceptAddressed")]
 [JsonDerivedType(typeof(ChangeDescribed), "changeDescribed")]
+[JsonDerivedType(typeof(FollowUpLeft), "followUpLeft")]
 [JsonDerivedType(typeof(FrictionReported), "frictionReported")]
 [JsonDerivedType(typeof(StepStarted), "stepStarted")]
 [JsonDerivedType(typeof(StepSessionLost), "stepSessionLost")]
@@ -350,6 +351,17 @@ public sealed record ChangeDescribed : TaskEvent
     public required string StepId { get; init; }
     public required int Attempt { get; init; }
     public required string Text { get; init; }
+}
+
+/// <summary>An author left a follow-up. A later one of the task replaces an earlier, whatever its attempt.</summary>
+public sealed record FollowUpLeft : TaskEvent
+{
+    public required string StepId { get; init; }
+    public required int Attempt { get; init; }
+    public required string Title { get; init; }
+    public required string Try { get; init; }
+    public required string Judge { get; init; }
+    public required int Days { get; init; }
 }
 
 /// <summary>An agent sent its report. A later one of the same attempt replaces an earlier.</summary>

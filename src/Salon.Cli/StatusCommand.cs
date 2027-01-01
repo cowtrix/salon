@@ -87,6 +87,9 @@ internal sealed class StatusCommand(
         string Root, string Key, IReadOnlyList<TaskView> Tasks, IReadOnlyList<TaskView> Archived, IReadOnlyList<PlanView> Plans,
         IReadOnlyDictionary<string, WorldNode> Nodes, string? Problem, string? PauseProblem)
     {
+        /// <summary>The open follow-up records, due or not.</summary>
+        public IReadOnlyList<FollowUp> Records { get; init; } = [];
+
         /// <summary>The Desk's conversation as this checkout may be told of it; null where the repository is not listed or it could not be read.</summary>
         public ConversationState? Desk { get; init; }
 
@@ -136,7 +139,7 @@ internal sealed class StatusCommand(
             new FixedRepositories(listed), logs.CreateLogger<FolderTaskFeed>(), sourceControl, outside, activity, time, dataFolder, spending, pauses, queues,
             readers, records, archive: new ArchivedTasks(dataFolder), isRepository: path => marked(path));
         feed.Refresh();
-        var world = WorldView.Of(feed.Repositories.Select(repository => repository.World), feed.Tasks, feed.Plans);
+        var world = WorldView.Of(feed.Repositories.Select(repository => repository.World), feed.Tasks, feed.Plans, feed.FollowUps);
         var nodes = world.Nodes;
         var pauseProblem = feed.Repositories.Select(repository => repository.PauseProblem).FirstOrDefault(problem => problem is not null);
         // A turn only makes a held repository or plan Pausing, so with neither held no conversation is read.
@@ -169,6 +172,7 @@ internal sealed class StatusCommand(
         {
             Desk = desk,
             DeskProblem = deskProblem,
+            Records = [.. feed.FollowUps.Select(one => one.FollowUp)],
             Queues = [.. feed.Repositories.SelectMany(repository => repository.Queues)],
             QueueProblem = queueProblem,
             Forks = ForkHoldsFactory.Of(sourceControl, time).For(dataFolder, listed.Key, root).Look(stalls: true),
@@ -221,6 +225,9 @@ internal sealed class StatusCommand(
             var waits = node is { PausedBy: not null } ? node.WaitsOnHuman : WaitRule.Task(task);
             (waits || escalation is not null ? waiting : others).Add(Line(task, escalation, node));
         }
+
+        waiting.AddRange(read.Records.Where(one => one.WaitsOnPerson)
+            .Select(one => $"{one.Address}  {one.Title}: {(one.State == FollowUpState.Failed ? "Follow-up failed" : one.Said ?? "Follow-up is due")} · follows {one.Follows}"));
 
         Section("Waiting on you", waiting);
         Section("Under way", others);
@@ -377,7 +384,7 @@ internal sealed class StatusCommand(
             _ when task.Queued is { } queued => queued.Said,
             TaskOutcome.Running when task.WaitsOnAnswers => "a question",
             TaskOutcome.Running when step is not null => task.Stalled ? $"at {step}" : $"step {step}",
-            TaskOutcome.AwaitingGate when step is not null => $"gate {step}",
+            TaskOutcome.AwaitingGate when step is not null => task.FollowUp is { } left ? $"gate {step}, with a follow-up: {left.Title}" : $"gate {step}",
             TaskOutcome.ProviderLimit when task.ProviderStop?.Until is { } until => $"resets {Format.Day(until)}",
             TaskOutcome.BudgetExceeded when task.BudgetStop?.Until is { } until => $"resets {Format.Day(until)}",
             TaskOutcome.Escalated when task.EscalationReason is { } reason => Format.FirstLine(reason),
@@ -413,6 +420,11 @@ internal sealed class StatusCommand(
         if (task.Problem is not null)
         {
             return Program.SetupFailed;
+        }
+
+        if (task.Outcome == TaskOutcome.AwaitingGate && task.FollowUp is { } left)
+        {
+            FollowUpCommand.Write(Out, left);
         }
 
         foreach (var e in new TaskArchive(read.Root, sourceControl).Events(task.TaskId).ReadFrom(0).Events.TakeLast(LastEvents))

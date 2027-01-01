@@ -88,6 +88,10 @@ public sealed class Program
         salon plan change <address> decline <number> [--reason <text>]
         salon plan decline <address> [--reason <text>] [--yes]
         salon plan owner <address> [<text>]
+        salon followup list [<address>]
+        salon followup done <address> [--note <text>]
+        salon followup fail <address> --note <text>
+        salon followup drop <address> --note <text>
         salon desk say <repository> <text>
         salon desk turn <repository>
         salon specialist turn <repository> <name>
@@ -114,7 +118,7 @@ public sealed class Program
         salon version
 
         Inside a task's step, where SALON_STEP is set, only validate, status, friction, measure, profile preview, version,
-        plan check, plan show, repos, reach devices and serve --mock run: all else is the person's, and refused.
+        plan check, plan show, followup list, repos, reach devices and serve --mock run: all else is the person's, and refused.
         status says where this repository's work stands: what waits on you, what is under way, and what ended in the last
         12 hours, or since --since, such as 2d or 2026-01-31. Given a task's address, it gives its line and last events.
         Given a Desk's proposal's address, such as SAL-PR-7, it gives the whole proposal. decide of a proposal runs in
@@ -170,6 +174,7 @@ public sealed class Program
         plan done marks a human step or part done, and ticks it: on the plan's branch until its last gate lands, then on the repository's.
         plan fail records that a human step or part you tried did not work, with what did not. It ticks nothing.
         plan drop gives up on a failed one: it marks it dropped, and nothing waits on it any more.
+        followup reads and marks the follow-up records in docs/salon/follow-ups/. Each mark is one commit on the repository's branch.
         plan recheck runs the checks that failed on a plan's branch, or for its landing, again on the commit they failed at; --all runs every check at the tip, failed or not.
         repos lists the repositories the server shows; add takes the current folder unless given a path.
         reach lets paired devices use salon from away, and is off until reach on, which takes effect when the server next
@@ -222,6 +227,8 @@ public sealed class Program
     private readonly SpendingLimitFactory _spending;
     private readonly PlanCheckFactory _planChecks;
     private readonly StatusCommandFactory _statuses;
+    private readonly FollowUpMarks _followUps;
+    private readonly LandedWork _landedWork;
     private readonly TaskEvals _evals;
     private readonly ProgramRegistrations _registered;
     private readonly PausesMaker _pauses;
@@ -250,6 +257,8 @@ public sealed class Program
         SpecialistRoomFactory specialistRooms,
         SpendingLimitFactory spending,
         PlanCheckFactory planChecks,
+        FollowUpMarks followUps,
+        LandedWork landedWork,
         StatusCommandFactory statuses,
         TaskEvals evals,
         PausesMaker pauses,
@@ -266,6 +275,8 @@ public sealed class Program
         _pauseMoves = pauseMoves;
         _spending = spending;
         _planChecks = planChecks;
+        _followUps = followUps;
+        _landedWork = landedWork;
         _statuses = statuses;
         _registered = registered;
         _drivers = drivers;
@@ -441,6 +452,14 @@ public sealed class Program
                 ["profile", "preview", var workflow, .. var rest] when !workflow.StartsWith('-') => PreviewProfile(workflow, rest),
                 ["status", .. var rest] => _statuses.For(_working, _terminal).Run(rest),
                 ["eval", .. var rest] => await new EvalCommand(_sourceControl, _evals, EvalHere()).RunAsync(rest),
+                ["followup", "list"] => FollowUpsHere().List(null),
+                ["followup", "list", var followUp] => FollowUpsHere().List(followUp),
+                ["followup", "done", var followUp] => FollowUpsHere().Mark(followUp, FollowUpMarkKind.Done, ""),
+                ["followup", "done", var followUp, "--note", var note] => FollowUpsHere().Mark(followUp, FollowUpMarkKind.Done, note),
+                ["followup", "fail", var followUp] => FollowUpsHere().Mark(followUp, FollowUpMarkKind.Failed, ""),
+                ["followup", "fail", var followUp, "--note", var note] => FollowUpsHere().Mark(followUp, FollowUpMarkKind.Failed, note),
+                ["followup", "drop", var followUp] => FollowUpsHere().Mark(followUp, FollowUpMarkKind.Dropped, ""),
+                ["followup", "drop", var followUp, "--note", var note] => FollowUpsHere().Mark(followUp, FollowUpMarkKind.Dropped, note),
                 ["plan", "check"] => _planChecks.For(ArchiveHere().Root, Out).Run(),
                 ["plan", "address", var file] => PlanHere().GiveAddress(file),
                 ["plan", "finish", .. var plans] => PlanHere().Finish(plans),
@@ -556,6 +575,9 @@ public sealed class Program
 
     /// <summary>The plan commands, as run from the current folder.</summary>
     private PlanCheck PlanHere() => _planChecks.For(_working, Out);
+
+    private FollowUpCommand FollowUpsHere() => new(
+        _working, Out, _sourceControl, _followUps, _clock, Running(_build.Version, _data) is { } running ? new BuildWork(_landedWork, running) : null);
 
     private EvalWorld EvalHere() => new()
     {
@@ -1867,6 +1889,12 @@ public sealed class Program
         if (result.Fault is { } fault)
         {
             Out.WriteLine($"{fault}. To run the check again: salon retry {result.TaskId}");
+        }
+
+        if (result.Outcome == TaskOutcome.AwaitingGate && !result.Declined
+            && TaskState.Fold(ArchiveHere().Events(result.TaskId).ReadFrom(0).Events).FollowUp is { } left)
+        {
+            FollowUpCommand.Write(Out, left);
         }
 
         if (result.Outcome == TaskOutcome.Paused && !result.Declined)

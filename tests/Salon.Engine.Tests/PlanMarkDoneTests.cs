@@ -17,7 +17,7 @@ public class PlanMarkDoneTests
         repo.ConfigureUserName("test");
         repo.Write(Document, Text);
         repo.CommitPath(Document, "A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        TestPlanCalls.ApprovedBeforeFollowUps(repo, One);
         return repo;
     }
 

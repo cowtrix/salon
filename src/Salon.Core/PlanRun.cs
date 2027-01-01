@@ -2383,6 +2383,56 @@ public static class PlanSchedule
             && !onBranch.ChoicesBefore(step).Contains(step)
             && Met(state, onBranch, step, met));
 
+    /// <summary>
+    /// What is not done of all a step or part comes after: the steps, parts and choices of its plan as written, a split
+    /// step by its open parts, and the waits on other plans of these. What is done or given up is not followed, as
+    /// nothing waits on what it waited on.
+    /// </summary>
+    public static (IReadOnlyList<PlanStep> Steps, IReadOnlyList<After> Waits) StillBefore(PlanState state, PlanDocument onBranch, PlanStep step, Func<After, bool> met)
+    {
+        var steps = new List<PlanStep>();
+        var waits = new List<After>();
+        var seen = new HashSet<string>();
+        var next = new Stack<PlanStep>([step]);
+        while (next.TryPop(out var one))
+        {
+            waits.AddRange(one.After.Where(after => after.Thing != onBranch.Address && !met(after)));
+            if (one.Of is { } of && onBranch.Find(of) is { } whole)
+            {
+                next.Push(whole);
+            }
+
+            foreach (var on in onBranch.WaitsOn(one).Select(onBranch.Find).OfType<PlanStep>())
+            {
+                Follow(on);
+            }
+        }
+
+        return ([.. steps.OrderBy(before => before.Line)], [.. waits.Distinct()]);
+
+        void Follow(PlanStep on)
+        {
+            if (!seen.Add(on.Letter) || on.Dropped || Done(state, onBranch, on, met))
+            {
+                return;
+            }
+
+            if (onBranch.PartsOf(on.Letter) is { Count: > 0 } parts)
+            {
+                foreach (var part in parts)
+                {
+                    Follow(part);
+                }
+            }
+            else
+            {
+                steps.Add(on);
+            }
+
+            next.Push(on);
+        }
+    }
+
     // A choice further back is asked for again where it has changed since what was built after it.
     private static bool Met(PlanState state, PlanDocument onBranch, PlanStep step, Func<After, bool> met) =>
         onBranch.WaitsOn(step).All(letter => onBranch.Find(letter) is { } on && Done(state, onBranch, on, met))

@@ -19,7 +19,7 @@ public class PlanStepDropTests
         repo.ConfigureUserName("test");
         repo.Write(Document, text);
         repo.CommitPath(Document, "A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        TestPlanCalls.ApprovedBeforeFollowUps(repo, One);
         return repo;
     }
 
@@ -105,7 +105,8 @@ public class PlanStepDropTests
         Assert.Equal(("tst/pl-1", Tip(repo), head), (dropped.Branch, dropped.Commit, repo.Head()));
         var written = OnBranch(repo);
         Assert.Equal((true, false), (written.Find("a")!.Dropped, written.Find("a")!.Ticked));
-        Assert.Empty(Plans.Check(written));
+        // An older plan's step of the person's says nothing of how to tell, and the drop leaves no other problem.
+        Assert.All(Plans.Check(written), problem => Assert.Equal(PlanProblemCode.NoTell, problem.Code));
         Assert.Contains("f", Ready(repo));
         await ShowAsync(repo);
     }
@@ -131,7 +132,7 @@ public class PlanStepDropTests
 
         Assert.False(File.Exists(Path.Combine(repo.Root, Document)));
         var finished = File.ReadAllText(Path.Combine(repo.Root, PlanFiles.Finished(Document)));
-        Assert.Empty(Plans.Check(Plans.Read(One, finished)));
+        Assert.All(Plans.Check(Plans.Read(One, finished)), problem => Assert.Equal(PlanProblemCode.NoTell, problem.Code));
     }
 
     [Fact]

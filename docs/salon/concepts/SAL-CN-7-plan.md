@@ -158,6 +158,25 @@ needs either keeps its approval and waits for Resume.
 A trial of the work by the user is a `human` step after the gate that lands the work, never asked
 at the gate (SAL-CN-10, Rules).
 
+A `human` step or part that comes after the plan's last gate, and that no step, choice or plan
+waits on, is a **follow-up**. Salon works this out from the waits: there is no mark for it. A
+split step is none: each of its parts is judged by itself. An indented `- Tell:` item says how to
+tell good from bad, and for a measurement a `- Due:` item gives the days until it is due, a whole
+number from 0 to 3650; left out, it is due at once. The plan's check refuses a follow-up with no
+`Tell:` item (`NoTell`), a `Tell:` or `Due:` item on any other step (`BadTell`), another number
+of days (`BadDue`), and a wait on another plan's step that has `Tell:`, against the plan that has
+the wait (`WaitOnTell`). A plan approved before follow-ups keeps its `human` steps: the check
+does not refuse it, and a change to it is refused for want of `Tell:` only at a step that the
+change adds or rewrites.
+
+The landing of the last gate writes one record (SAL-CN-21) for each follow-up that has `Tell:`
+and is neither ticked nor dropped, and ticks the step. The tick says that the step was handed
+over to its record, not that the user did it. Records and ticks are in the landing's own
+commits, so a landing that is held or reverted leaves neither on the repository's branch, and
+one tried again writes the same records. Where the catalogue can give a record no address, as
+where its file cannot be read, the landing is held and stays approved. Where the step also comes
+after something not done, the record's text names it. Until the landing a follow-up is a step as any `human` step is.
+
 `salon plan done <step> [--note <text>]`, or the page's Complete step, marks a `human` step
 done. No agent has a tool for it. It is refused for a step that is not `human`, is dropped or
 ticked, or comes after something not done. A wait on another plan, a step of one or a task is
@@ -220,7 +239,9 @@ its failed steps apart from those left to the person, and a mended step is among
 ## Finished
 
 A plan whose every step and part is ticked or `dropped` is finished. A failed step is
-neither until it is marked done or dropped. Salon moves the
+neither until it is marked done or dropped. The landing of the last gate ticks a follow-up as
+it hands it to a record, so a plan with no other `human` step left is finished by that landing,
+whatever becomes of the record. Salon moves the
 document of a finished plan with an address to `docs/salon/plans/done/`, with its name kept,
 in a commit on the repository's branch, and still reads it there. It does so as soon as the
 plan has no step left and its work has landed: after the last gate's landing, after a

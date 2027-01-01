@@ -31,6 +31,7 @@ internal static class InsideStep
         ["validate" or "status" or "friction" or "measure" or "version", ..]
         or ["profile", "preview", ..]
         or ["plan", "check" or "show", ..]
+        or ["followup", "list", ..]
         or ["repos"]
         or ["reach", "devices"]
         // What the look tool starts: it serves made-up data.
@@ -38,7 +39,7 @@ internal static class InsideStep
 
     private static string Named(string[] line) => line switch
     {
-        ["desk" or "eval" or "feedback" or "plan" or "profile" or "reach" or "repos" or "specialist", var sub, ..] => $"{line[0]} {sub}",
+        ["desk" or "eval" or "feedback" or "followup" or "plan" or "profile" or "reach" or "repos" or "specialist", var sub, ..] => $"{line[0]} {sub}",
         [var command, ..] => command,
         [] => "with no command",
     };

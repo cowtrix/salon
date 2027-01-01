@@ -98,6 +98,13 @@ public enum PlanProblemCode
     UnwrittenWait,
     SharedFile,
     BadFiles,
+    /// <summary>A follow-up with no <c>Tell:</c> item.</summary>
+    NoTell,
+    /// <summary>A <c>Tell:</c> or <c>Due:</c> item on a step that is no follow-up.</summary>
+    BadTell,
+    BadDue,
+    /// <summary>A wait on another plan's step that has a <c>Tell:</c> item: no gate lands it.</summary>
+    WaitOnTell,
     NoAddress,
 }
 
@@ -272,6 +279,17 @@ public sealed record PlanDocument(Address Address, IReadOnlyList<PlanStep> Steps
 
     /// <summary>The letters of its own plan a step or part comes after, directly or through other steps.</summary>
     public IReadOnlySet<string> ComesAfter(PlanStep step) => Before(step).Letters;
+
+    /// <summary>
+    /// Whether a step or part is a follow-up, which the landing of the last gate hands to a record: the person's,
+    /// without parts, after that gate, and waited on by no step or choice of the plan.
+    /// </summary>
+    public bool IsFollowUp(PlanStep step) =>
+        LastGate is { } gate && HumanSteps.IsHuman(this, step) && step is { Gate: false, Choice: false, Dropped: false }
+        && (step.Of is null || Find(step.Of) is not { Dropped: true })
+        && PartsOf(step.Letter).Count == 0
+        && ComesAfter(step).Contains(gate.Letter)
+        && !Steps.Any(other => !other.Dropped && other.After.Any(after => after.Thing == Address && (after.Letter == step.Letter || (step.Of is not null && after.Letter == step.Of))));
 
     /// <summary>
     /// The letters a step or part waits on in its own plan, and the steps whose own waits are therefore its too,
@@ -1008,11 +1026,16 @@ public static partial class Plans
     /// <summary>
     /// What <see cref="Check"/> says of a plan as changed that it did not say before, told apart by code and letter.
     /// Both are held as of an approved plan: the change is to work under way, whose ticks settle what choices wait on.
+    /// A follow-up's want of <c>Tell:</c> is held against the steps the change adds or rewrites, and no others:
+    /// one written before may become a follow-up by a change of gates or waits alone.
     /// </summary>
     public static IReadOnlyList<PlanProblem> Brought(PlanDocument was, PlanDocument now)
     {
         var stood = Check(was with { Approved = true }).Select(p => (p.Code, p.Letter)).ToHashSet();
-        return [.. Check(now with { Approved = true }).Where(p => !stood.Contains((p.Code, p.Letter)))];
+        // Marked human, a step is new to the person though its words are not.
+        bool Rewritten(string letter) =>
+            was.Find(letter) is not { } before || before.Human != now.Find(letter)!.Human || !Same(before, now.Find(letter)!);
+        return [.. Check(now with { Approved = true }).Where(p => p.Code == PlanProblemCode.NoTell ? Rewritten(p.Letter!) : !stood.Contains((p.Code, p.Letter)))];
     }
 
     /// <summary>What one plan is refused for, by itself: what could not be read, and what its steps say that cannot hold.</summary>
@@ -1104,6 +1127,7 @@ public static partial class Plans
 
         CheckRedundantWaits(plan, problems);
         CheckChoices(plan, problems);
+        CheckFollowUps(plan, problems);
         return problems;
     }
 
@@ -1244,6 +1268,12 @@ public static partial class Plans
                         problems.Add(new(PlanProblemCode.DroppedStep, plan.Address, step.Letter, step.Line, gone.Choice
                             ? $"{Called(step)} comes after {after}, a choice on line {gone.Line} of {other.Address}, which is dropped."
                             : $"{Called(step)} comes after {after}, which is dropped.") { Others = [other.Address] });
+                    }
+                    // Put against the plan that has the wait, and in place of the refusal below: the step is a follow-up.
+                    else if (after.Letter is { } told && (other.Find(told) is { HasTellItem: true } || other.PartsOf(told).Any(part => part.HasTellItem)))
+                    {
+                        problems.Add(new(PlanProblemCode.WaitOnTell, plan.Address, step.Letter, step.Line,
+                            $"{Called(step)} comes after {after}, which has a `Tell:` item: a follow-up lands with no gate, and nothing waits on it.") { Others = [other.Address] });
                     }
                     else if ((after.Letter is null ? other.LastGate : other.GateCarrying(after.Letter)) is not { } gate)
                     {

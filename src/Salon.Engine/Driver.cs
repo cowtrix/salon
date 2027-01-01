@@ -2657,7 +2657,7 @@ public sealed class Driver
                 }
                 else if (Repo.IsAncestor(tip, Repo.Head()))
                 {
-                    RecordMergedOfNoPlan(new Merged { Into = into, Commit = Repo.Head() });
+                    RecordMergedByHand(into);
                 }
                 else if (Repo.UnderWay() is { } already)
                 {
@@ -2679,19 +2679,84 @@ public sealed class Driver
                 {
                     Squash(into, tip);
                 }
-                else if (Repo.Merge(tip, TaskMessage(CommitKind.Merge, $"into {into}")) is { } said)
-                {
-                    HoldNotMerged(into, said);
-                }
                 else
                 {
-                    RecordMergedOfNoPlan(new Merged { Into = into, Commit = Repo.Head() });
+                    MergeAsItStands(into, tip);
                 }
             }
-            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or IOException or UnauthorizedAccessException)
+            catch (Exception e) when (e is GitException or SourceControlException or SalonSetupException or CatalogueException or IOException or UnauthorizedAccessException)
             {
                 Append(new MergeHeld { Into = into, Reason = e.Message });
             }
+        }
+
+        /// <summary>
+        /// The record of the follow-up the task left; null where it left none. Its address is committed on the branch
+        /// that is checked out, so a head that the record is to go on top of is read after this.
+        /// </summary>
+        private FollowUpRecord? FollowUpToRecord()
+        {
+            if (State.FollowUp is not { } left || TaskAddress is not { } task)
+            {
+                return null;
+            }
+
+            var catalogue = driver._catalogues.For(Repo.MainRootFolder, task.Prefix);
+            return new FollowUpRecord
+            {
+                // Claimed, so that a merge tried again writes the same record and no second one.
+                Address = FollowUpRecords.Mint(catalogue, Repo, $"{taskId}/{Addresses.FollowUp}"),
+                Title = left.Title,
+                Follows = task,
+                Commits = [State.Head!],
+                Days = left.Days,
+                Try = left.Try,
+                Judge = left.Judge,
+            };
+        }
+
+        private string WithRecord(string commit, FollowUpRecord record) =>
+            Written(commit, FollowUpRecord.PathOf(record.Address), record.Write(), TaskMessage(CommitKind.Tick, $"{record.Address} left"));
+
+        /// <summary>Work that is on the branch already has no commit left to hold its record, which is then a commit of its own.</summary>
+        private void RecordMergedByHand(string into)
+        {
+            if (State.FollowUp is not null)
+            {
+                if (Repo.UnderWay() is { } already)
+                {
+                    Append(new MergeHeld { Into = into, Reason = $"The repository has {already} under way." });
+                    return;
+                }
+
+                var record = FollowUpToRecord();
+                var head = Repo.Head();
+                // The record is there where salon merged the work and was cut off before saying so.
+                if (record is not null && Repo.ReadFileAt(head, FollowUpRecord.PathOf(record.Address)) is null
+                    && Repo.FastForward(WithRecord(head, record)) is { } said)
+                {
+                    HoldNotMerged(into, said);
+                    return;
+                }
+            }
+
+            RecordMergedOfNoPlan(new Merged { Into = into, Commit = Repo.Head() });
+        }
+
+        /// <summary>The merge of a repository that lands with merge commits. The branch moves once, to the work and its record together.</summary>
+        private void MergeAsItStands(string into, string tip)
+        {
+            var message = TaskMessage(CommitKind.Merge, $"into {into}");
+            var said = FollowUpToRecord() is not { } record ? Repo.Merge(tip, message)
+                : Repo.MergeCommits(Repo.Head(), tip, message) is not { } merged ? "the two could not be merged."
+                : Repo.FastForward(WithRecord(merged, record));
+            if (said is not null)
+            {
+                HoldNotMerged(into, said);
+                return;
+            }
+
+            RecordMergedOfNoPlan(new Merged { Into = into, Commit = Repo.Head() });
         }
 
         /// <summary>A plan's own task is merged by <see cref="MergeIntoPlan"/>, and the board is not told of it.</summary>
@@ -2720,11 +2785,18 @@ public sealed class Driver
         /// </summary>
         private void Squash(string into, string tip)
         {
+            var record = FollowUpToRecord();
             var head = Repo.Head();
             if (Repo.MergeCommits(head, tip, TaskMessage(CommitKind.Merge, $"into {into}")) is not { } files)
             {
                 HoldNotMerged(into, "the two could not be merged.");
                 return;
+            }
+
+            // With its record, work with no change of its own still gives a commit: one that holds the record alone.
+            if (record is not null)
+            {
+                files = WithRecord(files, record);
             }
 
             if (Repo.PathsChanged(head, files).Count == 0)
@@ -3414,7 +3486,9 @@ public sealed class Driver
             var worktree = Repo.AddWorkingCopy(Path.Combine(WorktreeRoot, $"tick-{Guid.NewGuid():N}"[..13]), commit);
             try
             {
-                File.WriteAllText(Path.Combine(worktree.Folder, document), text);
+                var file = Path.Combine(worktree.Folder, document);
+                System.IO.Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+                File.WriteAllText(file, text);
                 return Repo.CommitFile(worktree, document, message);
             }
             finally
@@ -4589,6 +4663,7 @@ public sealed class Driver
                 scratch: scratch,
                 asking: Questions.OfferedTo(step, workflow),
                 planDocument: PlanDocumentIn(worktree),
+                followUps: LeaveFollowUp.OfferedTo(State),
                 fetched: State.Fetches.GetValueOrDefault(step.Id),
                 reported: State.FrictionReports.GetValueOrDefault((step.Id, action.Attempt)),
                 description: State.Description,

@@ -27,8 +27,11 @@ public sealed class OwnerNews(
     string dataFolder, string repository, string repositoryRoot, ISourceControl sourceControl, RepositoryReader reader, TimeProvider time,
     TaskArchiveFactory archives, ConversationHostFactory hosts, SpendingLimitFactory spending, PlanChanges changes, PlanBudgets budgets,
     PauseChecksFactory pauses, LandedWork landedWork, ProposalWaitsFactory waits, SpecialistObservations observations,
-    SampleDraws samples)
+    SampleDraws samples, FollowUpMarks followUps)
 {
+    // The follow-up records, as the commit last looked at holds them.
+    private (string Commit, IReadOnlyList<ReadFollowUp> Records)? _records;
+
     private readonly ConversationHost _host = hosts.For(provider: null);
     private readonly ProposalWaits _waits = waits.For(dataFolder, repository, repositoryRoot);
     private readonly PauseChecks _pauses = pauses.For(dataFolder, repositoryRoot);
@@ -856,6 +859,7 @@ public sealed class OwnerNews(
     /// which is told of it here, and from the Desk to the user. A failed step begins with the Desk, and goes this
     /// way on a plan that has landed too, but is held back while a proposal that mends it, or its task, is under way;
     /// a task that merged is recorded here as the mend of a failure that still stands, which ends the escalation.
+    /// A failed follow-up record is told to the Desk too, and its mend written into its file (see <see cref="PassRecords"/>).
     /// Gives what tells one state of the Desk's conversation from the next when
     /// the Desk is due a turn on what it was told here, and null when it is not. Tells each Specialist too what
     /// became of what it asked plans' owners for. What cannot be read is left for the next look, and takes no turn
@@ -873,6 +877,7 @@ public sealed class OwnerNews(
         Apart(() => PassSpecialistTasks(desk, due));
         Apart(TellRequests);
         Apart(() => PassPlans(desk, due));
+        Apart(() => PassRecords(desk));
         SpecialistsDue = [.. due.DistinctBy(specialist => specialist.Name)];
         if (!Directory.Exists(desk.Directory) || TaskLock.Driver(desk.Directory) is not null || _pauses.On(PauseSubject.Desk) is not null)
         {
@@ -999,6 +1004,59 @@ public sealed class OwnerNews(
                     {
                         Passed(log, escalation, Escalations.Desk, "", how);
                     }
+                }
+            }
+            catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)
+            {
+            }
+            catch (Exception e)
+            {
+                PassFault ??= e;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Tells the Desk of each failure of a follow-up record, once, and writes into the record the mend that merged into
+    /// the checked-out branch. The record waits on the person from the failure on, so nothing is passed on to them.
+    /// Nothing is told or written while a salon branch is checked out: what a record then says is not the repository's
+    /// branch's. A mend that cannot be committed is tried again at a later look.
+    /// </summary>
+    private void PassRecords(ConversationSettings desk)
+    {
+        var repository = Reading();
+        var head = repository.Head();
+        if (_records is not { } read || read.Commit != head)
+        {
+            _records = read = (head, FollowUpRecords.Read(repository, head).Records);
+        }
+
+        var failed = read.Records.Select(one => one.Record)
+            .Where(record => record.Standing is { } standing && record.MendOf(standing) is null)
+            .ToList();
+        // A checkout on no branch has none to commit a mend on, as one on a salon branch has not.
+        if (failed.Count == 0
+            || Git.CheckedOutBranch() is not { } branch
+            || Catalogue.IsOfAnAddress(failed[0].Address.Prefix, branch))
+        {
+            return;
+        }
+
+        foreach (var record in failed)
+        {
+            var failure = record.Standing!.Value;
+            try
+            {
+                var merged = _waits.MendsOfRecord(record.Address, branch, Heard)
+                    .FirstOrDefault(mend => mend.Commit is not null && mend.Of.Failure == failure);
+                var key = Escalations.RecordKey(record.Address, failure);
+                if (merged is not null)
+                {
+                    followUps.Mend(Git, record.Address, failure, merged.Task!, merged.Commit!);
+                }
+                else if (!Heard(desk.Directory).Told.ContainsKey(key))
+                {
+                    Tell(desk, key, Escalations.RecordDeskText(record));
                 }
             }
             catch (Exception e) when (e is JsonException or SourceControlException or IOException or UnauthorizedAccessException or SalonSetupException)

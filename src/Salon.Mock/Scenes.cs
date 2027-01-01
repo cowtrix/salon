@@ -163,7 +163,7 @@ public static class Scenes
         (new("quiet-task", "one quiet task", false), QuietTask),
         (new("transcript", "one task whose author has a long transcript: what it said, its tool calls, and calls of salon's tools in each state", false), LongTranscript),
         (new("looks", "one task whose author looked at pages with look: thumbnails of kept pictures, one of them since removed and one too large to keep", false), Looked),
-        (new("approval", "one task waiting at approve: its summary, with chosen pictures, one of them since removed", false), Approval),
+        (new("approval", "one task waiting at approve: its summary, with chosen pictures, one of them since removed, and the follow-up it leaves", false), Approval),
         (new("plan-approval", "one planning task waiting at approve: its summary, with the plan it wrote, too long to be read as one Markdown message", false), PlanApproval),
         (new("actions", "conversations of the Desk, a plan's owner and a Specialist with actions inside their messages: stacked, tall, far up, ended, one with no message, and a gate's three choices", false), Actions),
         (new("handovers", "a Desk's conversation after a hand-over, with the reply of its turn and its note, a plan owner's after one that failed, another's with one under way and a Specialist's with one that waits", false), Handovers),
@@ -229,6 +229,17 @@ public static class Scenes
                     ],
                 });
             world.LeftToYou("b", "c", "d", "e.2");
+            // Records of their own: one that is due and follows a task, and one not yet due that follows that plan.
+            world.AddRecord("demo", new FollowUpRecord
+            {
+                Address = new Address("DEM", "FU", 1), Title = "Watch the nightly import", Follows = new Address("DEM", "TK", 1),
+                Commits = ["3b9c41d0e7a2f5b8c6d1"], Try = "Read the log of the next few nightly imports.", Judge = "Good is a run with no row skipped.", Days = 2,
+            }, TimeSpan.FromDays(3));
+            world.AddRecord("demo", new FollowUpRecord
+            {
+                Address = new Address("DEM", "FU", 2), Title = "Measure how long the page takes to open", Follows = new Address("DEM", "PL", 3),
+                Try = "Open the page on a phone a week from now and time it.", Judge = "Good is under two seconds.", Days = 14,
+            }, TimeSpan.FromDays(1));
             world.Escalate(Escalations.FailureKey(second), "failed-c", Escalations.FailureText("DEM-PL-3c", Phone, second, [first]),
                 Escalations.User, "The note's field is hidden on a phone", step: "c");
 
@@ -1676,6 +1687,15 @@ public static class Scenes
                 task.Touch(implement, "src/Web/Settings.razor");
                 task.Touch(implement, "src/Web/Export.cs");
                 Look(task, implement, authors);
+                task.Record(new FollowUpLeft
+                {
+                    StepId = implement.Id,
+                    Attempt = 1,
+                    Title = "Watch the export of a large account",
+                    Try = "Export an account with more than ten thousand messages, three nights in a row.",
+                    Judge = "Good: each export ends within five minutes and holds every message.\nBad: it stops half way, or the file is short.",
+                    Days = 3,
+                });
                 task.Record(new ReportSent
                 {
                     StepId = implement.Id,

@@ -190,6 +190,72 @@ public sealed class PhoneNoticeTests : IDisposable
         Assert.Empty(Server().Due());
     }
 
+    private static readonly FollowUpRecord Recorded = new()
+    {
+        Address = new("TST", "FU", 1), Title = "Watch the import", Follows = new("TST", "TK", 1),
+        Try = "Read the log.", Judge = "No row is skipped.", Days = 14,
+    };
+
+    [Fact]
+    public void A_follow_up_record_is_told_once_it_comes_due_with_no_file_written()
+    {
+        var clock = new HandTime { From = DateTimeOffset.UtcNow };
+        CommitRecord(Recorded.Write());
+        using var tasks = Watching(clock);
+        var feed = new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
+        var server = new PhoneNotices(feed, tasks, Kept, new WebPush(_home, Reach, TimeProvider.System, _service), NullLogger<PhoneNotices>.Instance);
+        tasks.Refresh();
+        feed.Refresh();
+        Assert.Empty(server.Due());
+
+        clock.Advance(TimeSpan.FromDays(15));
+        var told = 0;
+        tasks.Changed += () => told++;
+        tasks.Refresh();
+        feed.Refresh();
+
+        Assert.Equal("Follow-up", Read(Assert.Single(server.Due())).Title);
+        Assert.Equal(1, told);
+    }
+
+    [Fact]
+    public void A_due_record_that_cannot_be_read_for_a_while_is_not_told_again()
+    {
+        var clock = new HandTime { From = DateTimeOffset.UtcNow };
+        CommitRecord(Recorded.Write());
+        using var tasks = Watching(clock);
+        var feed = new DeskFeed(tasks, _home, NullLogger<DeskFeed>.Instance, TimeProvider.System, TestEngine.Of<CommitHistoryReader>(_repo.Source));
+        var server = new PhoneNotices(feed, tasks, Kept, new WebPush(_home, Reach, TimeProvider.System, _service), NullLogger<PhoneNotices>.Instance);
+        IReadOnlyList<string> Looked()
+        {
+            tasks.Refresh();
+            feed.Refresh();
+            return server.Due();
+        }
+
+        Assert.Empty(Looked());
+        clock.Advance(TimeSpan.FromDays(15));
+        Assert.Single(Looked());
+        CommitRecord("Not a record.\n");
+        Assert.Empty(Looked());
+        CommitRecord(Recorded.Write());
+
+        Assert.Empty(Looked());
+    }
+
+    private void CommitRecord(string text)
+    {
+        var path = FollowUpRecord.PathOf(Recorded.Address);
+        _repo.Write(path, text);
+        _repo.CommitPath(path, "The record");
+    }
+
+    private FolderTaskFeed Watching(TimeProvider clock) => new(
+            new FixedRepositories(new ListedRepository(Key, _repo.Root)), NullLogger<FolderTaskFeed>.Instance, _repo.Source,
+            TestEngine.Of<OutsideMet>(_repo.Source), TestEngine.Of<PlanActivityReading>(_repo.Source), clock, _home,
+            TestEngine.Of<SpendingLimitFactory>(_repo.Source), data => new PauseFile(data), data => new MergeQueueFile(data),
+            TestEngine.Of<ReadingRepositoryFactory>(_repo.Source), TestEngine.Of<TaskRecordsFactory>(_repo.Source), _repo.Source.ArchiveAt, null, Directory.Exists);
+
     [Fact]
     public void A_record_of_the_earlier_form_is_begun_again_and_sends_nothing_that_waits()
     {

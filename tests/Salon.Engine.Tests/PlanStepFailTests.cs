@@ -19,7 +19,7 @@ public class PlanStepFailTests
         repo.ConfigureUserName("test");
         repo.Write(Document, text);
         repo.CommitPath(Document, "A plan");
-        PlanApprovals.Approve(repo.Root, repo.Source, One, 1000, ["src/**", "tests/**"], TimeProvider.System);
+        TestPlanCalls.ApprovedBeforeFollowUps(repo, One);
         return repo;
     }
 

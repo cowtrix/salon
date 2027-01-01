@@ -349,6 +349,8 @@ page.
   task's description, the size of the change, the latest verdicts, what is unsettled and the
   pictures agents chose. An empty part is left out, except review and checks, which say
   that none ran. A decided gate shows the decision instead.
+- The follow-up a task leaves is in the Step tab of its waiting gate, below the summary and
+  above the checks. It is no part of the summary and is in no other tab.
 - A planning task's summary opens with one line of verdicts, checks and the number unsettled,
   then the plan document, open and whole in the page's own scroll: no preview, fold or scroll
   box. The other parts follow it.

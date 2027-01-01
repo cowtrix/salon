@@ -829,7 +829,7 @@
     };
 
     /// <summary>What a follow-up follows, its text, and the moves, failures, mend and build line of the step or part it was made from.</summary>
-    private RenderFragment FollowUpSaid(WorldNode node, FollowUp followUp) => __builder =>
+    private RenderFragment FollowUpSaid(WorldNode node, FollowUp followUp) => followUp.Record is { } record ? RecordSaid(node, followUp, record) : __builder =>
     {
         var from = Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address == followUp.Follows);
         var planNode = WorldView.PlanNodeId(node.Repository ?? "", followUp.Follows);
@@ -858,6 +858,87 @@
         {
             <PlanCommands @key="@($"follow-up {node.Id}")" Moves="Parts.Moves" Plan="from" Held="Session.World.Find(planNode)?.PausedBy is not null" State="MovesOn(planNode)" Step="@followUp.Letter" From="@node.Id"
                           TaskName="id => Session.World.Find(WorldView.TaskNodeId(from.Repository, id))?.Address is { Length: > 0 } address ? address : id" />
+        }
+    };
+
+    /// <summary>A follow-up record: what it follows, when it is due, what it asks, what failed, and its marks.</summary>
+    private RenderFragment RecordSaid(WorldNode node, FollowUp followUp, FollowUpRecord record) => __builder =>
+    {
+        var follows = followUp.Follows.ToString();
+        var followed = Session.World.Find(WorldView.PlanNodeId(node.Repository ?? "", followUp.Follows))
+            ?? Session.World.Nodes.FirstOrDefault(one => one.Repository == node.Repository && one.Address == follows);
+        <dl class="facts">
+            <div>
+                <dt>Follows</dt>
+                <dd>
+                    @if (followed is not null)
+                    {
+                        <button type="button" class="as-link follows" @onclick="() => Session.Select(followed.Id)">@(followed.Kind == NodeKind.Plan ? PlanTitle(followed) : follows)</button>
+                    }
+                    else
+                    {
+                        @follows
+                    }
+                </dd>
+            </div>
+            @if (followUp.State == FollowUpState.NotYetDue && followUp.Due is { } due)
+            {
+                <div><dt>Due</dt><dd>@Format.Day(due)</dd></div>
+            }
+            @if (record.Commits.Count > 0)
+            {
+                <div><dt>Commits</dt><dd>@string.Join(", ", record.Commits.Select(one => one[..Math.Min(12, one.Length)]))</dd></div>
+            }
+        </dl>
+
+        <section class="step-text" aria-label="What to try or measure">
+            <h3>What to try or measure</h3>
+            <LongText @key='(node.Id, "try")' Title="What to try or measure" Text="@record.Try" Repository="@node.Repository" />
+        </section>
+        <section class="step-text" aria-label="How to tell good from bad">
+            <h3>How to tell good from bad</h3>
+            <LongText @key='(node.Id, "judge")' Title="How to tell good from bad" Text="@record.Judge" Repository="@node.Repository" />
+        </section>
+
+        @if (followUp.Build is { } holding)
+        {
+            <p class="@(holding.Holds ? "step-build" : "step-build missing")">@holding.Said</p>
+        }
+
+        @if (followUp.Failures.Count > 0)
+        {
+            <section class="step-failures" aria-label="Failures">
+                @if (followUp.Mend is { } mend)
+                {
+                    var task = Session.World.Find(WorldView.TaskNodeId(node.Repository ?? "", mend.Task))?.Address is { Length: > 0 } address ? address : mend.Task;
+                    <h3 class="mended">Mended, try again</h3>
+                    <p class="step-mend">Task @task · commit @mend.Commit[..Math.Min(12, mend.Commit.Length)]</p>
+                }
+                else
+                {
+                    <h3>Failed</h3>
+                }
+                @foreach (var failure in followUp.Failures.Reverse())
+                {
+                    <p class="failure-note">@failure.Note</p>
+                    <p class="muted">@(failure.By.Length > 0 ? $"{failure.By} · " : "")@Format.Day(failure.At)</p>
+                }
+                @if (followUp.Line.Length > 0)
+                {
+                    <p class="muted">Desk: @followUp.Line</p>
+                }
+            </section>
+        }
+
+        @if (followUp.Mending is { } mending && Session.World.Find(WorldView.TaskNodeId(node.Repository ?? "", mending)) is { } mender)
+        {
+            <h3>Mends <span class="count">1</span></h3>
+            @TaskList([mender])
+        }
+
+        @if (Parts.Moves is { } moves)
+        {
+            <FollowUpCommands @key="@($"record {node.Id}")" Moves="moves" Repository="@(node.Repository ?? "")" Record="record.Address" Failed="record.Failing" State="MovesOn(node.Id)" />
         }
     };
 
