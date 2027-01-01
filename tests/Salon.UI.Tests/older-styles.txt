@@ -271,9 +271,6 @@
 .gate-follow-up .follow-up-title { margin: 0.2rem 0 }
 .gate-follow-up h3 { margin: 0.9rem 0 0.2rem }
 .gate-follow-up h4 { margin: 0.6rem 0 0.2rem }
-.grant-comparison th, .grant-comparison td { padding: 0.1rem 0 }
-.grant-comparison th, .grant-comparison td { padding: 0.25rem 0.4rem }
-.grant-comparison tr { padding: 0.4rem 0 }
 .grant-same > summary { margin: 0.25rem 0 }
 .grant-withdrawn { margin: 0.25rem 0 }
 .grant-withdrawn { padding-left: 1.2rem }

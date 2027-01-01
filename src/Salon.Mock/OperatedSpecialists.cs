@@ -32,8 +32,16 @@ internal static class OperatedSpecialists
         var dormant = Defined("Dormant", 200_000, "light");
         Add(world, dormant, SpecialistPhase.Inactive, held => held.Meanwhile = _ => held.Committed = Defined("Dormant", 300_000, "light"));
 
-        // Accepted with a narrower cap and fewer workflows than are committed: the cap is already reduced, the rest waits.
+        // Accepted with a narrower cap and fewer workflows than are committed: the cap is already reduced, the rest waits,
+        // as does a goal too long to show where it stands.
         var mixed = Defined("Mixed", 150_000, "light", "reviewed");
+        mixed = mixed with
+        {
+            Definition = mixed.Definition with
+            {
+                Goal = "Mixed keep the documents true to what salon does.\n\nEach page of the manual says what the code does now, and a change that makes a page wrong is followed by one that mends it.",
+            },
+        };
         Add(world, mixed, SpecialistPhase.Active, held =>
         {
             held.Active = true;

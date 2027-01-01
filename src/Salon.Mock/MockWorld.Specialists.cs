@@ -278,7 +278,7 @@ public sealed partial class MockWorld
                 Phase = held.Phase,
                 Why = held.Phase switch
                 {
-                    SpecialistPhase.Inactive => "Not activated on this machine. It takes no turn, dispatches nothing and spends nothing.",
+                    SpecialistPhase.Inactive => "Not Activated - will do nothing until you accept the pending definition.",
                     SpecialistPhase.Paused => "Paused. It takes no new turn and dispatches nothing. Its tasks stop at their next safe point.",
                     SpecialistPhase.Archived => "Archived on this machine. It takes no turn and dispatches nothing.",
                     SpecialistPhase.NotHolding => held.Standing.CannotRun()!,

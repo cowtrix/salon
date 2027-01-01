@@ -1284,7 +1284,7 @@ public static class Scenes
         world.Play(world.AddTask("demo", MockWorkflows.Reviewed, Want(10), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(2)));
         AddOperated(world, new SpecialistPicture("Dormant", SpecialistPhase.Inactive)
         {
-            Why = "Not activated on this machine. It takes no turn, dispatches nothing and spends nothing.",
+            Why = "Not Activated - will do nothing until you accept the pending definition.",
             Goal = "Invoices are archived each month.",
         }, held => (held.Active, held.Accepted) = (false, null));
         AddOperated(world, new SpecialistPicture("Resting", SpecialistPhase.Paused)

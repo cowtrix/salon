@@ -326,10 +326,10 @@ When adopting Callistemon.Blazor's configurable layout on desktop:
 - A Specialist's difference stands open wherever it has one and is not archived: the rows
   that differ, the rows that are the same behind a count, and what was withdrawn already. A
   declined one stays, marked "Declined". It is replaced only when the column is opened again
-  or after an act, so that what is read is what the buttons send. The rows are a table of the
-  field, what is accepted here and what is committed now. In a window 640 pixels wide or
-  narrower each field is a block instead, with each value under its column's name, so that
-  it is read whole without scrolling sideways. This goes by the width and not by the device.
+  or after an act, so that what is read is what the buttons send. At every width each field
+  is a block headed by its name, with "Current" and then "Proposed", one below the other; a
+  field that is the same shows its one value. With nothing accepted yet, only the proposed
+  values are shown. A long value shows its first line and opens whole.
 - A plan's move is answered in parts, below the toolbar, on the plan and on the step it was
   made from: a verdict, facts and warnings. Warnings and what to do next are
   never folded. An approval's answer has no facts, since the column holds the

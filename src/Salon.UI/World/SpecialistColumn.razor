@@ -59,12 +59,12 @@
             <p class="muted grant-declined">Declined</p>
         }
 
-        @Compared(rows.Where(row => row.Waits), drawn.Active)
+        @Compared(rows.Where(row => row.Waits), drawn.Active, difference.From is not null)
         @if (same.Count > 0)
         {
             <details class="grant-same">
                 <summary>@same.Count the same</summary>
-                @Compared(same, drawn.Active)
+                @Compared(same, drawn.Active, difference.From is not null)
             </details>
         }
 
@@ -252,24 +252,35 @@
         return outcome;
     }
 
-    // On a narrow window the stylesheet draws the cells as blocks, each value under data-label. The roles keep what a
-    // screen reader is told of the table then.
-    private RenderFragment Compared(IEnumerable<GrantRow> rows, bool active) => __builder =>
+    private RenderFragment Compared(IEnumerable<GrantRow> rows, bool active, bool accepted) => __builder =>
     {
-        <table class="grant-comparison" role="table">
-            <thead role="rowgroup">
-                <tr role="row"><th scope="col" role="columnheader">Field</th><th scope="col" role="columnheader">Accepted here</th><th scope="col" role="columnheader">Committed now</th></tr>
-            </thead>
-            <tbody role="rowgroup">
-                @foreach (var row in rows)
+        @foreach (var row in rows)
+        {
+            <div @key="row.Field" class="grant-field @(row.Waits && active ? "waits" : "")">
+                <h4>
+                    @row.Field
+                    @if (row.Waits && active)
+                    {
+                        <span class="grant-mark">@(" (waits for you)")</span>
+                    }
+                </h4>
+                @if (row.Waits)
                 {
-                    <tr @key="row.Field" role="row" class="@(row.Waits && active ? "waits" : "")">
-                        <th scope="row" role="rowheader">@row.Field</th>
-                        <td role="cell" data-label="Accepted here">@row.Accepted</td>
-                        <td role="cell" data-label="Committed now">@row.Committed@(row.Waits && active ? " (waits for you)" : "")</td>
-                    </tr>
+                    <dl>
+                        @if (accepted)
+                        {
+                            <dt>Current</dt>
+                            <dd><LongText Text="@row.Accepted" Title="@($"Current {row.Field.ToLowerInvariant()}")" Repository="@Repository" /></dd>
+                        }
+                        <dt>Proposed</dt>
+                        <dd><LongText Text="@row.Committed" Title="@($"Proposed {row.Field.ToLowerInvariant()}")" Repository="@Repository" /></dd>
+                    </dl>
                 }
-            </tbody>
-        </table>
+                else
+                {
+                    <LongText Text="@row.Committed" Title="@row.Field" Repository="@Repository" />
+                }
+            </div>
+        }
     };
 }

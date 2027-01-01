@@ -135,11 +135,13 @@
     cannot be read, the difference and the questions that wait. Where it cannot run, the
     banner says why once.
   - *Definition and Activate.* An inactive Specialist shows its committed definition and cap
-    (`SpecialistComparison`). Activate acts on the difference shown. If the definition
+    (`SpecialistComparison`), a block for each field. With nothing accepted, each shows its
+    proposed value alone. Activate acts on the difference shown. If the definition
     changed meanwhile, the refusal is shown and the difference is drawn again.
-  - *Local grant.* An active one with something waiting shows what is accepted here against
-    what is committed now, the rows that wait marked and those that are the same folded
-    behind their count. Confirm and Decline act on that difference; a declined one stays,
+  - *Local grant.* An active one with something waiting shows, field by field, the current
+    value above the proposed one, the fields that wait marked and those that are the same
+    folded behind their count. A long value shows its first line and opens whole
+    (`LongText`). Confirm and Decline act on that difference; a declined one stays,
     marked "Declined", and may still be confirmed. In a mixed change, "Withdrawn already"
     lists what the definition has cut from what was accepted (field, what was accepted, what
     holds now); that already holds here. The list is kept in the activation

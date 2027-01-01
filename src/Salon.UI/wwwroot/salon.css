@@ -474,17 +474,14 @@ html[data-measuring] * { pointer-events: auto !important; }
 .feedback-changed .banner { margin: 0; }
 /* Takes no gap while empty, and stays shown, so that it is still announced. */
 .feedback-changed:empty { margin-top: -0.4rem; }
-.grant-comparison { border-collapse: collapse; table-layout: fixed; width: 100%; }
-.grant-comparison th, .grant-comparison td { overflow-wrap: anywhere; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
-.grant-comparison tr.waits td { font-weight: var(--weight-strong); }
-/* Three columns are too narrow to read there, so each field is a list and each value carries its column's name. */
-@media (max-width: 640px) {
-    .grant-comparison, .grant-comparison tbody, .grant-comparison tr, .grant-comparison th, .grant-comparison td { display: block; }
-    .grant-comparison thead { clip-path: inset(50%); height: 1px; overflow: hidden; position: absolute; width: 1px; }
-    .grant-comparison tr { border-bottom: 1px solid var(--line); padding: 0.4rem 0; }
-    .grant-comparison th, .grant-comparison td { border: 0; padding: 0.1rem 0; }
-    .grant-comparison td::before { color: var(--muted); content: attr(data-label) ": "; font-weight: var(--weight-plain); }
-}
+.grant-field { border-bottom: 1px solid var(--line); overflow-wrap: anywhere; padding: var(--space-2) 0; }
+.grant-field h4 { font-size: var(--size-small); font-weight: var(--weight-strong); margin: 0 0 var(--space-1); }
+.grant-field dl { display: grid; gap: var(--space-1); grid-template-columns: minmax(0, 1fr); margin: 0; }
+.grant-field dt { color: var(--muted); font-size: var(--size-label); }
+.grant-field dt ~ dt { margin-top: var(--space-1); }
+.grant-field dd { margin: 0; }
+.grant-field.waits dd { font-weight: var(--weight-strong); }
+.grant-mark { color: var(--muted); font-weight: var(--weight-plain); }
 .specialist-listeners, .listener-promotion, .specialist-preview { list-style: none; margin: 0; padding: 0; }
 .grant-same > summary { cursor: pointer; margin: 0.25rem 0; }
 .specialist-listeners li { margin-bottom: 0.8rem; overflow-wrap: anywhere; }

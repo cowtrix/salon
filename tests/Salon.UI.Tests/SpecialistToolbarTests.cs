@@ -101,15 +101,51 @@ public sealed class SpecialistToolbarTests : PlaneContext
         var column = Column("mixed");
 
         Assert.Equal("Local grant", column.Find(".specialist-difference h3").TextContent);
-        var waiting = column.FindAll(".specialist-difference > table tr.waits");
+        var waiting = column.FindAll(".specialist-difference > .grant-field");
         Assert.NotEmpty(waiting);
-        Assert.All(waiting, row => Assert.Contains("waits for you", row.TextContent));
+        Assert.All(waiting, field => Assert.Contains("waits for you", field.TextContent));
+        Assert.Equal(["Current: light", "Proposed: light, reviewed"], Values(Field(column, "Workflows")));
         var same = column.Find(".grant-same");
-        Assert.Equal($"{same.QuerySelectorAll("tbody tr").Length} the same", same.QuerySelector("summary")!.TextContent);
+        var unchanged = same.QuerySelectorAll(".grant-field");
+        Assert.Equal($"{unchanged.Length} the same", same.QuerySelector("summary")!.TextContent);
+        // One value, once, under no label.
+        Assert.Empty(same.QuerySelectorAll("dt"));
+        Assert.Single(Field(column, "Territory").QuerySelectorAll(".markdown"));
         Assert.Contains("Cap: 300,000 tokens, now 150,000 tokens", column.Find(".grant-withdrawn").TextContent);
         // Said to a paired device alone.
         Assert.Empty(column.FindAll(".at-machine"));
     }
+
+    [Fact]
+    public void With_nothing_accepted_only_the_proposed_values_are_shown()
+    {
+        var column = Column("dormant");
+
+        Assert.All(column.FindAll(".grant-field"), field => Assert.Equal("Proposed", Assert.Single(field.QuerySelectorAll("dt")).TextContent));
+        // A proposed value that is "None" is still shown.
+        Assert.Equal(["Proposed: None"], Values(Field(column, "Rights")));
+    }
+
+    [Fact]
+    public void A_long_goal_shows_its_first_line_and_opens_whole_and_stays_open_as_the_feed_reports_a_change()
+    {
+        var column = Column("mixed");
+        var preview = column.Find("[aria-label^='Proposed goal:']");
+        Assert.Equal("Mixed keep the documents true to what salon does.", preview.QuerySelector(".first-line")!.TextContent);
+
+        preview.Click();
+        column.Render(p => p.Add(x => x.Picture, Picture("mixed") with { Turning = true }));
+
+        var dialog = column.Find("[role=dialog]");
+        Assert.Equal("Proposed goal", dialog.GetAttribute("aria-label"));
+        Assert.Contains("followed by one that mends it", dialog.TextContent);
+    }
+
+    private static IElement Field(IRenderedComponent<SpecialistColumn> column, string name) =>
+        column.FindAll(".grant-field").Single(f => f.QuerySelector("h4")!.TextContent.Trim().StartsWith(name, StringComparison.Ordinal));
+
+    private static string[] Values(IElement field) =>
+        [.. field.QuerySelectorAll("dt").Zip(field.QuerySelectorAll("dd"), (label, value) => $"{label.TextContent}: {value.TextContent.Trim()}")];
 
     [Fact]
     public void Confirm_sends_the_difference_that_is_drawn_and_then_nothing_waits()
