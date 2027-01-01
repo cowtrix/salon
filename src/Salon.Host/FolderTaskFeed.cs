@@ -299,7 +299,7 @@ public sealed class FolderTaskFeed : BackgroundService, ITaskFeed
 
     public Task<LandingDiff?> LandingDiffAsync(string repository, Address plan, PlanLanding landing) =>
         _snapshot.Repositories.FirstOrDefault(r => r.Key == repository) is { Path: var path }
-            ? Task.Run(() => Quietly(() => PlanLandings.ReadDiff(new PlanLog(path, plan), landing)))
+            ? Task.Run(() => Quietly(() => PlanLandings.ReadDiff(PlanLandings.Open(path, _sourceControl), new PlanLog(path, plan), landing)))
             : Task.FromResult<LandingDiff?>(null);
 
     public Task<WrittenPlan?> PlanAsync(string repository, string taskId) =>

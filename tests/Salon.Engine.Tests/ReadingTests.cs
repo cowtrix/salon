@@ -187,7 +187,7 @@ public class TaskArchiveTests
         TaskView.Build(taskId, archive.Workflow(taskId), archive.Events(taskId).ReadFrom(0).Events);
 
     /// <summary>The simulation's diff lacks the <c>diff --git</c> line that starts each file in git's, so this puts it back.</summary>
-    private sealed class GitShaped(ISourceControl inner) : ISourceControl
+    internal sealed class GitShaped(ISourceControl inner) : ISourceControl
     {
         public IReadOnlyList<string> RepositoryVariables => inner.RepositoryVariables;
 

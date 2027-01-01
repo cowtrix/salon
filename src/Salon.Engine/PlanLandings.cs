@@ -32,11 +32,8 @@ public sealed class PlanLandings(
     public static IRepository Open(string folder, ISourceControl sourceControl) =>
         SourceRepositories.OpenOrThrow(sourceControl, folder);
 
-    /// <summary>The difference a landing shows, in the plan's folder.</summary>
+    /// <summary>The file in the plan's folder that holds the difference a landing shows, for <c>salon plan show</c> to name.</summary>
     public static string DiffOf(PlanLog log, string gate) => Path.Combine(log.Directory, $"landing-{gate}.diff");
-
-    /// <summary>Holds the commit <see cref="DiffOf"/> was written for, and only once it was written whole.</summary>
-    private static string CommitOfDiff(PlanLog log, string gate) => Path.Combine(log.Directory, $"landing-{gate}.commit");
 
     /// <summary>
     /// Records that the person approves the landing that waits, takes a place in the repository's branch's queue, and
@@ -784,11 +781,7 @@ public sealed class PlanLandings(
                 return false;
             }
 
-            // What an earlier landing at the gate left must not be taken for this one's where the writing fails.
-            File.Delete(CommitOfDiff(log, landing.Gate));
-            File.Delete(DiffOf(log, landing.Gate));
             repository.WriteDiff(holds, landing.Commit, DiffOf(log, landing.Gate));
-            File.WriteAllText(CommitOfDiff(log, landing.Gate), landing.Commit);
             return true;
         }
         catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException)
@@ -798,25 +791,25 @@ public sealed class PlanLandings(
     }
 
     /// <summary>
-    /// What <see cref="WriteDiff"/> wrote for the landing: its size, counted on the whole text, and the text as
-    /// <see cref="TaskArchive.Change"/> cuts one. Null where the log waits on no such landing, or the file cannot be read
-    /// or was not written for the landing's commit.
+    /// The difference a landing shows, read from the repository: its size, counted on the whole text, and the text as
+    /// <see cref="TaskArchive.Change"/> cuts one. Null where the log has no such landing, shown or approved, or the
+    /// difference cannot be read.
     /// </summary>
-    internal static LandingDiff? ReadDiff(PlanLog log, PlanLanding landing)
+    internal static LandingDiff? ReadDiff(IRepository repository, PlanLog log, PlanLanding landing)
     {
         try
         {
-            // The file is the gate's, and an earlier landing's stays until this one's is written.
-            if (log.State().Landing != landing || File.ReadAllText(CommitOfDiff(log, landing.Gate)) != landing.Commit)
+            var state = log.State();
+            if ((state.Landing != landing && state.Approving != landing) || state.Holds is not { } holds
+                || repository.ReadDiff(holds, landing.Commit) is not { } whole)
             {
                 return null;
             }
 
-            var whole = File.ReadAllText(DiffOf(log, landing.Gate));
             return new LandingDiff(ChangeSize.Of(whole), TaskArchive.Cut(whole));
         }
         // Json gives NotSupportedException for a line that names no kind of event.
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception e) when (e is SourceControlException or IOException or UnauthorizedAccessException or JsonException or NotSupportedException)
         {
             return null;
         }

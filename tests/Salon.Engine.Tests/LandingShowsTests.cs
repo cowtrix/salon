@@ -43,26 +43,82 @@ public sealed class LandingShowsTests
     }
 
     [Fact]
+    public void A_merged_step_the_gate_does_not_wait_on_is_shown_there_and_not_again_at_the_next_gate()
+    {
+        using var repo = Approved();
+        var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        var from = repo.Head();
+        Save(repo, "hand", "TST-TK-3");
+
+        // Gate b waits on a alone. c is merged on the plan's branch too, and d is ticked by a task of no plan.
+        Ran(repo, "one", "TST-TK-1", "a");
+        Ran(repo, "two", "TST-TK-2", "c");
+        var landed = Ticked(repo, repo.Show(Branch, Document), "d", "TST-TK-3");
+
+        Assert.Equal(["TST-PL-1a TST-TK-1", "TST-PL-1c TST-TK-2", "TST-PL-1d TST-TK-3"], Shown(repository, repo, "b", landed));
+
+        Record(repo, new LandingMerged { Gate = "b", Commit = landed, From = from });
+        Ran(repo, "three", "TST-TK-4", "d");
+
+        Assert.Equal(["TST-PL-1d TST-TK-4"], Shown(repository, repo, "e", landed));
+    }
+
+    [Fact]
+    public void A_step_merged_after_the_landings_commit_is_not_shown_at_that_landing()
+    {
+        using var repo = Approved();
+        var repository = repo.Source.Open(repo.Root, new("test", "test@localhost"));
+        Ran(repo, "one", "TST-TK-1", "a");
+        var shown = Ticked(repo, repo.Show(Branch, Document), "a", "TST-TK-1");
+        var later = repo.MakeCommit(Branch, new Dictionary<string, string?> { ["src/later.txt"] = "later\n" }, "Later");
+        repo.MoveBranch(Branch, later);
+        Record(repo, new TaskDispatched { TaskId = "late", Address = "TST-TK-2", Steps = ["c"] });
+        Record(repo, new TaskMerged { TaskId = "late", Commit = later });
+
+        // The checks that began before the merge end after it.
+        Assert.Equal(["TST-PL-1a TST-TK-1"], Shown(repository, repo, "b", shown));
+    }
+
+    [Fact]
     public void A_diff_that_cannot_be_read_gives_none_and_a_long_one_is_counted_whole_and_cut()
     {
         using var repo = Approved();
+        var repository = new TaskArchiveTests.GitShaped(repo.Source).Open(repo.Root, new("test", "test@localhost"));
         var log = new PlanLog(repo.Root, One);
         const int Lines = 60_000;
-        var landing = Waits(repo, "one\n");
+        var landing = Waits(repo, string.Concat(Enumerable.Repeat("line\n", Lines)));
 
-        Assert.Null(PlanLandings.ReadDiff(log, landing));
-
-        var whole = Written(repo, Lines);
-        var diff = PlanLandings.ReadDiff(log, landing)!;
+        var diff = PlanLandings.ReadDiff(repository, log, landing)!;
 
         Assert.Equal(new ChangeSize(1, Lines, 0), diff.Size);
+        var whole = repository.ReadDiff(repo.Head(), landing.Commit)!;
         Assert.EndsWith($"\n[{whole.Length - TaskArchive.ChangeLimit} more characters removed]\n", diff.Text);
         Assert.True(diff.Text.Length < TaskArchive.ChangeLimit + 100);
 
-        // The gate is shown at a later commit, and the server ends before that one's diff is written.
-        var later = Waits(repo, "two\n");
+        // The repository has no such commit to take the difference of.
+        var unknown = new PlanLanding("b", new string('0', 40));
+        Record(repo, new LandingChecked { Gate = unknown.Gate, Commit = unknown.Commit });
 
-        Assert.Null(PlanLandings.ReadDiff(log, later));
+        Assert.Null(PlanLandings.ReadDiff(repository, log, unknown));
+    }
+
+    [Fact]
+    public void The_size_is_read_for_an_approved_landing_after_a_taking_in()
+    {
+        using var repo = Approved();
+        var repository = new TaskArchiveTests.GitShaped(repo.Source).Open(repo.Root, new("test", "test@localhost"));
+        var landing = Waits(repo, "one\n");
+        Record(repo, new LandingApproved { Gate = landing.Gate, Commit = landing.Commit, By = "test" });
+        repo.Write("src/other.txt", "other\n");
+        repo.CommitPath("src/other.txt", "Other work");
+        var taken = repo.MakeMerge(Branch, repo.Head(), new Dictionary<string, string?>(), "Take in");
+        repo.MoveBranch(Branch, taken);
+        Record(repo, new BranchTookIn { From = repo.Head(), Commit = taken });
+
+        var diff = PlanLandings.ReadDiff(repository, new PlanLog(repo.Root, One), landing with { Commit = taken })!;
+
+        // What was taken in is not part of what the landing brings.
+        Assert.Equal(new ChangeSize(1, 1, 0), diff.Size);
     }
 
     /// <summary>
@@ -76,9 +132,8 @@ public sealed class LandingShowsTests
         using var data = new TempFolder();
         Ran(repo, "two", "TST-TK-4", "a");
         var landing = Waits(repo, "one\ntwo\n");
-        Written(repo, 2);
         var feed = new FolderTaskFeed(
-            new FixedRepositories(new ListedRepository("sim", repo.Root)), NullLogger<FolderTaskFeed>.Instance, repo.Source,
+            new FixedRepositories(new ListedRepository("sim", repo.Root)), NullLogger<FolderTaskFeed>.Instance, new TaskArchiveTests.GitShaped(repo.Source),
             TestEngine.Of<OutsideMet>(repo.Source), TestEngine.Of<PlanActivityReading>(repo.Source), TimeProvider.System, data.Path,
             TestEngine.Of<SpendingLimitFactory>(repo.Source), folder => new PauseFile(folder), folder => new MergeQueueFile(folder), TestEngine.Of<ReadingRepositoryFactory>(repo.Source), TestEngine.Of<TaskRecordsFactory>(repo.Source), isRepository: Directory.Exists);
         Assert.True(SpinWait.SpinUntil(() => { feed.Refresh(); return feed.Repositories.Count > 0; }, TimeSpan.FromSeconds(30)));
@@ -88,21 +143,8 @@ public sealed class LandingShowsTests
 
         Assert.Equal(new LandingTask("TST-PL-1a", "TST-TK-4", "two"), Assert.Single(tasks!));
         Assert.Equal(new ChangeSize(1, 2, 0), diff!.Size);
-        Assert.Contains("+line", diff.Text);
+        Assert.Contains("+two", diff.Text);
         Assert.Null(await feed.LandingDiffAsync("sim", One, landing with { Commit = repo.Head() }));
-    }
-
-    /// <summary>
-    /// Writes the waiting landing's diff and then lays one of added lines over it in git's form, which the size is
-    /// counted in and the simulation does not write. The text laid.
-    /// </summary>
-    private static string Written(SimulatedTestRepo repo, int lines)
-    {
-        var log = new PlanLog(repo.Root, One);
-        Assert.True(PlanLandings.WriteDiff(repo.Source.Open(repo.Root, new("test", "test@localhost")), log));
-        var text = $"diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -0,0 +1,{lines} @@\n{string.Concat(Enumerable.Repeat("+line\n", lines))}";
-        File.WriteAllText(PlanLandings.DiffOf(log, "b"), text);
-        return text;
     }
 
     /// <summary>A landing at gate b of the plan's branch with one more file committed to it.</summary>

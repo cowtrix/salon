@@ -176,11 +176,13 @@ text, the quotations, the pictures the landing's tasks chose, the owner's findin
 reviews left unsettled, the carried checks and the checks left out, and last the landing's
 size, which opens its diff. A part with nothing in it has no heading.
 
-The **landing's tasks** are those whose accounts would be quoted (above) for the steps the
-gate waits on, directly or through other steps, without what an earlier gate landed. A task
-in the plan's log has landed once a landing that holds its merge is merged. A task that only a
-tick names has landed where the plan's document already had the tick at the commit the
-landing's diff starts from. A task that mends the branch belongs to no step and is not shown.
+The **landing's tasks** are those the landing brings, whether or not its gate waits on their
+steps. They are the tasks in the plan's log that build a step or a part, are merged by the
+landing's commit, and are not dropped, discarded or landed. To them are added the tasks the log
+does not hold that a tick names in the plan's document at the landing's commit, where the
+document did not have the tick at the commit the landing's diff starts from. A task in the
+plan's log has landed once a landing that holds its merge is merged. A task that mends the
+branch belongs to no step and is not shown.
 
 Each task is read whole, as for its approval summary. The pictures it chose are grouped under
 the step's address. What is unsettled is what that summary says is: the findings to fix,
@@ -188,10 +190,11 @@ unverified and to follow up of its last work and reviews, each under its step's 
 that cannot be read is named as such with its step, and the others are shown. Where the plan or
 its log cannot be read, the landing says that the tasks cannot be read.
 
-The size is counted from the whole of the difference salon writes for the gate. The diff
-shown is cut after 200,000 characters and says how many more were removed. Where that file
-cannot be read, or was written for an earlier commit than the landing's, the landing says
-that its size cannot be read and shows everything else.
+The size is counted from the whole of the difference git gives between the commit of the
+repository's branch that the plan's branch last held and the landing's commit, both while the
+gate waits and while an approved landing waits to be merged. The diff shown is cut after
+200,000 characters and says how many more were removed. Where the difference cannot be read,
+the landing says that its size cannot be read and shows everything else.
 
 ## Rules
 

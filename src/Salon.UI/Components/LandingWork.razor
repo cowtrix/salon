@@ -66,10 +66,8 @@ else
     private IReadOnlyList<IGrouping<string, ShownPicture>> _pictures = [];
     private IReadOnlyList<(Finding Finding, string From)> _unsettled = [];
     private LandingDiff? _diff;
-    private bool _asked;
     private bool _read;
     private bool _counted;
-    private bool _counting;
     private bool _opened;
 
     [Parameter, EditorRequired]
@@ -89,31 +87,13 @@ else
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
 
-    protected override async Task OnParametersSetAsync()
-    {
-        if (!_asked)
-        {
-            _asked = true;
-            // Neither answer waits for the other.
-            await Task.WhenAll(ReadTasksAsync(), CountAsync());
-        }
-        // The diff is written after the gate is recorded, so one not there yet is asked for again.
-        else if (_counted && _diff is null)
-        {
-            await CountAsync();
-        }
-    }
+    // Neither answer waits for the other.
+    protected override Task OnInitializedAsync() => Task.WhenAll(ReadTasksAsync(), CountAsync());
 
     private async Task CountAsync()
     {
-        if (_counting)
-        {
-            return;
-        }
-
-        _counting = true;
         _diff = await Feed.LandingDiffAsync(Repository, Plan, Landing);
-        (_counted, _counting) = (true, false);
+        _counted = true;
         StateHasChanged();
     }
 
