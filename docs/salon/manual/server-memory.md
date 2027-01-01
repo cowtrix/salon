@@ -93,7 +93,7 @@ Three feeds in `Salon.Host` hold state of more than one capability. Divide each 
 | `FolderTaskFeed` | `Watched` and `Snapshot` | by what each member holds, as above; `RepositoryView` is page |
 | `DeskFeed` | The conversation states of the Desk, plan owners and Specialists; `HeardConversations`, which only the first build has | conversations |
 | `DeskFeed` | `SpecialistReading` and `SpecialistPicture` | Specialists |
-| `DeskFeed` | `WorldView`, its `History` of commits, and the types of `Salon.UI`, such as `BoardDetail` and `EscalationWidget` | page |
+| `DeskFeed` | `WorldView`, its `History` of commits, and the types of `Salon.UI`, such as `BoardDetail` and `EscalationWidget`; each board's `BoardReading`, with its `StandingPost`s, their `BoardPost`s, its `BoardReceipts` and their `BoardTurn`s; `DeskFeed.Receipted`, which indexes those turns | page |
 | `PlanRunner` | `PlanScheduler`, `PlanStates`, `OwnerNews`, `PauseChecks` | plans |
 | `PlanRunner` | `RetryWaits`, `LimitResets` | tasks |
 | `PlanRunner` | `SpecialistTurnDue` | Specialists |
