@@ -69,6 +69,7 @@ public sealed class DeskRoom
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "desk")?.Effort,
             SaidAndDecided = true,
+            TurnSucceeded = _board.TurnSucceeded,
 
             // The median fresh tokens of a turn that began the Desk's session, 37,291 in turn-cost-baseline.md, and no less than 40,000.
             RenewFrom = 40_000,

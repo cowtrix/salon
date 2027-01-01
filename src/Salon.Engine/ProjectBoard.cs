@@ -18,10 +18,25 @@ public enum PostStanding
 
 public sealed record StandingPost(BoardPost Post, PostStanding Standing);
 
+/// <summary>The turns recorded on a board, each once, in the order recorded.</summary>
+/// <param name="Length">The length of the file they were read from.</param>
+public sealed record BoardReceipts(long Length, IReadOnlyList<BoardTurn> Turns);
+
+/// <summary>A board's posts, marks and receipts as one read found them.</summary>
+public sealed class BoardReading(IReadOnlyList<StandingPost> posts, Func<BoardAgent, BoardMark> mark, BoardReceipts receipts)
+{
+    public IReadOnlyList<StandingPost> Posts => posts;
+
+    public BoardReceipts Receipts => receipts;
+
+    public BoardMark Mark(BoardAgent reader) => mark(reader);
+}
+
 /// <summary>
 /// One repository's board on this machine: an append-only log of posts and withdrawals (<c>board.jsonl</c>), one
-/// JSON line each, and beside it each lasting reader's mark (<c>marks.json</c>). Every change is made under a lock
-/// on the folder. Lists are in the order posted. A line that cannot be read is passed over.
+/// JSON line each, and beside it each lasting reader's mark (<c>marks.json</c>) and an append-only log of the turns
+/// that succeeded and what each was shown (<c>receipts.jsonl</c>). Every change is made under a lock on the folder.
+/// Lists are in the order written. A line that cannot be read is passed over.
 /// </summary>
 /// <param name="repository">The repository's key on the machine's list.</param>
 public sealed class ProjectBoard(string dataFolder, string repository, BoardConfig config, TimeProvider time)
@@ -29,6 +44,7 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
     public const string FolderName = "boards";
     public const string LogFileName = "board.jsonl";
     public const string MarksFileName = "marks.json";
+    public const string ReceiptsFileName = "receipts.jsonl";
     public const string LockFileName = "board.lock";
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
@@ -50,6 +66,8 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
 
     private string MarksPath => Path.Combine(_folder, MarksFileName);
 
+    private string ReceiptsPath => Path.Combine(_folder, ReceiptsFileName);
+
     /// <summary>Adds a post. Throws <see cref="BoardException"/> for what <see cref="BoardRules.Refusal"/> refuses.</summary>
     public BoardPost Post(BoardDraft draft) =>
         Locked(() =>
@@ -61,7 +79,7 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
             }
 
             var post = BoardRules.Make(draft, Read().LastId + 1, now, config);
-            Append(new Line(post, null));
+            Append(LogPath, new Line(post, null));
             return post;
         });
 
@@ -76,9 +94,60 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
             }
 
             var withdrawal = new BoardWithdrawal(by, time.GetUtcNow());
-            Append(new Line(null, new Withdrawal(id, withdrawal.By, withdrawal.At)));
+            Append(LogPath, new Line(null, new Withdrawal(id, withdrawal.By, withdrawal.At)));
             return post with { Withdrawn = withdrawal };
         });
+
+    /// <summary>Records a turn that succeeded. A turn recorded twice counts once, so a record in doubt is made again.</summary>
+    public void AddTurn(BoardTurn turn) =>
+        Locked(() =>
+        {
+            Append(ReceiptsPath, turn);
+            return true;
+        });
+
+    /// <summary>
+    /// The posts, the marks and the turns, each file read once. The marks first and the posts last: a mark that covers
+    /// a post then never comes without the receipt written before it, and a receipt never without its post.
+    /// </summary>
+    /// <param name="before">What the caller last read of this board. Its turns are kept where no more have been written.</param>
+    public BoardReading ReadingSince(BoardReading? before = null)
+    {
+        var marks = Marks();
+        var receipts = Receipts(before?.Receipts);
+        return new BoardReading(
+            All(), reader => reader.Lasts ? marks.GetValueOrDefault(MarkKey(reader), BoardMark.None) : BoardMark.None, receipts);
+    }
+
+    private BoardReceipts Receipts(BoardReceipts? before)
+    {
+        var length = new FileInfo(ReceiptsPath) is { Exists: true } file ? file.Length : 0;
+        if (length == before?.Length)
+        {
+            return before;
+        }
+
+        var turns = new List<BoardTurn>();
+        var seen = new HashSet<(BoardAgent, int, DateTimeOffset)>();
+        foreach (var text in (ReadText(ReceiptsPath) ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                if (JsonSerializer.Deserialize<BoardTurn>(text, Json) is { Agent: not null, Posts: not null } turn
+                    && turn.Posts.All(p => p is not null) && seen.Add((turn.Agent, turn.Turn, turn.Began)))
+                {
+                    turns.Add(turn);
+                }
+            }
+            catch (JsonException)
+            {
+                // As in the board's log.
+            }
+        }
+
+        // The length from before the read: a line that came meanwhile is then looked for again, not missed.
+        return new BoardReceipts(length, turns);
+    }
 
     /// <summary>
     /// Every post, each once, with its standing: from one read of the log, at one time. <see cref="Active"/>,
@@ -213,9 +282,9 @@ public sealed class ProjectBoard(string dataFolder, string repository, BoardConf
         return ([.. posts.Values], last);
     }
 
-    private void Append(Line line)
+    private static void Append<T>(string file, T line)
     {
-        using var stream = new FileStream(LogPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
+        using var stream = new FileStream(file, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.Read);
         var cut = false;
         if (stream.Length > 0)
         {

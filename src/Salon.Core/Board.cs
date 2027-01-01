@@ -90,7 +90,41 @@ public sealed record BoardPost
     public IReadOnlyList<string> Paths { get; init; } = [];
 
     public BoardWithdrawal? Withdrawn { get; init; }
+
+    /// <summary>
+    /// Receipts were recorded from the start of this post, so an agent with none has not been given it since. False for
+    /// a post from before there were receipts.
+    /// </summary>
+    public bool Receipted { get; init; }
 }
+
+/// <summary>A post a turn was shown, and when.</summary>
+public sealed record BoardShown(long Id, DateTimeOffset At);
+
+/// <summary>One turn of a lasting agent that succeeded, and the posts it was shown, which may be none.</summary>
+public sealed record BoardTurn
+{
+    public required BoardAgent Agent { get; init; }
+
+    public required int Turn { get; init; }
+
+    /// <summary>Tells apart two turns of one number. Never the time of a receipt.</summary>
+    public required DateTimeOffset Began { get; init; }
+
+    public required IReadOnlyList<BoardShown> Posts { get; init; }
+}
+
+public enum BoardDeliveryState
+{
+    Given,
+    NotYet,
+    NoRecord,
+}
+
+/// <summary>How a post stands with one agent.</summary>
+/// <param name="At">When the agent was given the post. Null unless given.</param>
+/// <param name="TurnsSince">The agent's turns that succeeded after the one that gave it the post.</param>
+public sealed record BoardDelivery(BoardDeliveryState State, DateTimeOffset? At = null, int TurnsSince = 0);
 
 /// <summary>Which posts a reader was given: every one up to <paramref name="UpTo"/>, and those in <paramref name="Above"/>.</summary>
 public sealed record BoardMark(long UpTo, IReadOnlyList<long> Above)
@@ -150,6 +184,7 @@ public static class BoardRules
         Plans = [.. draft.Plans],
         Tasks = [.. draft.Tasks],
         Paths = [.. draft.Paths],
+        Receipted = true,
     };
 
     /// <summary>Why <paramref name="by"/> may not withdraw the post, or null.</summary>
@@ -202,6 +237,31 @@ public static class BoardRules
 
         above.RemoveWhere(id => id <= upTo);
         return new BoardMark(upTo, [.. above]);
+    }
+
+    /// <summary>
+    /// Whether the agent was given the post, by its receipts alone: a mark passes posts that were never given, so it
+    /// only tells that one has not been given yet.
+    /// </summary>
+    /// <param name="turns">The turns recorded, each once, in the order recorded.</param>
+    public static BoardDelivery Delivery(BoardPost post, BoardAgent agent, IEnumerable<BoardTurn> turns, BoardMark mark, DateTimeOffset now)
+    {
+        DateTimeOffset? given = null;
+        var since = 0;
+        foreach (var turn in turns.Where(t => t.Agent.Equals(agent)))
+        {
+            if (given is not null)
+            {
+                since++;
+            }
+            else
+            {
+                given = turn.Posts.FirstOrDefault(p => p.Id == post.Id)?.At;
+            }
+        }
+
+        return given is not null ? new(BoardDeliveryState.Given, given, since)
+            : new(post.Receipted && Unread([post], agent, mark, now).Count > 0 ? BoardDeliveryState.NotYet : BoardDeliveryState.NoRecord);
     }
 
     private static string Written(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", CultureInfo.InvariantCulture);

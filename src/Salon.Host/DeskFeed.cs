@@ -378,11 +378,26 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
 
     private readonly Lock _readingBoards = new();
 
+    /// <summary>What was last read of each board, under <see cref="_readingBoards"/>.</summary>
+    private readonly Dictionary<string, (BoardReading Reading, Receipted Receipts)> _readBoards = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Each agent's turns in the order recorded, and the agents each post was shown to: found once for the turns read, as
+    /// the boards are drawn often and hold many turns.
+    /// </summary>
+    private sealed record Receipted(ILookup<BoardAgent, BoardTurn> Turns, ILookup<long, BoardAgent> ShownTo)
+    {
+        public static Receipted Of(BoardReceipts receipts) => new(
+            receipts.Turns.ToLookup(t => t.Agent),
+            receipts.Turns.SelectMany(t => t.Posts.Select(p => (p.Id, t.Agent))).Distinct().ToLookup(p => p.Id, p => p.Agent));
+    }
+
     /// <summary>Reads each repository's board again. Returns whether any differed. A board that cannot be read keeps what was read before.</summary>
     private bool RefreshBoards()
     {
         lock (_readingBoards)
         {
+            var now = _time.GetUtcNow();
             var before = _boards;
             var boards = new Dictionary<string, BoardDetail>(StringComparer.Ordinal);
             var changed = false;
@@ -392,7 +407,11 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
                 BoardDetail read;
                 try
                 {
-                    read = new BoardDetail([.. Store(repository).All().Select(Entry)]);
+                    var last = _readBoards.GetValueOrDefault(repository.Key);
+                    var reading = Store(repository).ReadingSince(last.Reading);
+                    var receipts = ReferenceEquals(reading.Receipts, last.Reading?.Receipts) ? last.Receipts : Receipted.Of(reading.Receipts);
+                    _readBoards[repository.Key] = (reading, receipts);
+                    read = new BoardDetail([.. reading.Posts.Select(p => Entry(p, reading, receipts, now))]);
                 }
                 catch (BoardException e)
                 {
@@ -410,7 +429,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
     }
 
-    private static BoardEntry Entry(StandingPost read)
+    private static BoardEntry Entry(StandingPost read, BoardReading reading, Receipted receipts, DateTimeOffset now)
     {
         var post = read.Post;
         var standing = read.Standing switch
@@ -419,14 +438,26 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             PostStanding.Expired => BoardStanding.Expired,
             _ => BoardStanding.Archived,
         };
+        BoardReceipt Receipt(BoardAgent agent) =>
+            new(agent.ToString(), BoardRules.Delivery(post, agent, receipts.Turns[agent], reading.Mark(agent), now));
+        BoardAgent[] tagged = [.. post.Tags.Where(t => t.Lasts && !t.Equals(post.Author)).Distinct()];
+        var others = receipts.ShownTo[post.Id].Where(a => !a.Equals(post.Author) && !tagged.Contains(a));
         return new(
             post.Id, post.Author.ToString(), post.Text, post.At, post.Expires,
             [.. post.Tags.Select(t => t.ToString())], [.. post.Plans, .. post.Tasks, .. post.Paths],
-            standing, post.Withdrawn?.By.ToString());
+            standing, post.Withdrawn?.By.ToString())
+        {
+            Tagged = [.. tagged.Select(Receipt)],
+            Others = [.. others.Select(Receipt).OrderByDescending(r => r.Delivery.At)],
+            Receipted = post.Receipted,
+        };
     }
 
     private static string Signature(BoardDetail board) =>
-        string.Join('\u0001', [board.Problem ?? "", .. board.Posts.Select(p => $"{p.Id}|{p.Standing}|{p.WithdrawnBy}|{p.At:o}|{p.Text}")]);
+        string.Join('\u0001', [board.Problem ?? "", .. board.Posts.Select(p => $"{p.Id}|{p.Standing}|{p.WithdrawnBy}|{p.At:o}|{p.Text}|{Signature(p.Tagged)}|{Signature(p.Others)}")]);
+
+    private static string Signature(IReadOnlyList<BoardReceipt> receipts) =>
+        string.Join(';', receipts.Select(r => $"{r.Agent},{r.Delivery.State},{r.Delivery.At:o},{r.Delivery.TurnsSince}"));
 
     /// <summary>
     /// A Desk's notes as the last <see cref="Refresh"/> read them (every <see cref="Interval"/> while the server runs).

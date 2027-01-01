@@ -134,6 +134,7 @@ public sealed class SpecialistRoom
         {
             Effort = config is null ? null : ModelSelection.ConversationModel(config, "specialist")?.Effort,
             TellsStillWaiting = true,
+            TurnSucceeded = _board.TurnSucceeded,
         };
     }
 

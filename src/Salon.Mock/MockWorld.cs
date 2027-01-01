@@ -405,11 +405,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
 
     /// <summary>
     /// A post on a board, made at the scene's present moment less <paramref name="age"/>. One that is not active says
-    /// where it stands, and who withdrew it where someone did.
+    /// where it stands, and who withdrew it where someone did. Without <paramref name="tagged"/> each agent tagged
+    /// has no record of it, and without <paramref name="receipted"/> the post claims nothing of who was given it.
     /// </summary>
     internal void Post(
         string board, string author, string text, TimeSpan age = default, BoardStanding standing = BoardStanding.Active,
-        string? withdrawnBy = null, string[]? tags = null, string[]? about = null)
+        string? withdrawnBy = null, string[]? tags = null, string[]? about = null,
+        BoardReceipt[]? tagged = null, BoardReceipt[]? others = null, bool receipted = false)
     {
         if (!_posts.TryGetValue(board, out var posts))
         {
@@ -417,7 +419,13 @@ public sealed partial class MockWorld : ITaskFeed, IWorldFeed, ITaskCommands, IP
         }
 
         var at = Now - age;
-        posts.Add(new BoardEntry(posts.Count + 1, author, text, at, at + TimeSpan.FromDays(14), tags ?? [], about ?? [], standing, withdrawnBy));
+        posts.Add(new BoardEntry(posts.Count + 1, author, text, at, at + TimeSpan.FromDays(14), tags ?? [], about ?? [], standing, withdrawnBy)
+        {
+            Tagged = tagged ?? [.. (tags ?? []).Where(t => t != author && t != BoardAgent.Person.ToString())
+                .Select(t => new BoardReceipt(t, new BoardDelivery(BoardDeliveryState.NoRecord)))],
+            Others = others ?? [],
+            Receipted = receipted,
+        });
     }
 
     public Task<CommandOutcome> WithdrawPostAsync(string nodeId, long post) => Do(() =>

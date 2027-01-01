@@ -134,6 +134,33 @@ public sealed class ProjectBoardTests : IDisposable
         Assert.Contains(line, File.ReadAllText(Log));
     }
 
+    private BoardTurn Turn(int number, string agent = "Migration") =>
+        new() { Agent = BoardAgent.Specialist(agent), Turn = number, Began = _clock.Now, Posts = [new BoardShown(1, _clock.Now)] };
+
+    [Fact]
+    public void A_turn_recorded_twice_counts_once_and_a_torn_line_loses_no_other_turn()
+    {
+        Board.AddTurn(Turn(1));
+        Board.AddTurn(Turn(1, "migration"));
+        File.AppendAllText(Path.Combine(ProjectBoard.Folder(_data, "repo"), ProjectBoard.ReceiptsFileName), """{"agent":{"ki""");
+        Board.AddTurn(Turn(2));
+
+        Assert.Equal([1, 2], Board.ReadingSince().Receipts.Turns.Select(t => t.Turn));
+    }
+
+    [Fact]
+    public void The_turns_are_parsed_again_only_once_more_have_been_written()
+    {
+        Board.AddTurn(Turn(1));
+        var first = Board.ReadingSince();
+        var unchanged = Board.ReadingSince(first);
+        Board.AddTurn(Turn(2));
+        var grown = Board.ReadingSince(unchanged);
+
+        Assert.Same(first.Receipts, unchanged.Receipts);
+        Assert.Equal([1, 2], grown.Receipts.Turns.Select(t => t.Turn));
+    }
+
     [Fact]
     public async Task Two_writers_on_one_board_lose_no_post()
     {

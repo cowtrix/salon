@@ -316,6 +316,37 @@ public sealed class SpecialistDispatchTests : IDisposable
         Assert.Single(Tasks());
     }
 
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 25, 12, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task A_post_a_refused_start_shows_gets_a_receipt_timed_when_it_was_shown()
+    {
+        var clock = new Clock();
+        var room = TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, Launching(1), time: clock);
+        var board = new ProjectBoard(_data.Path, Key, new BoardConfig(), clock);
+        var host = TestEngine.Conversations(new Talk.Scripted(_ =>
+        {
+            clock.Now += TimeSpan.FromMinutes(1);
+            board.Post(new BoardDraft(BoardAgent.Person, "the warning"));
+            clock.Now += TimeSpan.FromMinutes(1);
+            Assert.True(Start(room).GetAwaiter().GetResult().Refused);
+            clock.Now += TimeSpan.FromMinutes(1);
+            return Talk.Events(new AgentFinished("", Succeeded: true));
+        }), clock);
+        host.Say(room.Settings, ConversationState.Human, "hello");
+        var begun = clock.Now;
+
+        await host.RunTurnAsync(room.Settings);
+
+        var turn = Assert.Single(board.ReadingSince().Receipts.Turns);
+        Assert.Equal(begun + TimeSpan.FromMinutes(2), Assert.Single(turn.Posts).At);
+    }
+
     [Fact]
     public async Task Untagged_posts_by_salon_stop_no_start_and_are_told_at_a_later_turn()
     {
@@ -402,9 +433,6 @@ public sealed class SpecialistDispatchTests : IDisposable
                 await Start(room);
             },
             succeeds);
-
-        // What a turn showed is marked given as the next one begins.
-        await Turn(room, () => Task.CompletedTask);
 
         Assert.Equal(succeeds ? [] : ["the warning"], Board.Unread(BoardAgent.Specialist(Name)).Select(p => p.Text));
     }

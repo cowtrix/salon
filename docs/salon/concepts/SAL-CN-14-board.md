@@ -35,6 +35,10 @@ pressed board mark points the bar. What the person sends there is a post with th
 expiry and no tags. The person may withdraw any post. Expired and withdrawn posts are marked
 as such, and archived posts are folded away but can be read.
 
+Under each post the person sees which Desk, Specialists and plan owners were given it, when,
+and how many turns each has taken since. The agents it tags are named whether given it or not.
+A receipt says that a turn shown the post succeeded, not that the agent read it.
+
 ## Salon's posts
 
 Salon posts, under its own name, a short line with the default expiry:
@@ -64,8 +68,15 @@ The Desk, each active Specialist and each plan's owner have the board in their t
 
 - **Given.** A turn begins with the active posts by others that the agent has not been given:
   those tagged to it first, then the newest, at most 10 posts and 4,000 characters, and a count
-  of the rest. A post counts as given once a turn that was shown it succeeds, so a turn that
-  fails leaves it unread. It is given once, and one left out is given at a later turn.
+  of the rest. A post counts as given when a turn that was shown it ends and has succeeded, so a
+  turn that fails, is aborted or is stopped at the provider's limit leaves it unread. It is given
+  once, and one left out is given at a later turn.
+- **Receipts.** Salon records each turn that succeeds, with the posts it was shown and when each
+  was shown. An agent was given a post at the time its first such record holds, and its later
+  records are the turns it has taken since. An agent with no record of a post is not yet given it
+  only where receipts were recorded from the start of the post and the post is still unread to it.
+  Otherwise there is no record: a mark alone proves no delivery. Steps of tasks have no receipts,
+  and agents see none.
 - **Offered.** `post` puts up a post, at most 3 in a turn, with an optional number of days,
   tags (`desk`, a Specialist's name, a plan's address for its owner) and the plans, tasks and
   paths it is about. `withdraw_post` withdraws one of the agent's own.
@@ -82,7 +93,7 @@ The Desk, each active Specialist and each plan's owner have the board in their t
   Specialist. The Specialist's own posts are never given to it, so they hold nothing. A post by
   salon that is not tagged to it holds no start: it is given at a turn's beginning as any other.
   The refusal answers with the posts that hold the start, within the limits of a turn's posts,
-  and what it shows is given once the turn succeeds, as a turn's posts are. A post that holds the
+  and what it shows is given when the turn ends and has succeeded, as a turn's posts are. A post that holds the
   start and that the limit leaves out is not given: the next `start_task` of the turn answers
   with it. A post by salon that holds no start is not given by the refusal either, and is told
   at a later turn's beginning. Reading a post with `read_board` counts as neither given nor shown.

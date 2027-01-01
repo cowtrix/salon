@@ -64,6 +64,9 @@
 </section>
 
 @code {
+    private const int OthersNamed = 3;
+    private const string WhoIsListed = "Desk, Specialists and plan owners, once a turn shown the post succeeds";
+
     private static readonly string Person = BoardAgent.Person.ToString();
     private string? _refused;
     private long? _withdrawing;
@@ -78,6 +81,19 @@
     private static bool Mine(BoardEntry post) => post.Author == Person;
 
     private static string Name(string agent) => agent == Person ? "you" : agent;
+
+    private static RenderFragment Listed(BoardEntry post, BoardReceipt receipt) =>
+        @<li><span>@receipt.Agent</span> <span class="muted">@Stands(post, receipt.Delivery)</span></li>;
+
+    // The day stands above in the post's head, so a receipt of that day needs only its time.
+    private static string Stands(BoardEntry post, BoardDelivery delivery) => delivery switch
+    {
+        { State: BoardDeliveryState.Given, At: { } at } =>
+            $"Given {(Format.Date(at) == Format.Date(post.At) ? Format.TimeOfDay(at) : Format.Day(at))} · "
+            + $"{(delivery.TurnsSince == 0 ? "no turn" : ReportWords.Plural(delivery.TurnsSince, "turn"))} since",
+        { State: BoardDeliveryState.NotYet } => "Not yet given",
+        _ => "No record",
+    };
 
     private RenderFragment Drawn(BoardEntry post) => @<text>
         <dl class="board-head">
@@ -112,6 +128,41 @@
         {
             <MarkdownText Text="@post.Text" Repository="@World.World.Find(Id)?.Repository" />
         }
+
+        <div class="board-given">
+            <span class="board-given-head" tabindex="0" @attributes="Tip.On(WhoIsListed)">Given to</span>
+            @if (post.Tagged.Count + post.Others.Count == 0)
+            {
+                <span class="muted">@(post.Receipted ? "No one yet" : "No record")</span>
+            }
+            else
+            {
+                <ul>
+                    @foreach (var receipt in post.Tagged.Concat(post.Others.Take(OthersNamed)))
+                    {
+                        @Listed(post, receipt)
+                    }
+                </ul>
+            }
+
+            @if (post.Others.Count > OthersNamed)
+            {
+                <details>
+                    <summary>@ReportWords.Plural(post.Others.Count - OthersNamed, "other")</summary>
+                    <ul>
+                        @foreach (var receipt in post.Others.Skip(OthersNamed))
+                        {
+                            @Listed(post, receipt)
+                        }
+                    </ul>
+                </details>
+            }
+
+            @if (!post.Receipted && post.Tagged.Concat(post.Others).Any(r => r.Delivery.State == BoardDeliveryState.Given))
+            {
+                <span class="muted">Earlier receipts not recorded</span>
+            }
+        </div>
 
         <div class="board-facts muted">
             <span>@(post.Standing == BoardStanding.Active ? "Until" : "Expiry") @Format.Day(post.Expires)</span>

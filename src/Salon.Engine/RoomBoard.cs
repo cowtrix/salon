@@ -138,12 +138,22 @@ internal sealed class RoomBoard(
     private int _turn;
     private int _posted;
 
-    /// <summary>The posts shown by the turn that began when the conversation was answered up to <paramref name="Answered"/>.</summary>
-    private sealed record Kept(long Answered, IReadOnlyList<long> Shown);
+    /// <summary>
+    /// The posts shown by the turn <see cref="Turn"/>, which began when the conversation was answered up to
+    /// <paramref name="Answered"/>. An older build records no turn, and goes by the answer alone.
+    /// </summary>
+    private sealed record Kept(long Answered, IReadOnlyList<long> Shown)
+    {
+        public int? Turn { get; init; }
+
+        public DateTimeOffset Began { get; init; }
+
+        public IReadOnlyList<BoardShown> ShownAt { get; init; } = [];
+    }
 
     /// <summary>
-    /// What this turn is told of the posts not yet given, or null. What the turn before showed is marked given here,
-    /// and only where a turn has answered since: one that failed leaves its posts unread.
+    /// What this turn, which has not yet begun, is told of the posts not yet given, or null. What an earlier turn left
+    /// undone is done first.
     /// </summary>
     public string? Told(ConversationState state)
     {
@@ -153,21 +163,18 @@ internal sealed class RoomBoard(
             {
                 var kept = Recorded();
 
-                // A failed turn showed its posts to that turn alone, also where the board then cannot be read.
-                if (kept is not null && state.AnsweredUpTo <= kept.Answered)
+                // This turn is shown only what it is told below: not what was recorded at an earlier telling of it, or by a
+                // failed turn of an older build. That goes before the board is opened, which may fail.
+                if (kept is { Turn: { } recorded } ? recorded == state.Turns + 1 : kept is not null && state.AnsweredUpTo <= kept.Answered)
                 {
-                    Record(kept with { Shown = [] });
+                    Record(kept with { Shown = [], ShownAt = [] });
                 }
 
+                Settle(kept, state);
                 var board = Open();
-                if (kept is { Shown.Count: > 0 } && state.AnsweredUpTo > kept.Answered)
-                {
-                    var there = board.Active().Concat(board.Expired()).Concat(board.Archived()).Select(p => p.Id).ToHashSet();
-                    board.MarkGiven(agent, [.. kept.Shown.Where(there.Contains)]);
-                }
-
                 var told = BoardTelling.Turn(board.Unread(agent), agent);
-                Record(new Kept(state.AnsweredUpTo, told?.Given ?? []));
+                var shown = new Kept(state.AnsweredUpTo, []) { Turn = state.Turns + 1, Began = time.GetUtcNow() };
+                Record(Showing(shown, told?.Given ?? []));
                 return told?.Text;
             }
         }
@@ -188,17 +195,21 @@ internal sealed class RoomBoard(
         {
             lock (_gate)
             {
-                var (answered, shown) = ShownThisTurn();
+                var state = ConversationHost.Read(conversation);
+                var turn = state.OpenTurn ?? state.Turns + 1;
+                var kept = Recorded();
+                Settle(kept, state);
+                var shown = kept?.Turn == turn ? kept : new Kept(state.AnsweredUpTo, []) { Turn = turn, Began = time.GetUtcNow() };
 
                 // Salon's posts hold a start only where tagged to this agent: the rest are told at a turn's beginning.
                 var holding = Open().Unread(agent)
-                    .Where(p => !shown.Contains(p.Id) && (!p.Author.Equals(BoardAgent.Salon) || p.Tags.Contains(agent)));
+                    .Where(p => !shown.Shown.Contains(p.Id) && (!p.Author.Equals(BoardAgent.Salon) || p.Tags.Contains(agent)));
                 if (BoardTelling.Turn([.. holding], agent) is not { } told)
                 {
                     return null;
                 }
 
-                Record(new Kept(answered, [.. shown, .. told.Given]));
+                Record(Showing(shown, told.Given));
                 return told.Text;
             }
         }
@@ -240,10 +251,70 @@ internal sealed class RoomBoard(
         }
     }
 
-    private (long Answered, IReadOnlyList<long> Shown) ShownThisTurn()
+    /// <summary>
+    /// Records the turn that has just succeeded, and marks given what it was shown. A turn that nothing is on record
+    /// for was shown no post.
+    /// </summary>
+    public void TurnSucceeded(int turn, DateTimeOffset began)
     {
-        var answered = ConversationHost.Read(conversation).AnsweredUpTo;
-        return (answered, Recorded() is { } kept && kept.Answered == answered ? kept.Shown : []);
+        lock (_gate)
+        {
+            var kept = Recorded();
+            if (kept?.Turn == turn)
+            {
+                Close(kept, turn);
+            }
+            else
+            {
+                // Turns since are counted in the order of the lines, so an earlier turn's line goes first.
+                Settle(kept, ConversationHost.Read(conversation));
+                Open().AddTurn(new BoardTurn { Agent = agent, Turn = turn, Began = began, Posts = [] });
+            }
+        }
+    }
+
+    /// <summary>Takes the posts' time from the clock now, after they were read, so that none is shown before it was written.</summary>
+    private Kept Showing(Kept kept, IReadOnlyList<long> ids)
+    {
+        var now = time.GetUtcNow();
+        return kept with { Shown = [.. kept.Shown, .. ids], ShownAt = [.. kept.ShownAt, .. ids.Select(id => new BoardShown(id, now))] };
+    }
+
+    /// <summary>
+    /// Does what is left of a turn on record that ended well, as after a crash. A turn that failed is left out of both
+    /// the receipts and the mark.
+    /// </summary>
+    private void Settle(Kept? kept, ConversationState state)
+    {
+        if (kept is { Turn: { } turn } && state.EndedWell.Any(t => t.Turn == turn))
+        {
+            Close(kept, turn);
+        }
+        else if (kept is { Turn: null } && state.AnsweredUpTo > kept.Answered)
+        {
+            Mark(Open(), kept.Shown);
+        }
+    }
+
+    /// <summary>
+    /// The receipt, then the mark, and only then the record goes. A crash between any two leaves the record, and the
+    /// receipt made again counts for nothing. A mark so never comes without its receipt.
+    /// </summary>
+    private void Close(Kept kept, int turn)
+    {
+        var board = Open();
+        board.AddTurn(new BoardTurn { Agent = agent, Turn = turn, Began = kept.Began, Posts = kept.ShownAt });
+        Mark(board, kept.Shown);
+        File.Delete(RecordPath);
+    }
+
+    private void Mark(ProjectBoard board, IReadOnlyList<long> shown)
+    {
+        if (shown.Count > 0)
+        {
+            var there = board.All().Select(p => p.Post.Id).ToHashSet();
+            board.MarkGiven(agent, [.. shown.Where(there.Contains)]);
+        }
     }
 
     private ProjectBoard Open() => new(dataFolder, repositoryKey, config(), time);

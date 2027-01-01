@@ -799,13 +799,20 @@ A log written before drafts reads as it did.
 Each repository's [board](../concepts/SAL-CN-14-board.md) is kept in `boards/` in salon's data
 folder, in a folder for each repository. One log, `board.jsonl`, holds its posts and
 withdrawals, and `marks.json` beside it holds what each lasting reader has been given: every
-post up to a number, and the posts above it that were given. Nothing of it is in git. Salon
-only appends to the log, and deletes nothing.
+post up to a number, and the posts above it that were given. A second log, `receipts.jsonl`, holds
+a line for each turn of a lasting reader that succeeded: the reader, the turn's number, when the
+turn began, and each post it was shown with the time it was shown. A turn shown no post has a line
+too. A line that cannot be read is passed over, and a turn written twice counts once. Nothing of
+the board is in git. Salon only appends to the two logs, and deletes nothing of them.
 
 The Desk, a Specialist and a plan's owner are
 [given unread posts and offered the board's tools](../concepts/SAL-CN-14-board.md#the-lasting-agents)
-in their turns. `board.json`, in the folder of such a conversation, records what the last turn
-was shown, until a turn answers.
+in their turns. `board.json`, in the folder of such a conversation, records what a turn was shown
+and when. When the turn ends and has succeeded, salon writes its line, then moves the mark, and
+then removes `board.json`. Where a crash or a file that cannot be written stops this, the reader's
+next turn does it: before it is told anything, or at the latest before its own line is written, so
+that the lines stay in the order of the turns. A `board.json` from an older build names no turn: it
+moves the mark at the next turn and makes no line.
 
 Each attempt of an
 [authoring step is given the posts and offered the tools](../concepts/SAL-CN-14-board.md#authoring-steps)

@@ -33,6 +33,40 @@ public class BoardTests
         Assert.Equal([3], BoardRules.Unread(posts, Migration, 1, Posted).Select(p => p.Id));
     }
 
+    private static BoardTurn Turn(BoardAgent agent, int number, params long[] shown) => new()
+    {
+        Agent = agent, Turn = number, Began = Posted.AddHours(number), Posts = [.. shown.Select(id => new BoardShown(id, Posted.AddHours(number)))],
+    };
+
+    [Fact]
+    public void A_post_is_given_when_the_agents_first_turn_shown_it_says_and_its_later_turns_are_counted()
+    {
+        BoardTurn[] turns =
+        [
+            Turn(Migration, 1), Turn(Migration, 2, 1), Turn(BoardAgent.Desk, 3), Turn(BoardAgent.Specialist("migration"), 4, 1), Turn(Migration, 5),
+        ];
+
+        var delivery = BoardRules.Delivery(Post(), Migration, turns, BoardMark.None, Posted.AddDays(1));
+
+        Assert.Equal(new BoardDelivery(BoardDeliveryState.Given, Posted.AddHours(2), 2), delivery);
+    }
+
+    [Theory]
+    [InlineData(true, false, 1, BoardDeliveryState.NotYet)]
+    [InlineData(false, false, 1, BoardDeliveryState.NoRecord)]
+    [InlineData(true, true, 1, BoardDeliveryState.NoRecord)]
+    [InlineData(true, true, 20, BoardDeliveryState.NoRecord)]
+    public void A_post_with_no_receipt_is_not_yet_given_only_where_it_is_still_to_be_given(bool receipted, bool marked, int days, BoardDeliveryState state)
+    {
+        // A post from before there were receipts may have been given, and a mark passes a post that expired unread.
+        var post = Post() with { Receipted = receipted, Tags = [Migration] };
+        var mark = marked ? BoardRules.Marked(BoardMark.None, days > 14 ? [] : [post.Id], [post], Migration, Posted.AddDays(days)) : BoardMark.None;
+
+        var delivery = BoardRules.Delivery(post, Migration, [Turn(Migration, 1)], mark, Posted.AddDays(days));
+
+        Assert.Equal(new BoardDelivery(state), delivery);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

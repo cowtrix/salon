@@ -106,6 +106,202 @@ public sealed class RoomBoardTests : IDisposable
         Assert.DoesNotContain("the warning", after);
     }
 
+    private static BoardAgent Agent => BoardAgent.Specialist("writer");
+
+    private string Record(SpecialistRoom room) => Path.Combine(room.Settings.Directory, "board.json");
+
+    private string Stored(string file) => Path.Combine(ProjectBoard.Folder(_data.Path, Key), file);
+
+    /// <summary>Each turn on record with the posts it was shown.</summary>
+    private (int Turn, long[] Posts)[] Receipts() =>
+        [.. Board.ReadingSince().Receipts.Turns.Select(t => (t.Turn, t.Posts.Select(p => p.Id).ToArray()))];
+
+    /// <summary>A turn that ends as given, with something done while it runs.</summary>
+    private static async Task<string> Turn(SpecialistRoom room, Action during, AgentFinished? ends = null)
+    {
+        var told = "";
+        var host = TestEngine.Conversations(new Talk.Scripted(request =>
+        {
+            told = request.Message;
+            during();
+            return Talk.Events(ends ?? new AgentFinished("", Succeeded: true));
+        }));
+        host.Say(room.Settings, ConversationState.Human, "hello");
+        await host.RunTurnAsync(room.Settings);
+        return told;
+    }
+
+    [Fact]
+    public async Task Only_a_turn_that_succeeded_is_on_record_once_it_ends_and_its_posts_are_then_given()
+    {
+        var room = Writer();
+        var first = Warn("first warning");
+        var running = -1;
+
+        // The first turn begins a session, which is told the board twice over.
+        await Turn(room, () => running = Receipts().Length);
+        var second = Warn("second warning");
+        await Turn(room, "first try", succeeds: false);
+        await Turn(room, "second try");
+
+        Assert.Equal(0, running);
+        Assert.Equal([(1, [first.Id]), (3, [second.Id])], Receipts());
+        Assert.Empty(Board.Unread(Agent));
+
+        await Turn(room, "third");
+
+        Assert.Equal([(1, [first.Id]), (3, [second.Id]), (4, [])], Receipts());
+    }
+
+    [Fact]
+    public async Task A_turn_stopped_at_the_providers_limit_is_not_on_record_whatever_it_says_of_itself()
+    {
+        var room = Writer();
+        Warn("the warning");
+
+        await Turn(room, () => { }, new AgentFinished("", Succeeded: true) { Limit = new ProviderLimit(null) });
+
+        Assert.Empty(Receipts());
+        Assert.Single(Board.Unread(Agent));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_turn_whose_end_a_crash_cut_off_is_recorded_once_by_the_next_turn(bool lineWritten)
+    {
+        var room = Writer();
+        await Turn(room, "hello");
+        var post = Warn("the warning");
+        var record = "";
+        await Turn(room, () => record = File.ReadAllText(Record(room)));
+
+        // As a crash leaves it between the line and the mark, or before both.
+        File.WriteAllText(Record(room), record);
+        File.Delete(Stored(ProjectBoard.MarksFileName));
+        if (!lineWritten)
+        {
+            var lines = File.ReadAllLines(Stored(ProjectBoard.ReceiptsFileName));
+            File.WriteAllLines(Stored(ProjectBoard.ReceiptsFileName), lines[..^1]);
+        }
+
+        var next = await Turn(room, "again");
+
+        Assert.DoesNotContain("the warning", next);
+        Assert.Equal([(1, []), (2, [post.Id]), (3, [])], Receipts());
+    }
+
+    [Fact]
+    public async Task A_receipt_that_cannot_be_written_fails_no_turn_and_is_written_by_a_later_one()
+    {
+        var room = Writer();
+        var post = Warn("the warning");
+        Directory.CreateDirectory(Stored(ProjectBoard.ReceiptsFileName));
+
+        await Turn(room, "hello");
+
+        Assert.Null(ConversationHost.Read(room.Settings.Directory).LastProblem);
+        Assert.Single(Board.Unread(Agent));
+
+        Directory.Delete(Stored(ProjectBoard.ReceiptsFileName));
+        var next = await Turn(room, "again");
+
+        Assert.DoesNotContain("the warning", next);
+        Assert.Equal([(1, [post.Id]), (2, [])], Receipts());
+    }
+
+    [Fact]
+    public async Task The_record_of_an_older_build_marks_its_posts_given_and_makes_no_receipt()
+    {
+        var room = Writer();
+        await Turn(room, "hello");
+        var post = Warn("the warning");
+        File.WriteAllText(Record(room), $$"""{"answered":0,"shown":[{{post.Id}}]}""");
+
+        var next = await Turn(room, "again");
+
+        Assert.DoesNotContain("the warning", next);
+        Assert.Empty(Board.Unread(Agent));
+        Assert.Equal([(1, []), (2, [])], Receipts());
+    }
+
+    [Fact]
+    public async Task Both_turns_of_a_hand_over_count_once_each()
+    {
+        var room = Writer();
+        var post = Warn("the warning");
+        await Turn(room, "hello");
+        var host = TestEngine.Conversations(new FakeProvider(new FakeScript { Sessions = _sessions.Path }));
+
+        Assert.Null(room.AskHandover(host, ""));
+        await room.RunTurnAsync(host);
+
+        Assert.Equal([(1, [post.Id]), (2, []), (3, [])], Receipts());
+    }
+
+    [Fact]
+    public async Task A_hand_overs_first_turn_left_unrecorded_is_recorded_before_its_second()
+    {
+        var room = Writer();
+        var calls = 0;
+        FileStream? held = null;
+        var host = TestEngine.Conversations(new Talk.Scripted(_ =>
+        {
+            // The receipts cannot be written as the hand-over's first turn ends, and can again as its second does.
+            if (++calls == 2)
+            {
+                held = new FileStream(Stored(ProjectBoard.ReceiptsFileName), FileMode.Open, FileAccess.Read, FileShare.None);
+            }
+            else
+            {
+                held?.Dispose();
+            }
+
+            return Talk.Events(new AgentFinished("", Succeeded: true));
+        }));
+        host.Say(room.Settings, ConversationState.Human, "hello");
+        await host.RunTurnAsync(room.Settings);
+        var post = Warn("the warning");
+
+        Assert.Null(room.AskHandover(host, ""));
+        await room.RunTurnAsync(host);
+
+        Assert.Equal([(1, []), (2, [post.Id]), (3, [])], Receipts());
+        var read = Board.ReadingSince();
+        Assert.Equal(1, BoardRules.Delivery(post, Agent, read.Receipts.Turns, read.Mark(Agent), DateTimeOffset.UtcNow).TurnsSince);
+    }
+
+    [Fact]
+    public async Task A_post_is_not_given_by_a_turn_that_could_not_read_the_board_the_last_time_it_was_told()
+    {
+        var room = Writer();
+        var post = Warn("the warning");
+        var opening = room.Settings.Opening!;
+        var settings = room.Settings with
+        {
+            // A turn that begins a session is told the board twice, and is given only what the second telling says.
+            Opening = state =>
+            {
+                using var held = new FileStream(Stored(ProjectBoard.LogFileName), FileMode.Open, FileAccess.Read, FileShare.None);
+                return opening(state);
+            },
+        };
+        var provider = new FakeProvider(new FakeScript { Sessions = _sessions.Path });
+        var host = TestEngine.Conversations(provider);
+
+        host.Say(settings, ConversationState.Human, "hello");
+        await host.RunTurnAsync(settings);
+
+        Assert.DoesNotContain("the warning", provider.Turns[^1].Message);
+        Assert.Equal([(1, [])], Receipts());
+        Assert.Single(Board.Unread(Agent));
+
+        var next = await Turn(room, "again");
+
+        Assert.Contains("the warning", next);
+        Assert.Equal([(1, []), (2, [post.Id])], Receipts());
+    }
+
     [Fact]
     public async Task Long_posts_are_cut_to_the_characters_a_turn_may_be_told_and_the_rest_follow()
     {
@@ -240,14 +436,41 @@ public sealed class RoomBoardTests : IDisposable
         Assert.Equal(6, Board.Active().Count);
     }
 
-    [Fact]
-    public async Task The_Desk_and_a_plans_owner_are_told_a_post_in_their_first_turn_and_a_later_one()
+    private Address ApprovedPlan()
     {
         const string Document = "docs/salon/plans/TST-PL-1-a-plan.md";
         _repo.Write(Document, "# A plan\n\n- [ ] [[a]] One.\n- [ ] [[b]] {after a; gate} Land.\n");
         _repo.Commit("a plan");
         var plan = new Address("TST", "PL", 1);
         PlanApprovals.Approve(_repo.Root, _repo.Source, plan, 1000, ["src/**"], TimeProvider.System);
+        return plan;
+    }
+
+    [Fact]
+    public async Task A_turn_of_the_Desk_or_of_a_plans_owner_is_on_record_as_soon_as_it_ends()
+    {
+        var plan = ApprovedPlan();
+        var desk = TestEngine.DeskRoom(_data.Path, Key, _repo.Root, ["docs"], "model-a", _repo.Source);
+        var owner = TestEngine.OwnerRoom(_data.Path, Key, _repo.Root, plan, "model-a", sourceControl: _repo.Source);
+        var host = TestEngine.Conversations(new FakeProvider(new FakeScript { Sessions = _sessions.Path }));
+        var post = Warn("first warning");
+        (BoardAgent, long)[] Recorded() => [.. Board.ReadingSince().Receipts.Turns.Select(t => (t.Agent, Assert.Single(t.Posts).Id))];
+
+        host.Say(desk.Settings, ConversationState.Human, "hello");
+        Assert.True(await host.RunTurnAsync(desk.Settings));
+
+        Assert.Equal([(BoardAgent.Desk, post.Id)], Recorded());
+
+        host.Say(owner.Settings, ConversationState.Human, "hello");
+        Assert.True(await owner.RunTurnAsync(host));
+
+        Assert.Equal([(BoardAgent.Desk, post.Id), (BoardAgent.Owner(plan.ToString()), post.Id)], Recorded());
+    }
+
+    [Fact]
+    public async Task The_Desk_and_a_plans_owner_are_told_a_post_in_their_first_turn_and_a_later_one()
+    {
+        var plan = ApprovedPlan();
         var desk = TestEngine.DeskRoom(_data.Path, Key, _repo.Root, ["docs"], "model-a", _repo.Source);
         var owner = TestEngine.OwnerRoom(_data.Path, Key, _repo.Root, plan, "model-a", sourceControl: _repo.Source);
         var provider = new FakeProvider(new FakeScript { Sessions = _sessions.Path });

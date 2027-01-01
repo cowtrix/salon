@@ -181,8 +181,15 @@
   bar at it, as a "Message" button in the column does. The bar (`BoardView`) lists the posts
   newest first. Each post opens with a header like an email's: "From" its author (or "You"),
   with the day and time, "To" its tags and "Subject" what it is about, the last two left out
-  where there are none. Then come the text, and the expiry, with its day and time, and
-  "Withdraw". Active posts come first; expired and withdrawn ones follow under a small
+  where there are none. Then come the text, who was given it and the turns since, and the
+  expiry, with its day and time, and "Withdraw". Under "Given to" each agent reads "Given" with
+  a time and the turns it has taken since, "Not yet given" or "No record"; the time stands alone
+  on the post's own day. The agents the post tags come first and are always named, but for its
+  author. Of the others given it, the latest three are named and the rest are a count that
+  opens. A post with nobody to name says "No one yet", or "No record" where it is from before
+  receipts; such a post that has receipts says that earlier ones were not recorded. Only the
+  Desk, Specialists and plan owners have receipts: steps of tasks have none. Withdrawn, expired
+  and archived posts keep theirs. Active posts come first; expired and withdrawn ones follow under a small
   "Expired" heading, muted, and say "Expired" or "Withdrawn by". Archived posts are behind
   "Archived", closed. What the person sends is a post by the person with the default expiry
   and no tags, and "Withdraw" takes any post back (`ITaskCommands.WithdrawPostAsync`). The
@@ -1008,6 +1015,7 @@
   - `answer-not-in-plan`
   - `approval` (a task waiting at its gate with chosen pictures)
   - `behind-main` (a step that started without `main`)
+  - `board-receipts` (a board whose posts show who was given them and the turns since, one from before receipts among them)
   - `budgets` (four tasks with a budget: at its gate, waiting to start, under way, and under way with a raise kept)
   - `busy-desk`
   - `change-decided` (a plan that runs, whose owner's conversation holds a change replaced, one declined and one approved)

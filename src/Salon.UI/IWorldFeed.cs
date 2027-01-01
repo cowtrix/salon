@@ -548,7 +548,20 @@ public enum BoardStanding
 /// <summary>One post of a board. <see cref="About"/> holds the plans, tasks and paths it concerns.</summary>
 public sealed record BoardEntry(
     long Id, string Author, string Text, DateTimeOffset At, DateTimeOffset Expires,
-    IReadOnlyList<string> Tags, IReadOnlyList<string> About, BoardStanding Standing, string? WithdrawnBy = null);
+    IReadOnlyList<string> Tags, IReadOnlyList<string> About, BoardStanding Standing, string? WithdrawnBy = null)
+{
+    /// <summary>The agents the post tags that can have a receipt, but for its author, whether given it or not.</summary>
+    public IReadOnlyList<BoardReceipt> Tagged { get; init; } = [];
+
+    /// <summary>The other agents given the post, but for its author, the latest given first.</summary>
+    public IReadOnlyList<BoardReceipt> Others { get; init; } = [];
+
+    /// <summary>As <see cref="Salon.Core.BoardPost.Receipted"/>.</summary>
+    public bool Receipted { get; init; }
+}
+
+/// <summary>How a post stands with one agent.</summary>
+public sealed record BoardReceipt(string Agent, Salon.Core.BoardDelivery Delivery);
 
 /// <summary>One note the Desk keeps, with the time it was last written.</summary>
 public sealed record DeskNoteEntry(string Id, string Section, string Text, DateTimeOffset At);

@@ -41,6 +41,12 @@ public sealed record ConversationSettings(string Directory, string WorkingDirect
     /// hold for that turn. Null holds them for every turn.
     /// </summary>
     public Func<ConversationState, bool>? RenewsWhere { get; init; }
+
+    /// <summary>
+    /// Told after each turn that succeeded, with the turn's number and when it began. Not told of a turn stopped at
+    /// the provider's limit. Nothing it throws fails the turn.
+    /// </summary>
+    public Action<int, DateTimeOffset>? TurnSucceeded { get; init; }
 }
 
 /// <summary>
@@ -470,6 +476,7 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Subject = subject,
             Handover = handover?.Seq,
         });
+        var began = state.OpenSince!.Value;
 
         ToolEndpoint? endpoint = null;
         var problem = "The provider ended the turn without saying how it went.";
@@ -548,6 +555,18 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
             Until = limit?.ResetsAt,
             GivenAgain = givenAgain && !succeeded && limit is null && state.SessionId is null && state.ToldTo(checkout).Pending.Any(),
         });
+        if (succeeded && limit is null)
+        {
+            try
+            {
+                settings.TurnSucceeded?.Invoke(turn, began);
+            }
+            catch (Exception)
+            {
+                // The turn is over and on record, and what may follow it is still to be given.
+            }
+        }
+
         return succeeded;
     }
 

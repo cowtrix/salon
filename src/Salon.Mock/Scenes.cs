@@ -178,6 +178,7 @@ public static class Scenes
         (new("swarm", "a swarm of five with a board", true), Swarm),
         (new("three-repositories", "three repositories, twelve tasks, one waiting on you", true), ThreeRepositories),
         (new("concept", "an agent asking the Desk for a concept", true), Concept),
+        (new("board-receipts", "a board whose posts show who was given them and the turns since, one from before receipts among them", false), Receipts),
         (new("message-reports", "a Desk conversation with two replies that carry a report and one that does not", false), MessageReports),
         (new("waiting-proposals", "a Desk with one proposal waiting on other work and one held", false), WaitingProposals),
         (new("proposal-links", "a Desk whose proposals link to their work: a task, a plan, two plans rewritten, awaited work and an archived task", false), ProposalLinks),
@@ -1893,6 +1894,49 @@ public static class Scenes
             world.SetState(desk, NodeState.Waiting, "Idle.");
         });
         world.At(TimeSpan.FromSeconds(6), () => world.Play(task));
+    }
+
+    private static void Receipts(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.", NodeState.Waiting);
+        var notes = world.AddBoard("demo", "notes");
+        world.AddTask("demo", MockWorkflows.Reviewed, Want(7), Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(3));
+        var day = TimeSpan.FromDays(1);
+        var hour = TimeSpan.FromHours(1);
+
+        // A post of a whole hour and a receipt some minutes after it are of one day in every time zone.
+        BoardReceipt Given(string agent, TimeSpan age, int minutes, int since) =>
+            new(agent, new(BoardDeliveryState.Given, world.Clock - age + Minutes(minutes), since));
+        BoardReceipt Not(string agent, BoardDeliveryState state) => new(agent, new(state));
+
+        world.Post(notes, "the person", "The retry key of a charge changes next week.", 3 * day,
+            tags: ["the Desk", "the Specialist docs"],
+            tagged: [Not("the Desk", BoardDeliveryState.NoRecord), Not("the Specialist docs", BoardDeliveryState.NoRecord)],
+            others: [Given("the owner of DEM-PL-2", 3 * day, 7, 12)]);
+        world.Post(notes, "the owner of DEM-PL-2", "Plan DEM-PL-2 moves the payments index.", 2 * day,
+            tags: ["the Desk"], receipted: true,
+            tagged: [new("the Desk", new(BoardDeliveryState.Given, world.Clock - day, 4))],
+            others: [Given("the Specialist docs", 2 * day, 10, 0)]);
+        world.Post(notes, "the step implement of DEM-TK-1", "Payments: a retried charge keeps its first id.", 5 * hour,
+            receipted: true,
+            others:
+            [
+                Given("the owner of DEM-PL-3", 5 * hour, 12, 0),
+                Given("the Specialist docs", 5 * hour, 9, 1),
+                Given("the Desk", 5 * hour, 6, 3),
+                Given("the Specialist critic", 5 * hour, 4, 2),
+                Given("the owner of DEM-PL-2", 5 * hour, 2, 5),
+            ]);
+        world.Post(notes, "the Specialist critic", "The charge tests assume one currency. Check before you add another.", hour,
+            tags: ["the Desk", "the Specialist docs", "the owner of DEM-PL-2"], receipted: true,
+            tagged:
+            [
+                Given("the Desk", hour, 5, 1),
+                Not("the Specialist docs", BoardDeliveryState.NotYet),
+                Given("the owner of DEM-PL-2", hour, 11, 2),
+            ]);
+        world.Post(notes, "the person", "Hold the release until the charge work lands.", Minutes(10), receipted: true);
     }
 
     private static void MessageReports(MockWorld world)

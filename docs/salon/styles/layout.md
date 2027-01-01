@@ -63,8 +63,9 @@ has none of the places.
     It draws the toolbar's button for that one landing or part, or says why the toolbar holds
     it off.
 - A repository's board is read and posted to in the bar. What the person sends there is a
-  post, and each post can be withdrawn there. Expired posts are marked; archived ones are
-  folded. The column draws no post, and a board never waits on the person.
+  post, and each post can be withdrawn there. Under its text each post shows who was given it
+  and the turns each has taken since. Expired posts are marked; archived ones are folded. The
+  column draws no post, and a board never waits on the person.
 - An address in a text is a link. One of a task, a plan or a step selects its node in the
   column, and goes to the plane from a page that has no column. One of an archived task goes
   to the task's page. A `PR` address shows its item in the agent's conversation in the bar.

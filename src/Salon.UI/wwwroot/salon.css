@@ -183,6 +183,11 @@ h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color
 .board-head dd { margin: 0; overflow-wrap: anywhere; }
 .board-expired-head { font-size: 0.85rem; font-weight: 600; margin: 0.8rem 0 0.4rem; }
 .board-expired { opacity: 0.65; }
+.board-given { display: flex; flex-direction: column; font-size: 0.75rem; margin-top: 0.4rem; overflow-wrap: anywhere; }
+.board-given-head { align-self: flex-start; font-weight: 600; }
+.board-given ul { list-style: none; margin: 0; padding: 0; }
+.board-given li { column-gap: 0.6rem; display: flex; flex-wrap: wrap; }
+.board-given summary { cursor: pointer; }
 .board-archived > summary { cursor: pointer; font-size: 0.85rem; }
 .board-archived .said { margin-top: 0.5rem; }
 .bar-panel > .none { margin: 0.4rem 0; }

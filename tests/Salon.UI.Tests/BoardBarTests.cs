@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
@@ -53,6 +54,70 @@ public class BoardBarTests : PlaneContext
         var text = cut.FindAll("li").Single(li => li.TextContent.Contains("a retried charge keeps its first id")).TextContent;
         Assert.Matches(@"From\s*the step implement of DEM-TK-1\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}", text);
         Assert.Matches(@"Until \d{4}-\d{2}-\d{2} \d{2}:\d{2}", text);
+    }
+
+    private IElement Post(string words)
+    {
+        Open("board-receipts");
+        Session.Select(Board);
+        var cut = Render<CommandBar>();
+        return cut.FindAll("section.board .said > li").Single(li => li.TextContent.Contains(words));
+    }
+
+    [Fact]
+    public void A_tagged_agent_is_named_given_or_not_with_the_turns_since()
+    {
+        var text = Post("assume one currency").TextContent;
+
+        Assert.Matches(@"Given to\s*the Desk\s*Given \d{2}:\d{2} · 1 turn since", text);
+        Assert.Matches(@"the Specialist docs\s*Not yet given", text);
+        Assert.Matches(@"the owner of DEM-PL-2\s*Given \d{2}:\d{2} · 2 turns since", text);
+    }
+
+    [Fact]
+    public void A_receipt_of_a_later_day_than_its_post_shows_its_day()
+    {
+        var text = Post("moves the payments index").TextContent;
+
+        Assert.Matches(@"the Desk\s*Given \d{4}-\d{2}-\d{2} \d{2}:\d{2} · 4 turns since", text);
+        Assert.Matches(@"the Specialist docs\s*Given \d{2}:\d{2} · no turn since", text);
+    }
+
+    [Fact]
+    public void The_agents_beyond_the_latest_three_are_a_count_that_opens()
+    {
+        var post = Post("keeps its first id");
+
+        var more = post.QuerySelector("details")!;
+        Assert.Equal("2 others", more.QuerySelector("summary")!.TextContent);
+        Assert.Contains("the Specialist critic", more.TextContent);
+        Assert.Contains("the owner of DEM-PL-2", more.TextContent);
+        Assert.DoesNotContain("the Desk", more.TextContent);
+        Assert.Contains("the Desk", post.TextContent);
+    }
+
+    [Theory]
+    [InlineData("board-receipts", "Hold the release", "No one yet")]
+    [InlineData("concept", "Hold the release", "No record")]
+    public void A_post_with_nobody_to_name_says_nobody_yet_only_where_receipts_were_recorded_from_its_start(
+        string scene, string words, string said)
+    {
+        Open(scene);
+        Session.Select(Board);
+
+        var cut = Render<CommandBar>();
+
+        var text = cut.FindAll("li").Single(li => li.TextContent.Contains(words)).TextContent;
+        Assert.Matches($@"Given to\s*{said}", text);
+    }
+
+    [Fact]
+    public void An_older_post_that_has_receipts_says_earlier_ones_were_not_recorded()
+    {
+        var text = Post("retry key").TextContent;
+
+        Assert.Contains("the owner of DEM-PL-2", text);
+        Assert.Contains("Earlier receipts not recorded", text);
     }
 
     [Fact]

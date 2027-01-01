@@ -85,6 +85,80 @@ public sealed class BoardFeedTests : IDisposable
         Assert.Equal((BoardStanding.Archived, "An old note."), (shown.Standing, shown.Text));
     }
 
+    // A minute apart, so that the order of the times is the test's and not the clock's.
+    private void Turn(BoardAgent agent, int turn, BoardPost? shown = null, int minute = 0)
+    {
+        var at = DateTimeOffset.UtcNow.AddMinutes(minute);
+        Store().AddTurn(new BoardTurn { Agent = agent, Turn = turn, Began = at, Posts = shown is null ? [] : [new BoardShown(shown.Id, at)] });
+    }
+
+    private static (string, BoardDeliveryState, int)[] Listed(IEnumerable<BoardReceipt> receipts) =>
+        [.. receipts.Select(r => (r.Agent, r.Delivery.State, r.Delivery.TurnsSince))];
+
+    [Fact]
+    public void A_receipt_and_each_later_turn_reach_the_page_with_no_new_post()
+    {
+        var post = Store().Post(new BoardDraft(BoardAgent.Person, "Hold the release.") { Tags = [BoardAgent.Desk] });
+        var (feed, _, board) = WithBoard();
+        (string, BoardDeliveryState, int)[] Shown() => Listed(Assert.Single(feed.Board(board)!.Posts).Tagged);
+        Assert.Equal([("the Desk", BoardDeliveryState.NotYet, 0)], Shown());
+
+        Turn(BoardAgent.Desk, 1, post);
+
+        Assert.True(feed.Refresh());
+        Assert.Equal([("the Desk", BoardDeliveryState.Given, 0)], Shown());
+        Assert.False(feed.Refresh());
+
+        Turn(BoardAgent.Desk, 2);
+
+        Assert.True(feed.Refresh());
+        Assert.Equal([("the Desk", BoardDeliveryState.Given, 1)], Shown());
+    }
+
+    [Fact]
+    public void Each_tagged_agent_is_listed_once_apart_from_the_others_given_the_post_latest_first()
+    {
+        var author = BoardAgent.Specialist("critic");
+        var post = Store().Post(new BoardDraft(author, "The tests assume one currency.")
+        {
+            Tags = [BoardAgent.Desk, BoardAgent.Person, author, BoardAgent.Specialist("Writer"), BoardAgent.Owner("TST-PL-1")],
+        });
+        Store().MarkGiven(BoardAgent.Owner("TST-PL-1"), post.Id);
+        Turn(BoardAgent.Specialist("writer"), 1, post);
+        Turn(author, 1, post);
+        foreach (var (plan, minute) in new[] { (2, 2), (3, 4), (4, 1), (5, 3) })
+        {
+            Turn(BoardAgent.Owner($"TST-PL-{plan}"), 1, post, minute);
+        }
+
+        var (feed, _, board) = WithBoard();
+
+        var shown = Assert.Single(feed.Board(board)!.Posts);
+        Assert.Equal(
+            [
+                ("the Desk", BoardDeliveryState.NotYet, 0), ("the Specialist Writer", BoardDeliveryState.Given, 0),
+                ("the owner of TST-PL-1", BoardDeliveryState.NoRecord, 0),
+            ],
+            Listed(shown.Tagged));
+        Assert.Equal(["the owner of TST-PL-3", "the owner of TST-PL-5", "the owner of TST-PL-2", "the owner of TST-PL-4"], shown.Others.Select(r => r.Agent));
+    }
+
+    [Fact]
+    public void A_post_from_before_there_were_receipts_is_given_to_the_page_as_one()
+    {
+        var folder = ProjectBoard.Folder(_data, Key);
+        Directory.CreateDirectory(folder);
+        var now = DateTimeOffset.UtcNow;
+        File.AppendAllText(Path.Combine(folder, ProjectBoard.LogFileName),
+            $$$"""{"post":{"id":1,"author":{"kind":"Person"},"text":"An old warning.","at":"{{{now:o}}}","expires":"{{{now.AddDays(1):o}}}","tags":[{"kind":"Desk"}],"plans":[],"tasks":[],"paths":[]}}""" + "\n");
+
+        var (feed, _, board) = WithBoard();
+
+        var shown = Assert.Single(feed.Board(board)!.Posts);
+        Assert.False(shown.Receipted);
+        Assert.Equal([("the Desk", BoardDeliveryState.NoRecord, 0)], Listed(shown.Tagged));
+    }
+
     [Fact]
     public void A_board_with_posts_never_waits_on_the_person()
     {
