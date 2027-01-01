@@ -5,19 +5,20 @@ namespace Salon.Core.Tests.SourceControl;
 /// <summary>
 /// Holds an implementation of <see cref="ISourceControl"/> to what each comment of the contract promises.
 /// Written against the contract alone: no assumption about how a commit id looks beyond text that is the same each time.
-/// A concrete class gives the implementation through <see cref="CreateFixture"/>; the simulation's is
-/// <see cref="SimulatedSourceControlTests"/>.
+/// The suite is the classes below, which share this one. Each is a class of its own so that xUnit runs them side by side.
+/// Each has a concrete class per implementation, which gives it through <see cref="CreateFixture"/>: one on git and one on
+/// the simulation.
 ///
 /// Where a promise is the contract's but this suite cannot test it for every implementation, the test says so:
-/// a link in a file tree (<see cref="ReadFileAt_gives_the_text_as_committed_and_null_for_a_folder_a_missing_path_or_commit"/>,
-/// <see cref="RemoveWorkingCopy_deletes_the_folder_with_what_is_in_it_and_it_can_be_a_copy_again"/>), a branch that is not checked out of the main
-/// checkout, a configured name that is missing, and what <see cref="IRepository.Conflicts"/> says when it "cannot say".
+/// a link in a file tree (<see cref="ContentContractTests.ReadFileAt_gives_the_text_as_committed_and_null_for_a_folder_a_missing_path_or_commit"/>,
+/// <see cref="WorkingCopyContractTests.RemoveWorkingCopy_deletes_the_folder_with_what_is_in_it_and_it_can_be_a_copy_again"/>), a branch that is not
+/// checked out of the main checkout, a configured name that is missing, and what <see cref="IRepository.Conflicts"/> says when it "cannot say".
 /// </summary>
-public abstract class SourceControlContractTests : IDisposable
+public abstract class SourceControlContractBase : IDisposable
 {
     protected static readonly Signature Author = new("Ada Author", "ada@example.test");
 
-    private static readonly IReadOnlyDictionary<string, string> Files = new Dictionary<string, string>
+    protected static readonly IReadOnlyDictionary<string, string> Files = new Dictionary<string, string>
     {
         ["a.txt"] = "alpha\n",
         ["b.txt"] = "beta\n",
@@ -30,7 +31,7 @@ public abstract class SourceControlContractTests : IDisposable
     /// <summary>The implementation to hold to the contract, with a way to make repositories for it.</summary>
     protected abstract ISourceControlFixture CreateFixture();
 
-    private ISourceControlFixture Fixture => _fixture ??= CreateFixture();
+    protected ISourceControlFixture Fixture => _fixture ??= CreateFixture();
 
     public void Dispose()
     {
@@ -39,30 +40,30 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     /// <summary>A repository made with <see cref="Files"/> (or others), opened at its top folder.</summary>
-    private sealed record Repo(string Folder, IRepository R, string Base);
+    protected sealed record Repo(string Folder, IRepository R, string Base);
 
-    private Repo Make(IReadOnlyDictionary<string, string>? files = null)
+    protected Repo Make(IReadOnlyDictionary<string, string>? files = null)
     {
         var folder = Fixture.MakeRepository(files ?? Files, Author);
         var repository = Fixture.SourceControl.Open(folder, Author);
         return new Repo(folder, repository, repository.Head());
     }
 
-    private static void Fails(Action action) => Assert.Throws<SourceControlException>(action);
+    protected static void Fails(Action action) => Assert.Throws<SourceControlException>(action);
 
     /// <summary>A message of salon's with that line, which is written as <c>salon: [merge] line</c>.</summary>
-    private static CommitMessage Said(string line, string? body = null) => new(CommitKind.Merge, line) { Body = body };
+    protected static CommitMessage Said(string line, string? body = null) => new(CommitKind.Merge, line) { Body = body };
 
-    private static void Write(string folder, string path, string content)
+    protected static void Write(string folder, string path, string content)
     {
         var file = Path.Combine(folder, path);
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, content);
     }
 
-    private static string Read(string folder, string path) => File.ReadAllText(Path.Combine(folder, path));
+    protected static string Read(string folder, string path) => File.ReadAllText(Path.Combine(folder, path));
 
-    private static void Apply(string folder, IEnumerable<(string Path, string? Content)> edits)
+    protected static void Apply(string folder, IEnumerable<(string Path, string? Content)> edits)
     {
         foreach (var (path, content) in edits)
         {
@@ -77,16 +78,16 @@ public abstract class SourceControlContractTests : IDisposable
         }
     }
 
-    private static List<string> Sorted(IEnumerable<string> paths) => [.. paths.Order(StringComparer.Ordinal)];
+    protected static List<string> Sorted(IEnumerable<string> paths) => [.. paths.Order(StringComparer.Ordinal)];
 
-    private static void AssertSamePath(string expected, string actual) =>
+    protected static void AssertSamePath(string expected, string actual) =>
         Assert.Equal(
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(expected)),
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(actual)),
             OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
     /// <summary>A new commit on top of <paramref name="parent"/>, made in a working copy of its own that is then removed. No branch moves.</summary>
-    private string NewCommit(Repo repo, string parent, params (string Path, string? Content)[] edits)
+    protected string NewCommit(Repo repo, string parent, params (string Path, string? Content)[] edits)
     {
         var copy = repo.R.AddWorkingCopy(Fixture.NewFolder("made"), parent);
         Apply(copy.Folder, edits);
@@ -96,7 +97,7 @@ public abstract class SourceControlContractTests : IDisposable
     }
 
     /// <summary>A new commit on the checked-out branch, with the main checkout's files made to match it, so that it is clean.</summary>
-    private string CommitInMain(Repo repo, params (string Path, string? Content)[] edits)
+    protected string CommitInMain(Repo repo, params (string Path, string? Content)[] edits)
     {
         var before = repo.R.Head();
         var id = NewCommit(repo, before, edits);
@@ -105,7 +106,11 @@ public abstract class SourceControlContractTests : IDisposable
         Fixture.SettleCheckout(repo.Folder);
         return id;
     }
+}
 
+/// <summary>Opening a repository, its head, its branches and its tags.</summary>
+public abstract class RepositoryContractTests : SourceControlContractBase
+{
     // ---- Open, RootFolder, MainRootFolder
 
     [Fact]
@@ -441,7 +446,11 @@ public abstract class SourceControlContractTests : IDisposable
 
         Assert.Equal(["landed/plan", "landed/plan-10", "landed/plan-2", "landed/plan-x/deeper"], repo.R.TagsBeginning("landed/plan"));
     }
+}
 
+/// <summary>What a commit says of itself, and making commits with their messages.</summary>
+public abstract class CommitContractTests : SourceControlContractBase
+{
     // ---- Describe, ResolveCommit, IsAncestor
 
     [Fact]
@@ -740,7 +749,11 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.False(repo.R.IsAncestor(repo.Base, "no-such-commit"));
         Assert.False(repo.R.IsAncestor("no-such-commit", "no-such-commit"));
     }
+}
 
+/// <summary>What commits and the checkout hold: files, exports, diffs and what is not yet committed.</summary>
+public abstract class ContentContractTests : SourceControlContractBase
+{
     // ---- Reading files
 
     [Fact]
@@ -1205,7 +1218,11 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.False(string.IsNullOrWhiteSpace(repo.R.UnderWay()));
         Assert.False(string.IsNullOrWhiteSpace(Fixture.SourceControl.Open(repo.Folder, Author).UnderWay()));
     }
+}
 
+/// <summary>Merging, fast forwards, conflicts and the folder every checkout shares.</summary>
+public abstract class MergeContractTests : SourceControlContractBase
+{
     // ---- Merge and Conflicts
 
     [Fact]
@@ -1633,7 +1650,11 @@ public abstract class SourceControlContractTests : IDisposable
         Assert.Equal("kept\n", Read(repo.R.SharedFolder, "marker.txt"));
         Assert.Equal("kept\n", Read(Fixture.SourceControl.Open(repo.Folder, Author).SharedFolder, "marker.txt"));
     }
+}
 
+/// <summary>Working copies, and what is changed, put back and committed in them.</summary>
+public abstract class WorkingCopyContractTests : SourceControlContractBase
+{
     // ---- Working copies
 
     [Fact]

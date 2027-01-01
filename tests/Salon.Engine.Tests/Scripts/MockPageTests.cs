@@ -20,6 +20,10 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
     private const string View = "document.querySelector('.plane-view').style.transform";
     private const string Kept = "sessionStorage.getItem('salon.plane.view')";
 
+    // The module keeps the view once it has come to rest.
+    private const string AtRest =
+        $"(k => (m => Math.abs(m.e + k.x * k.zoom) < 0.5 && Math.abs(m.f + k.y * k.zoom) < 0.5)(new DOMMatrix({View})))(JSON.parse({Kept}))";
+
     private static readonly PageTarget Plane = PageTarget.Selected(".plane");
     private static readonly PageTarget StandIn = PageTarget.Selected(".bar-wrap [data-bar-open]");
 
@@ -103,11 +107,7 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
         await tab.ClickAsync(PageTarget.Named(name, "button"));
 
         await UntilAsync(tab, $"document.querySelector('.plane .bound')?.getAttribute('aria-label') === {Js(name)}", "the task's scene");
-        // The module keeps the view once it has come to rest.
-        await UntilAsync(
-            tab,
-            $"{Kept} !== before && (k => (m => Math.abs(m.e + k.x * k.zoom) < 0.5 && Math.abs(m.f + k.y * k.zoom) < 0.5)(new DOMMatrix({View})))(JSON.parse({Kept}))",
-            "the view at rest");
+        await UntilAsync(tab, $"{Kept} !== before && {AtRest}", "the view at rest");
         var rest = await ValueAsync(tab, View);
         await Task.Delay(500);
         Assert.Equal(rest, await ValueAsync(tab, View));
@@ -140,6 +140,8 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
             const string At = "new URLSearchParams(location.search).get('at')";
             var task = Js(OnlyTask.Id);
             var close = PageTarget.Selected(".bar-wrap [data-bar-close]");
+            // A step back passes to another scene, and a press on a mark misses it while the view still glides.
+            var left = $"{At} === null && !document.querySelector('.strip') && !document.querySelector('.plane .bound') && {AtRest}";
             await tab.EvaluateAsync("window.stays = true");
 
             // Nothing is selected, on a page opened straight at its address.
@@ -167,7 +169,7 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
             await UntilAsync(tab, $"!{Chat}", "its entry taken away");
             await tab.ClickAsync(PageTarget.Selected(".strip-back"));
             // A step back changes the address before the server draws the screen it names.
-            await UntilAsync(tab, $"{At} === null && !document.querySelector('.strip')", "one step back left the selection");
+            await UntilAsync(tab, left, "one step back left the selection");
 
             // "Details" closes the chat as it opens the column, whose Back returns to the screen before.
             await tab.ClickAsync(PageTarget.Named(Spoken(OnlyTask), "button"));
@@ -183,7 +185,7 @@ public sealed class MockPageTests(ScriptFixture scripts, MockPageServer server) 
 
             // A page loaded again with a chat open has it closed, and no entry of it left to step over.
             await tab.ClickAsync(PageTarget.Selected(".strip-back"));
-            await UntilAsync(tab, $"{At} === null && !document.querySelector('.strip')", "nothing selected");
+            await UntilAsync(tab, left, "nothing selected");
             await tab.ClickAsync(PageTarget.Named(Spoken(OnlyTask), "button"));
             await UntilAsync(tab, $"{At} === {task} && document.querySelector('.strip-back')", "the task selected");
             await tab.ClickAsync(StandIn);

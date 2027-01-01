@@ -12,7 +12,20 @@ public class RealUseTests
     private static readonly string[] OnGit =
     [
         // The contract every source control keeps, the git adapter's own tests, and the simulation held against git.
+        "Salon.Core.Tests/GitCommitContractTests",
+        "Salon.Core.Tests/GitContentContractTests",
+        "Salon.Core.Tests/GitLibraryBranchTests",
+        "Salon.Core.Tests/GitLibraryChangeTests",
+        "Salon.Core.Tests/GitLibraryLeftAloneTests",
+        "Salon.Core.Tests/GitLibraryMergeConflictTests",
+        "Salon.Core.Tests/GitLibraryMergeTests",
+        "Salon.Core.Tests/GitMergeContractTests",
+        "Salon.Core.Tests/GitRepositoryContractTests",
         "Salon.Core.Tests/GitSourceControlTests",
+        "Salon.Core.Tests/GitSubmoduleMoveTests",
+        "Salon.Core.Tests/GitSubmoduleRefusedMoveTests",
+        "Salon.Core.Tests/GitUnlistedLibraryTests",
+        "Salon.Core.Tests/GitWorkingCopyContractTests",
         "Salon.Engine.Tests/GitSourceControlTests",
         "Salon.Engine.Tests/SimulatedVersusGitTests",
 

@@ -5,32 +5,15 @@ using Salon.SourceControl;
 
 namespace Salon.Core.Tests.SourceControl;
 
-/// <summary>
-/// The contract suite run against the git implementation, on real throwaway repositories: starts git, so the process tier.
-/// The two promises the suite leaves to a binding that can hold them (a link in a file tree) are held here.
-/// </summary>
-[Trait("Tier", "process")]
-public sealed class GitSourceControlTests : SourceControlContractTests
+// The git adapter's own tests, on real throwaway repositories: starts git, so the process tier. Each class of them runs
+// beside the others; what they share is here.
+
+public abstract class GitSubmoduleTestBase : SourceControlContractBase
 {
     protected override ISourceControlFixture CreateFixture() => new GitSourceControlFixture();
 
-    // Beside git alone: the simulation has no run to fail. An answer of "no" may be kept, so a failure must not be one.
-    [Fact]
-    public void A_run_of_git_that_fails_is_not_answered_as_no()
-    {
-        using var fixture = new GitSourceControlFixture();
-        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
-        var head = fixture.SourceControl.Open(folder, Author).Head();
-        var broken = new GitSourceControl(arguments =>
-            arguments.Contains("merge-base") || arguments.Contains("ls-tree") ? new GitResult(128, "", "") : null).Open(folder, Author);
-
-        Assert.Throws<SourceControlException>(() => broken.IsAncestor(head, head));
-        Assert.Throws<SourceControlException>(() => broken.ReadFileAt(head, "a.txt"));
-        Assert.Throws<SourceControlException>(() => broken.FileExistsAt(head, "a.txt"));
-    }
-
     /// <summary>A superproject with a library at <c>Modules/X</c>, which has a submodule of its own at <c>Inner</c>.</summary>
-    private static (string Folder, string Commit, string Library, string Inner) WithSubmodules(GitSourceControlFixture fixture)
+    private protected static (string Folder, string Commit, string Library, string Inner) WithSubmodules(GitSourceControlFixture fixture)
     {
         var inner = fixture.MakeRepository(new Dictionary<string, string> { ["inner.txt"] = "deep\n" }, Author);
         var library = fixture.MakeRepository(new Dictionary<string, string> { ["lib.txt"] = "one\n" }, Author);
@@ -43,7 +26,7 @@ public sealed class GitSourceControlTests : SourceControlContractTests
     /// A commit of the library that removes <c>lib.txt</c>, adds <c>new.txt</c> and moves <c>Inner</c>, pushed and fetched into
     /// the main checkout of <see cref="WithSubmodules"/>.
     /// </summary>
-    private static string Pushed(GitSourceControlFixture fixture, string folder, string library, string inner)
+    private protected static string Pushed(GitSourceControlFixture fixture, string folder, string library, string inner)
     {
         var deeper = fixture.CommitFile(inner, "inner.txt", "deeper\n");
         File.Delete(Path.Combine(library, "lib.txt"));
@@ -53,6 +36,77 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         fixture.Fetch(Path.Combine(folder, "Modules", "X"));
         return pushed;
     }
+
+    /// <summary>
+    /// A commit of the library of <see cref="WithSubmodules"/> that removes <c>lib.txt</c>, adds <c>new.txt</c> and moves
+    /// <c>Inner</c>, fetched into nothing: the main checkout's submodules lack it.
+    /// </summary>
+    private protected static string Landed(GitSourceControlFixture fixture, string library)
+    {
+        fixture.CommitFile(Path.Combine(library, "Inner"), "inner.txt", "deeper\n");
+        File.Delete(Path.Combine(library, "lib.txt"));
+        return fixture.CommitFile(library, "new.txt", "new\n");
+    }
+
+    /// <summary>A commit on top of <paramref name="commit"/> that moves the pointer of <c>Modules/X</c>, made in a working copy.</summary>
+    private protected static string Moving(GitSourceControlFixture fixture, IRepository repository, string commit, string to)
+    {
+        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
+        repository.MoveSubmodule(copy, "Modules/X", to);
+        return repository.CommitAll(copy, new(CommitKind.Merge, "moved"))!;
+    }
+
+    private protected static SubmoduleLibraries Listed(string library) => new("me", [new("Modules/X", library)]);
+
+    /// <summary>A commit on top of <paramref name="commit"/> that points <c>Modules/X</c> at a commit nothing in the consumer need hold.</summary>
+    private protected static string Pointing(GitSourceControlFixture fixture, IRepository repository, string commit, string to) =>
+        fixture.CommitPointer(repository.AddWorkingCopy(fixture.NewFolder("wc"), commit).Folder, "Modules/X", to);
+
+    private protected static List<string> RefLines(GitSourceControlFixture fixture, string repository) =>
+        [.. fixture.Refs(repository).Split('\n', StringSplitOptions.RemoveEmptyEntries)];
+
+    /// <summary>The refs of a repository as they are to be once these are added to <paramref name="before"/> or take the place of those of their names.</summary>
+    private protected static IEnumerable<string> With(List<string> before, params (string Name, string Commit)[] set) =>
+        before.Where(line => !set.Any(one => line.StartsWith(one.Name + " ", StringComparison.Ordinal)))
+            .Concat(set.Select(one => $"{one.Name} {one.Commit}"))
+            .Order(StringComparer.Ordinal);
+
+    private protected static List<(string File, string Content)> FilesUnder(params string[] folders) =>
+        [.. folders.SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+            .Order(StringComparer.Ordinal)
+            .Select(file => (file, Convert.ToBase64String(File.ReadAllBytes(file))))];
+
+    private protected static bool TryLinkDirectory(string link, string target)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                // A junction needs no privilege.
+                var info = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                info.ArgumentList.Add("/c");
+                info.ArgumentList.Add($"mklink /J \"{link}\" \"{target}\"");
+                using var process = Process.Start(info)!;
+                process.StandardOutput.ReadToEnd();
+                process.StandardError.ReadToEnd();
+                process.WaitForExit();
+                return process.ExitCode == 0;
+            }
+
+            Directory.CreateSymbolicLink(link, target);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+        {
+            return false;
+        }
+    }
+}
+
+/// <summary>A submodule's pointer committed, shown, put back, followed and merged.</summary>
+[Trait("Tier", "process")]
+public sealed class GitSubmoduleMoveTests : GitSubmoduleTestBase
+{
 
     [Theory]
     [InlineData(null, null, null)]
@@ -167,14 +221,6 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal("new\n", File.ReadAllText(Path.Combine(filled, "new.txt")));
     }
 
-    /// <summary>A commit on top of <paramref name="commit"/> that moves the pointer of <c>Modules/X</c>, made in a working copy.</summary>
-    private static string Moving(GitSourceControlFixture fixture, IRepository repository, string commit, string to)
-    {
-        var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
-        repository.MoveSubmodule(copy, "Modules/X", to);
-        return repository.CommitAll(copy, new(CommitKind.Merge, "moved"))!;
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -204,6 +250,12 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal("deeper\n", File.ReadAllText(Path.Combine(module, "Inner", "inner.txt")));
     }
 
+}
+
+/// <summary>A move that a submodule cannot follow or that is refused, and pointers moved on each side.</summary>
+[Trait("Tier", "process")]
+public sealed class GitSubmoduleRefusedMoveTests : GitSubmoduleTestBase
+{
     [Theory]
     [InlineData("changed file")]
     [InlineData("untracked file")]
@@ -384,23 +436,12 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Null(repository.MergeCommits(ours, other, new(CommitKind.Merge, "two lines")));
     }
 
-    /// <summary>
-    /// A commit of the library of <see cref="WithSubmodules"/> that removes <c>lib.txt</c>, adds <c>new.txt</c> and moves
-    /// <c>Inner</c>, fetched into nothing: the main checkout's submodules lack it.
-    /// </summary>
-    private static string Landed(GitSourceControlFixture fixture, string library)
-    {
-        fixture.CommitFile(Path.Combine(library, "Inner"), "inner.txt", "deeper\n");
-        File.Delete(Path.Combine(library, "lib.txt"));
-        return fixture.CommitFile(library, "new.txt", "new\n");
-    }
+}
 
-    private static SubmoduleLibraries Listed(string library) => new("me", [new("Modules/X", library)]);
-
-    /// <summary>A commit on top of <paramref name="commit"/> that points <c>Modules/X</c> at a commit nothing in the consumer need hold.</summary>
-    private static string Pointing(GitSourceControlFixture fixture, IRepository repository, string commit, string to) =>
-        fixture.CommitPointer(repository.AddWorkingCopy(fixture.NewFolder("wc"), commit).Folder, "Modules/X", to);
-
+/// <summary>What a submodule takes from its listed library, and the branches a consumer sets there.</summary>
+[Trait("Tier", "process")]
+public sealed class GitLibraryBranchTests : GitSubmoduleTestBase
+{
     [Fact]
     public void A_library_listed_while_the_repository_is_open_is_what_its_submodule_is_filled_from()
     {
@@ -516,15 +557,6 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal(files, FilesUnder(library));
     }
 
-    private static List<string> RefLines(GitSourceControlFixture fixture, string repository) =>
-        [.. fixture.Refs(repository).Split('\n', StringSplitOptions.RemoveEmptyEntries)];
-
-    /// <summary>The refs of a repository as they are to be once these are added to <paramref name="before"/> or take the place of those of their names.</summary>
-    private static IEnumerable<string> With(List<string> before, params (string Name, string Commit)[] set) =>
-        before.Where(line => !set.Any(one => line.StartsWith(one.Name + " ", StringComparison.Ordinal)))
-            .Concat(set.Select(one => $"{one.Name} {one.Commit}"))
-            .Order(StringComparer.Ordinal);
-
     [Fact]
     public void Each_branch_of_a_consumer_sets_its_own_library_branch_and_no_other_ref_is_written()
     {
@@ -609,6 +641,12 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal(before, RefLines(fixture, library));
     }
 
+}
+
+/// <summary>Where a library's branch or a submodule is left as it is.</summary>
+[Trait("Tier", "process")]
+public sealed class GitLibraryLeftAloneTests : GitSubmoduleTestBase
+{
     [Theory]
     [InlineData("feature", "feature/x")]
     [InlineData("feature/x", "feature")]
@@ -795,6 +833,12 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.False(fixture.SourceControl.Open(module, Author).HasCommit(to));
     }
 
+}
+
+/// <summary>The git calls made where no library is listed.</summary>
+[Trait("Tier", "process")]
+public sealed class GitUnlistedLibraryTests : GitSubmoduleTestBase
+{
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -871,11 +915,15 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal(Calls(repository => repository), Calls(repository => repository.WithLibraries(() => none)));
     }
 
+}
+
+public abstract class GitLibraryMergeTestBase : GitSubmoduleTestBase
+{
     /// <summary>
     /// A commit on top of <paramref name="commit"/> that writes files, made as a task makes one: in a working copy filled
     /// from the library, which gets a commit of what changed in the submodule.
     /// </summary>
-    private static string Written(GitSourceControlFixture fixture, IRepository repository, string commit, params (string Path, string Content)[] files)
+    private protected static string Written(GitSourceControlFixture fixture, IRepository repository, string commit, params (string Path, string Content)[] files)
     {
         var copy = repository.AddWorkingCopy(fixture.NewFolder("wc"), commit);
         repository.FillSubmodules(copy.Folder, commit);
@@ -887,14 +935,19 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         return repository.CommitAll(copy, new(CommitKind.Merge, "written"))!;
     }
 
-    private static string PointerOf(IRepository repository, string commit) => Assert.Single(repository.SubmodulesAt(commit, ["Modules/X"])).Commit;
+    private protected static string PointerOf(IRepository repository, string commit) => Assert.Single(repository.SubmodulesAt(commit, ["Modules/X"])).Commit;
 
     /// <summary>A file of the library as it is at the pointer that a commit of the consumer records.</summary>
-    private static string? FromPointer(GitSourceControlFixture fixture, IRepository repository, string library, string commit, string file) =>
+    private protected static string? FromPointer(GitSourceControlFixture fixture, IRepository repository, string library, string commit, string file) =>
         fixture.SourceControl.Open(library, Author).ReadFileAt(PointerOf(repository, commit), file);
 
-    private static readonly CommitMessage Merged = new(CommitKind.Merge, "merged");
+    private protected static readonly CommitMessage Merged = new(CommitKind.Merge, "merged");
+}
 
+/// <summary>Merging where libraries are listed.</summary>
+[Trait("Tier", "process")]
+public sealed class GitLibraryMergeTests : GitLibraryMergeTestBase
+{
     [Fact]
     public void Two_library_changes_from_one_commit_are_both_merged_and_held_and_nothing_checked_out_in_the_library_changes()
     {
@@ -1029,6 +1082,12 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal("theirs\n", FromPointer(fixture, resolved, library, repository.Head(), "new.txt"));
     }
 
+}
+
+/// <summary>Merges with libraries that conflict or are left unmade, and one that the caller marked.</summary>
+[Trait("Tier", "process")]
+public sealed class GitLibraryMergeConflictTests : GitLibraryMergeTestBase
+{
     [Fact]
     public void A_marked_merge_of_the_consumer_s_files_holds_both_library_changes()
     {
@@ -1153,6 +1212,12 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Empty(Assert.Single(repository.UnmergedPointers(ours, theirs)).Lacks);
     }
 
+}
+
+/// <summary>Changes under a library: listed, shown, committed and put back.</summary>
+[Trait("Tier", "process")]
+public sealed class GitLibraryChangeTests : GitSubmoduleTestBase
+{
     /// <summary>
     /// The library of <see cref="WithSubmodules"/> listed, its checked-out branch a commit past the pointer, and a working
     /// copy filled from it.
@@ -1389,10 +1454,29 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Equal(With(refs, ($"refs/salon/me/{pointed}", pointed)), RefLines(fixture, library));
     }
 
-    private static List<(string File, string Content)> FilesUnder(params string[] folders) =>
-        [.. folders.SelectMany(folder => Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
-            .Order(StringComparer.Ordinal)
-            .Select(file => (file, Convert.ToBase64String(File.ReadAllBytes(file))))];
+}
+
+/// <summary>
+/// Filling submodules, and the adapter's other promises.
+/// The two promises the contract suite leaves to a binding that can hold them (a link in a file tree) are held here.
+/// </summary>
+[Trait("Tier", "process")]
+public sealed class GitSourceControlTests : GitSubmoduleTestBase
+{
+    // Beside git alone: the simulation has no run to fail. An answer of "no" may be kept, so a failure must not be one.
+    [Fact]
+    public void A_run_of_git_that_fails_is_not_answered_as_no()
+    {
+        using var fixture = new GitSourceControlFixture();
+        var folder = fixture.MakeRepository(new Dictionary<string, string> { ["a.txt"] = "alpha\n" }, Author);
+        var head = fixture.SourceControl.Open(folder, Author).Head();
+        var broken = new GitSourceControl(arguments =>
+            arguments.Contains("merge-base") || arguments.Contains("ls-tree") ? new GitResult(128, "", "") : null).Open(folder, Author);
+
+        Assert.Throws<SourceControlException>(() => broken.IsAncestor(head, head));
+        Assert.Throws<SourceControlException>(() => broken.ReadFileAt(head, "a.txt"));
+        Assert.Throws<SourceControlException>(() => broken.FileExistsAt(head, "a.txt"));
+    }
 
     [Fact]
     public void Submodules_are_filled_at_the_recorded_commits_and_git_sees_nothing_of_them()
@@ -1600,31 +1684,5 @@ public sealed class GitSourceControlTests : SourceControlContractTests
         Assert.Null(repository.FastForward(next));
 
         Assert.Equal(next, repository.Head());
-    }
-
-    private static bool TryLinkDirectory(string link, string target)
-    {
-        try
-        {
-            if (OperatingSystem.IsWindows())
-            {
-                // A junction needs no privilege.
-                var info = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-                info.ArgumentList.Add("/c");
-                info.ArgumentList.Add($"mklink /J \"{link}\" \"{target}\"");
-                using var process = Process.Start(info)!;
-                process.StandardOutput.ReadToEnd();
-                process.StandardError.ReadToEnd();
-                process.WaitForExit();
-                return process.ExitCode == 0;
-            }
-
-            Directory.CreateSymbolicLink(link, target);
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
-        {
-            return false;
-        }
     }
 }
