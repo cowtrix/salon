@@ -16,7 +16,12 @@
   "landing": ["build", "test", "process"],
   "scopes": {
     "styles": { "paths": ["docs/salon/styles/**"] },
-    "code": { "paths": ["src/**", "tests/**"] },
+    "code": {
+      "paths": ["src/**", "tests/**"],
+      "scopes": {
+        "page": { "paths": ["src/Salon.UI/**", "src/Salon.Host/Components/**", "src/Salon.Mock/**", "tests/Salon.UI.Tests/**", "tests/Salon.Engine.Tests/Scripts/**"] }
+      }
+    },
     "docs": {
       "paths": ["docs/salon/concepts/**", "docs/salon/manual/**", "docs/salon/plans/**", "docs/salon/design.md", "docs/salon/README.md"],
       "scopes": {
