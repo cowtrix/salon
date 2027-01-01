@@ -463,10 +463,17 @@
   with the wheel does, once the fingers have lifted.
 - **The machine is in the header** (`MachineBlock`). Its button has meters of the memory and
   processors that are claimed, the number waiting, and a mark where there is a problem. Its
-  panel lists the active claims, each with its task, time, step, size and command, and those
-  waiting with their place in line. While anything waits, the meter of the resource that holds
-  the line (what the first in line lacks, from `ResourceBudget.Admit`) is marked, with a tip
-  that says which. A task's entry links to the task's page. A task's link and a plan's are both
+  panel begins, below any problem, with a row each for Memory and Processors. A row gives how
+  much of the whole machine is in use, as an amount of the total and a percentage, how that
+  divides into Salon and Other, and what salon has reserved of its budget. What is reserved is
+  what the claims ask for, and is not use. Where the machine's load was not read, the row gives
+  only what is reserved, and where the budget is unknown it gives no limit. The Salon part is
+  what salon's commands use, and a command whose own use cannot be read counts with its claim
+  (`MemoryLoad` and `CpuLoad` in `src/Salon.Host/MachineFeed.cs`). The panel then lists the
+  active claims, each with its task, time, step, size and command, and those waiting with their
+  place in line. While anything waits, the meter of the resource that holds the line (what the
+  first in line lacks, from `ResourceBudget.Admit`) is marked, with a tip that says which. A
+  task's entry links to the task's page. A task's link and a plan's are both
   drawn as an address's badge. A check of a plan's branch reads
   "Branch check" where a task's entry gives its step. The check after a task's merge is that
   task's entry, and links to the task's page. Any other shows the plan's address, which opens the
@@ -988,9 +995,13 @@
   the Desk was never told of it or did not answer and it no longer waits. Drawn open, a card is whole: an open question shows its background (a long one by
   its first line, which opens the whole text), what it blocks and its reply box, with only earlier
   replies folded, behind a button that counts them. A proposal still to be decided shows its
-  name, facts, the rights its steps would hold and their hosts, warnings, reason, "Approve" and
-  "Decline", with the workflow's steps and the description behind "Details"; where the description
-  has been emptied, a line says why "Approve" is off. At every width, and wherever it stands, a
+  name and, directly under it, a line for the workflow: the workflow's name and its steps in
+  order, or "Assembled for this task" and the steps. The workflow's name stands alone where
+  nothing else is known. Then come the facts, the rights its steps would hold and their hosts,
+  warnings, reason, "Details", "Approve" and "Decline". The workflow is not among the facts.
+  "Details" holds the description, in a box to edit where the card can be answered, and above
+  it, for an assembled workflow only, each step in full and the loops. Where the description has
+  been emptied, a line says why "Approve" is off. At every width, and wherever it stands, a
   conversation is one column of rows, newest first by time: each message with its actions inside
   it, each open one a whole card and each answered or ended one a line that opens. An action no
   message prompted has a row of its own, headed by what it belongs to; drafts are placed the
