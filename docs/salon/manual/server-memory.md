@@ -1,8 +1,8 @@
 # Server memory
 
-This page takes three readings of the running `salon` server on your own machine and keeps them: one before the install, one ten minutes after start and one after some hours of ordinary use. The plan they belong to is [SAL-PL-115](../plans/SAL-PL-115-less-memory-conversations-and-workers.md).
+This page is for three readings of the running `salon` server on your own machine: one before the install, one ten minutes after start and one after some hours of ordinary use. The first was not taken. The plan they belong to is [SAL-PL-115](../plans/SAL-PL-115-less-memory-conversations-and-workers.md).
 
-No agent has run the commands below against the server. Where a counter or profile name turns out different, write it under "Names that turned out different".
+The commands below were run against the server on 2027-01-01. Where a counter or profile name turns out different, write it under "Names that turned out different".
 
 Heap dumps and traces can hold private text. The commands write them to a folder outside the repository. Leave them there and never commit them.
 
@@ -59,11 +59,11 @@ Write every reading in the same units, so that the three can be compared. MiB is
 
 | Name on this page | Name found |
 |---|---|
-| `dotnet.gc.heap.total_allocated` | |
-| `dotnet.gc.last_collection.heap.size`, for `gen2` and `loh` | |
-| `dotnet.gc.last_collection.memory.committed_size` | |
-| `gc-verbose` | |
-| "GC Heap Alloc Ignore Free (Coarse Sampling) Stacks" | |
+| `dotnet.gc.heap.total_allocated` | The same. Its rows hold the bytes of each second |
+| `dotnet.gc.last_collection.heap.size`, for `gen2` and `loh` | The same |
+| `dotnet.gc.last_collection.memory.committed_size` | The same |
+| `gc-verbose` | The same |
+| "GC Heap Alloc Ignore Free (Coarse Sampling) Stacks" | Not opened: PerfView was not used. See "How these readings were worked out" |
 
 ### Which types count under each capability
 
@@ -116,134 +116,113 @@ The two builds keep conversation states in different places:
 
 ### Before the install
 
-| Figure | Value |
-|---|---|
-| Date | |
-| Build's commit | |
-| Version | |
-| Time since start | |
-| Allocation rate, MiB per second | |
-| Generation 2 size, MiB | |
-| Large object heap size, MiB | |
-| Committed size, MiB | |
-| Private memory, private working set, MiB | |
-| Private memory, private bytes, MiB | |
-
-Live heap by type, largest first:
-
-| Type | Live MiB | What holds it |
-|---|---:|---|
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-
-Live heap by capability:
-
-| Capability | Live MiB | Largest types | What holds them | What allocates |
-|---|---:|---|---|---|
-| tasks | | | | |
-| plans | | | | |
-| conversations | | | | |
-| Specialists | | | | |
-| page | | | | |
-| other | | | | |
-| Whole live heap | | | | |
+Not taken. The server that ran until the install of 2027-01-01 was of `f0503a0b08b6`, which already held what `SAL-PL-115e` landed. No reading here shows what that plan saved.
 
 ### Ten minutes after start
 
 | Figure | Value |
 |---|---|
-| Date | |
-| Build's commit | |
-| Version | |
-| Time since start | |
-| Allocation rate, MiB per second | |
-| Generation 2 size, MiB | |
-| Large object heap size, MiB | |
-| Committed size, MiB | |
-| Private memory, private working set, MiB | |
-| Private memory, private bytes, MiB | |
+| Date | 2027-01-01 22:01 |
+| Build's commit | `abe6f0bb01f9` |
+| Version | `abe6f0bb01f9` |
+| Time since start | 0 h 10 min |
+| Allocation rate, MiB per second | 68.9 |
+| Generation 2 size, MiB | 430.9 |
+| Large object heap size, MiB | 364.7 |
+| Committed size, MiB | 859.6 |
+| Private memory, private working set, MiB | 703.6 |
+| Private memory, private bytes, MiB | 970.7 |
 
 Live heap by type, largest first:
 
 | Type | Live MiB | What holds it |
 |---|---:|---|
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
+| `String` | 484.8 | `TaskStates` 393.6; `Heard` 17.5; `RepositoryPlans` 13.9; `KeptAnswers` 12.2 |
+| `Byte[]` | 5.2 | Array pools, mostly |
+| `WorldNode` | 4.3 | `DeskFeed` |
+| `List<String>` | 4.2 | `FolderTaskFeed` 2.5; `TaskStates` 1.1 |
+| `String[]` | 3.5 | `TaskStates` 1.7; `FolderTaskFeed` 0.9 |
+| `TaskState` | 3.4 | `TaskStates` |
+| Immutable dictionary nodes of `String` to `Int64` | 2.4 | `TaskStates` 2.1; `Heard` 0.2 |
+| `AttemptView` | 2.1 | `FolderTaskFeed` |
+| Immutable dictionary nodes of `String` to `String` | 1.9 | `TaskStates` 1.8; `Heard` 0.1 |
+| `CheckResult` | 1.7 | `TaskStates` 1.1; `FolderTaskFeed` 0.6 |
 
 Live heap by capability:
 
 | Capability | Live MiB | Largest types | What holds them | What allocates |
 |---|---:|---|---|---|
-| tasks | | | | |
-| plans | | | | |
-| conversations | | | | |
-| Specialists | | | | |
-| page | | | | |
-| other | | | | |
-| Whole live heap | | | | |
+| tasks | 446.4 | `String` 405.9; `List<String>` 3.5; `TaskState` 3.4 | `TaskStates` 418.5; `FolderTaskFeed` 25.3; `RepositoryTasks` 1.9 | 6.6%: `TaskListing.Take`, `TaskArchive.Files` |
+| plans | 30.8 | `String` 25.6; `String[]` 0.6 | `RepositoryPlans` 16.9; `PlanStates` 11.8; `OwnerNews` 0.9 | 53.5%: `OwnerNews.Ended` 17.4%; `RepositoryPlans.Refresh` 9.9%; `PlanScheduler.Wanted` 5.8% |
+| conversations | 33.7 | `String` 29.6; `Line` 1.1 | `Heard` 20.0; `DeskFeed` 13.7 | 5.5%: `ProposalWaits.OfPlan` 4.5% |
+| Specialists | 3.8 | `String` 3.3 | `SpecialistPictures` 3.2; `SpecialistObservations` 0.6 | 5.1%: `SpecialistPictures.Read` 3.7% |
+| page | 13.5 | `String` 5.3; `WorldNode` 4.3 | `DeskFeed` 12.6; `Salon.UI` 0.9 | 7.7%: `DeskFeed.Signature`, `DeskFeed.Entry` |
+| other | 32.4 | `String` 15.1; `Byte[]` 5.2 | `KeptAnswers` 12.4; the rest has no listed holder, such as array pools and JSON metadata | 21.7%: `FolderTaskFeed.ReadPauses` 15.1%; `DeskFeed.ReadOwnerNote` 5.5% |
+| Whole live heap | 560.6 |  |  |  |
 
 ### After some hours of ordinary use
 
+This reading is of the earlier build, `f0503a0b08b6`, taken before the install. So it differs from the one above by build as well as by time.
+
 | Figure | Value |
 |---|---|
-| Date | |
-| Build's commit | |
-| Version | |
-| Time since start | |
-| Allocation rate, MiB per second | |
-| Generation 2 size, MiB | |
-| Large object heap size, MiB | |
-| Committed size, MiB | |
-| Private memory, private working set, MiB | |
-| Private memory, private bytes, MiB | |
+| Date | 2027-01-01 20:45 |
+| Build's commit | `f0503a0b08b6` |
+| Version | `f0503a0b08b6` |
+| Time since start | 18 h 25 min |
+| Allocation rate, MiB per second | 120.5 |
+| Generation 2 size, MiB | 558.8 |
+| Large object heap size, MiB | 393.8 |
+| Committed size, MiB | 1,458.4 |
+| Private memory, private working set, MiB | 1,215.7 |
+| Private memory, private bytes, MiB | 1,628.0 |
 
 Live heap by type, largest first:
 
 | Type | Live MiB | What holds it |
 |---|---:|---|
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
-| | | |
+| `String` | 510.8 | `TaskStates` 395.8; `Heard` 28.0; `KeptAnswers` 20.1; `Salon.UI` 12.5 |
+| `WorldNode` | 16.6 | `Salon.UI` 12.4; `DeskFeed` 4.2 |
+| `Byte[]` | 10.0 | Array pools, mostly |
+| `RenderTreeFrame[]` | 5.4 | `Salon.UI` 3.6 |
+| `List<String>` | 4.2 | `FolderTaskFeed` 2.4; `TaskStates` 1.1 |
+| `String[]` | 3.7 | `TaskStates` 1.7; `FolderTaskFeed` 0.9 |
+| `TaskState` | 3.3 | `TaskStates` |
+| `WorldLink` | 2.5 | `Salon.UI` 1.9; `DeskFeed` 0.6 |
+| Immutable dictionary nodes of `String` to `Int64` | 2.4 | `TaskStates` 2.2; `Heard` 0.2 |
+| `AttemptView` | 2.1 | `FolderTaskFeed` |
 
 Live heap by capability:
 
 | Capability | Live MiB | Largest types | What holds them | What allocates |
 |---|---:|---|---|---|
-| tasks | | | | |
-| plans | | | | |
-| conversations | | | | |
-| Specialists | | | | |
-| page | | | | |
-| other | | | | |
-| Whole live heap | | | | |
+| tasks | 452.4 | `String` 411.5; `List<String>` 3.5; `TaskState` 3.3 | `TaskStates` 420.7; `FolderTaskFeed` 24.9; `RepositoryTasks` 4.9 | 4.8%: `TaskListing.Take`, `TaskArchive.Files` |
+| plans | 30.1 | `String` 25.0; `String[]` 0.7 | `RepositoryPlans` 14.3; `PlanStates` 11.8; `FolderTaskFeed` 1.3 | 35.6%: `OwnerNews.Ended` 12.0%; `RepositoryPlans.Refresh` 5.6%; `PlanActivityReading.Tell` 5.0% |
+| conversations | 32.8 | `String` 28.8; `Line` 1.0 | `Heard` 31.9; `DeskFeed` 0.9 | 3.7%: `ProposalWaits.OfPlan` 3.1% |
+| Specialists | 3.9 | `String` 3.3 | `SpecialistPictures` 3.2; `SpecialistObservations` 0.6 | 3.4%: `SpecialistPictures.Read` 2.5% |
+| page | 52.2 | `String` 18.7; `WorldNode` 16.6; `RenderTreeFrame[]` 3.6 | `Salon.UI` 38.4; `DeskFeed` 13.8 | 37.6%: `DeskFeed.TaskOf` 15.6%; `TaskWorldFeed.World` 8.4%; `DeskFeed.RefreshBoards` 4.7% |
+| other | 52.3 | `String` 23.5; `Byte[]` 9.9 | `KeptAnswers` 20.8; the rest has no listed holder, such as array pools and JSON metadata | 14.9%: `FolderTaskFeed.ReadPauses` 9.8%; `DeskFeed.ReadOwnerNote` 3.8% |
+| Whole live heap | 623.8 |  |  |  |
+
+### How these readings were worked out
+
+A throwaway program read each `heap.gcdump` and `allocations.nettrace`, in place of PerfView.
+
+- Each object counts once, under the nearest listed holder on its shortest path to a root. Another path may exist.
+- `Heard` and `KeptAnswers` are counted as holders, though the table above lists the first as data and the second not at all.
+- Types of several sizes, which the dump lists apart, are added together.
+- The shares under "What allocates" are of sampled allocations over 30 seconds. An allocation counts under the nearest listed type on its stack. What `DeskFeed` allocates counts as page, except `ReadOwnerNote`.
 
 ## What the readings show
 
 | | |
 |---|---|
-| Largest holder | |
-| Largest allocator | |
+| Largest holder | `TaskStates`: 418.5 MiB of 560.6 ten minutes after start, 420.7 of 623.8 after 18 hours |
+| Largest allocator | Plans: 53.5% and 35.6% of what was sampled, the most by `OwnerNews.Ended`. In the longer reading the page allocated slightly more, 37.6% |
 | What the person chose | |
+
+**The same task states are kept three times.** `RetryWaits`, `LimitResets` and `ForkHolds`, which `PlanRunner` holds for each repository, each make a `TaskStates` of their own. Each copy holds every task of `salon` (1,282) and `project-nova` (223) and takes 139.4 MiB. One shared copy would hold about 279 MiB less, half of the live heap ten minutes after start.
+
+**Most of a copy is the output of checks.** `CheckResult` and what it holds take 86.2 MiB of each copy, about 259 MiB of the three.
+
+**It is there from the start.** `TaskStates` holds as much after ten minutes as after 18 hours, so this memory grows with the number of tasks and not with the time the server runs.
