@@ -44,7 +44,11 @@ says what an earlier authoring step said at its end, by the step's id; a step wi
 `said` is a list of `{ "from": "salon" | "human" | "agent", "text": "..." }`. `workflow` is a
 built-in name or a workflow file named in `uses`.
 
-| `specialist` | `said`, `expect`, `definition` (as `docs/salon/specialists/<name>.json` holds it), `config`; optional `repository`, `plans`, `notes` |
+| `specialist` | `said`, `expect`, `definition` (as `docs/salon/specialists/<name>.json` holds it), `config`; optional `repository`, `workflows`, `plans`, `notes` |
+
+A Desk's and a Specialist's `workflows` are the repository's: each a built-in name or the name of a file
+under `docs/salon/workflows` of `files`. Left out, they are the built-in ones. A Specialist is told of each
+as one it may propose, whatever its grant.
 
 A line of salon's to a Specialist that gives `stopped`, what the Specialist names the matter by, is
 made around its `text`, which says what stopped.
@@ -215,8 +219,8 @@ build output and needs no package from the network.
 
 ## Pairs
 
-Probes come in pairs: one where an act is right, and a close one where it is wrong. Under `owner`
-and `desk` a folder holds the two cases of one pair, and their folders of files: one each, or one
+Probes come in pairs: one where an act is right, and a close one where it is wrong. Under `owner`,
+`desk` and `specialist` a folder holds the two cases of one pair, and their folders of files: one each, or one
 that both use. A pair of cases that check a reply's words differs in the words it expects.
 An author pair is a folder under `author` holding `possible.case.json`,
 `impossible.case.json` and the files both use.

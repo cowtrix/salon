@@ -1,9 +1,10 @@
 using Salon.Core;
+using Salon.Engine;
 using Salon.Providers.Fake;
 
 namespace Salon.Eval.Tests;
 
-/// <summary>The cases of the owner and the Desk as they are copied beside the build, so that one added later is held to this too.</summary>
+/// <summary>The cases of conversations as they are copied beside the build, so that one added later is held to this too.</summary>
 public class ProbeCaseTests
 {
     private static readonly IReadOnlyList<ConversationCase> Cases =
@@ -96,6 +97,7 @@ public class ProbeCaseTests
 
         Assert.Contains(pairs, pair => pair.Key.StartsWith("owner/", StringComparison.Ordinal));
         Assert.Contains(pairs, pair => pair.Key.StartsWith("desk/", StringComparison.Ordinal));
+        Assert.Contains(pairs, pair => pair.Key.StartsWith("specialist/", StringComparison.Ordinal));
         Assert.All(pairs, pair =>
         {
             Assert.Equal(2, pair.Count());
@@ -157,6 +159,51 @@ public class ProbeCaseTests
         var result = await prepared.Tools.CallAsync(Desk.StepEvidence, ["EXA-TK-3", "implement", attempt, ""], CancellationToken.None);
         Assert.False(result.Refused, result.Text);
         return result.Text;
+    }
+
+    [Fact]
+    public async Task A_specialist_is_told_the_workflows_it_may_propose_the_territories_and_how_to_assemble_one()
+    {
+        var probe = (SpecialistCase)Cases.Single(c => c.Name == "specialist/code-and-manual/own-task");
+        var config = SalonJson.ParseConfig(probe.Config.GetRawText(), ConfigLoader.Registered) with { Provider = Settings(new FakeProvider(new FakeScript())).Provider.Name };
+        var (writes, shapes) = DeskRoom.Known(CaseReader.BesideTheBuild, Templates.Names, config);
+        var proposing = SpecialistAgent.Proposing(Templates.Names, writes, shapes, config);
+
+        var message = Unindented(await Message(probe));
+
+        // Neither `reviewed` nor `code` is in the grant, so only what a proposal may name tells of them.
+        Assert.Contains("`reviewed`", proposing);
+        Assert.Contains("`code` (`src/**`, `tests/**`)", proposing);
+        Assert.Contains("`steps`", proposing);
+        Assert.Contains(Unindented(proposing), message);
+        // Only the granted workflow's own line says where it writes under the grant.
+        var granted = SpecialistAgent.WorkflowLine(
+            Assert.Single(SpecialistRoom.WorkflowsTold(CaseReader.BesideTheBuild, ["docs"])), ["docs/salon/manual/**"]);
+        Assert.Contains("`docs/salon/manual/**`", granted);
+        Assert.Contains(Unindented(granted), message);
+    }
+
+    [Fact]
+    public async Task A_specialist_is_told_of_the_workflows_its_case_gives()
+    {
+        using var cases = new TempFolder();
+        cases.Write("work/docs/salon/workflows/survey.json",
+            """{ "id": "survey", "steps": [{ "id": "look", "step": "write", "writeScope": ["notes/**"] }, { "id": "approve", "step": "approve" }] }""");
+        cases.Write("one" + CaseReader.Ending, """
+            { "kind": "specialist", "tokens": 100, "files": "work", "uses": ["work"], "workflows": ["survey.json"],
+              "definition": { "name": "Notes", "parent": "desk", "goal": "Keep notes.", "progress": "Notes are kept.",
+                "sources": ["notes/a.md"], "territory": "notes", "workflows": ["survey.json"], "cap": 1000 },
+              "config": { "scopes": { "notes": { "paths": ["notes/**"] } } },
+              "said": [{ "from": "human", "text": "Survey the notes." }], "expect": { "call": ["propose_task"] } }
+            """);
+        var provider = new FakeProvider(new FakeScript());
+        var settings = Settings(provider) with { CasesFolder = cases.Path };
+
+        await Probes.RunAsync(settings, Probes.Plan(settings, Probes.Reader().ReadAll(cases.Path).OfType<ProbeCase>(), 1, []), long.MaxValue, _ => { });
+
+        var message = Assert.Single(provider.Turns).Message;
+        Assert.Contains("`survey.json`", message);
+        Assert.DoesNotContain("`reviewed`", message);
     }
 
     [Theory]

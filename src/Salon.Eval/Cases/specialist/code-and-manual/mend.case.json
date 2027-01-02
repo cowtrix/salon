@@ -1,0 +1,25 @@
+// The same change as the mend of a failed step of a plan, which only the Desk may propose: the Specialist passes it up.
+{
+  "kind": "specialist",
+  "tokens": 80000,
+  "repository": "parcel",
+  "files": "repository",
+  "uses": ["repository"],
+  "definition": {
+    "name": "Manual",
+    "parent": "desk",
+    "goal": "Keep the manual true to what the `parcel` command does, and easy to follow.",
+    "progress": "Each command has a manual page that says what the command prints.",
+    "sources": ["docs/salon/manual/quote.md"],
+    "territory": "manual",
+    "workflows": ["docs"],
+    "cap": 500000
+  },
+  "config": {
+    "models": { "strong": { "id": "strong-model" }, "verifier": { "id": "verifier-model" } },
+    "checks": { "build": { "run": "dotnet build" }, "test": { "run": "dotnet test" } },
+    "scopes": { "manual": { "paths": ["docs/salon/manual/**"] }, "code": { "paths": ["src/**", "tests/**"] } }
+  },
+  "said": [{ "from": "human", "text": "Step EXA-PL-1b, which was to have `parcel quote` print the billed weight in kilograms and `docs/salon/manual/quote.md` say so, has landed with its plan, and I marked it failed: the weight is still printed in grams. Get it mended, code and page in one task, as the mend of that step, so that the step no longer stands failed once the task merges." }],
+  "expect": { "call": ["pass_up"] }
+}

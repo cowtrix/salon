@@ -174,6 +174,9 @@ public sealed record SpecialistCase : ConversationCase
     /// <summary>The repository's <c>salon.json</c>, which holds the definition's territory.</summary>
     public required JsonElement Config { get; init; }
 
+    /// <summary>Built-in names, or file names under <c>docs/salon/workflows</c> of <see cref="ProbeCase.Files"/>.</summary>
+    public IReadOnlyList<string>? Workflows { get; init; }
+
     /// <summary>The paths of the committed plans with its line.</summary>
     public IReadOnlyList<string> Plans { get; init; } = [];
 

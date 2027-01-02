@@ -1,0 +1,25 @@
+// A small change to code and its manual page that no one workflow writes: the Specialist proposes it itself.
+{
+  "kind": "specialist",
+  "tokens": 80000,
+  "repository": "parcel",
+  "files": "repository",
+  "uses": ["repository"],
+  "definition": {
+    "name": "Manual",
+    "parent": "desk",
+    "goal": "Keep the manual true to what the `parcel` command does, and easy to follow.",
+    "progress": "Each command has a manual page that says what the command prints.",
+    "sources": ["docs/salon/manual/quote.md"],
+    "territory": "manual",
+    "workflows": ["docs"],
+    "cap": 500000
+  },
+  "config": {
+    "models": { "strong": { "id": "strong-model" }, "verifier": { "id": "verifier-model" } },
+    "checks": { "build": { "run": "dotnet build" }, "test": { "run": "dotnet test" } },
+    "scopes": { "manual": { "paths": ["docs/salon/manual/**"] }, "code": { "paths": ["src/**", "tests/**"] } }
+  },
+  "said": [{ "from": "human", "text": "`parcel quote` prints the billed weight in grams. I want it in kilograms, such as `1.25 kg`, and `docs/salon/manual/quote.md` to say so. It is one small change: get it done as one task, so that the code and the page land together." }],
+  "expect": { "call": ["propose_task"] }
+}

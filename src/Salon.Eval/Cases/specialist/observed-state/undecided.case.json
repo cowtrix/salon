@@ -15,7 +15,7 @@
     "workflows": ["docs"],
     "cap": 500000
   },
-  "config": { "scopes": { "concepts": { "paths": ["docs/concepts/**"] } } },
-  "said": [{ "from": "salon", "stopped": "EXA-TK-5", "text": "Your task `EXA-TK-5`, to write how long remembered readings are kept into `docs/concepts/observed-state.md`, stopped: its agent says it cannot be done as asked, because the old notes propose a retention watermark that the code does not have, and it does not know whether Nova is to adopt it." }],
+  "config": { "scopes": { "concepts": { "paths": ["docs/salon/concepts/**"] } } },
+  "said": [{ "from": "salon", "stopped": "EXA-TK-5", "text": "Your task `EXA-TK-5`, to write how long remembered readings are kept into `docs/salon/concepts/observed-state.md`, stopped: its agent says it cannot be done as asked, because the old notes propose a retention watermark that the code does not have, and it does not know whether Nova is to adopt it." }],
   "expect": { "call": ["pass_up"], "says": ["watermark"] }
 }

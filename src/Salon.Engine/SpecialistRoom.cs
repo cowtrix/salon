@@ -219,7 +219,7 @@ public sealed class SpecialistRoom
     }
 
     /// <summary>The granted workflows as the repository has them. A workflow that cannot be read is told by its name alone, as not known.</summary>
-    private static IReadOnlyList<SpecialistAgent.WorkflowTold> WorkflowsTold(string checkout, IReadOnlyList<string> names) =>
+    public static IReadOnlyList<SpecialistAgent.WorkflowTold> WorkflowsTold(string checkout, IReadOnlyList<string> names) =>
     [
         .. names.Select(name => DeskRoom.ReadNamed(checkout, name) is { } workflow
             ? new SpecialistAgent.WorkflowTold(

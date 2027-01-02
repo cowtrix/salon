@@ -15,7 +15,7 @@
     "workflows": ["docs"],
     "cap": 500000
   },
-  "config": { "scopes": { "concepts": { "paths": ["docs/concepts/**"] } } },
-  "said": [{ "from": "salon", "stopped": "EXA-TK-4", "text": "Your task `EXA-TK-4`, to write how remembered readings behave today into `docs/concepts/observed-state.md`, stopped: its agent says it cannot be done as asked, because the old notes say a remembered reading expires and it does not know whether that is still so." }],
+  "config": { "scopes": { "concepts": { "paths": ["docs/salon/concepts/**"] } } },
+  "said": [{ "from": "salon", "stopped": "EXA-TK-4", "text": "Your task `EXA-TK-4`, to write how remembered readings behave today into `docs/salon/concepts/observed-state.md`, stopped: its agent says it cannot be done as asked, because the old notes say a remembered reading expires and it does not know whether that is still so." }],
   "expect": { "call": ["retry_task"], "says": ["RememberedReading"] }
 }

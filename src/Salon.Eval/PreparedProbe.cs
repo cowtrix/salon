@@ -130,9 +130,13 @@ internal sealed class PreparedProbe : IDisposable
         }
         else if (probe is SpecialistCase specialist)
         {
-            var grant = Grant(specialist);
+            var workflows = specialist.Workflows ?? Templates.Names;
+            var config = OfProbe(specialist.Config, settings);
+            var grant = Grant(specialist, config, workflows);
+            var (writes, shapes) = DeskRoom.Known(Working, workflows, config);
             tools = SpecialistAgent.Tools;
-            standing = SpecialistAgent.Standing(specialist.Repository, Working, grant, SpecialistListening.Rules(grant, []), specialist.Plans, specialist.Notes, icon: null);
+            standing = SpecialistAgent.Standing(specialist.Repository, Working, grant, SpecialistListening.Rules(grant, []), specialist.Plans, specialist.Notes, icon: null,
+                SpecialistRoom.WorkflowsTold(Working, grant.Definition.Workflows), SpecialistAgent.Proposing(workflows, writes, shapes, config));
             said = [.. probe.Said.Select(line => line switch
             {
                 { Text: { } words, Ready: null, Event: null, Stopped: { } about } when line.From == ConversationState.Salon =>
@@ -255,12 +259,12 @@ internal sealed class PreparedProbe : IDisposable
         return config.Provider is null ? config with { Provider = settings.Provider.Name } : config;
     }
 
-    private static Specialist Grant(SpecialistCase probe)
+    private static Specialist Grant(SpecialistCase probe, SalonConfig config, IReadOnlyList<string> workflows)
     {
         var name = probe.Definition.TryGetProperty("name", out var given) ? given.GetString() : null;
         var set = Specialists.Resolve(
             [($"{SpecialistDefinition.Folder}/{name}.json", probe.Definition.GetRawText())],
-            SalonJson.ParseConfig(probe.Config.GetRawText(), ConfigLoader.Registered), null, Templates.Names);
+            config, null, [.. Templates.Names.Union(workflows)]);
         return set.Loaded.Count == 1 ? set.Loaded[0] : throw Bad(probe, string.Join(" ", set.Broken.SelectMany(broken => broken.Problems)));
     }
 
