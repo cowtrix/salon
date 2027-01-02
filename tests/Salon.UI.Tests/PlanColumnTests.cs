@@ -820,6 +820,47 @@ public class PlanColumnTests : PlaneContext
         Assert.Equal(many, cut.FindAll(".plan-next dd").Count);
     }
 
+    [Theory]
+    [InlineData("No free place", null)]
+    [InlineData("test failed. The owner waits for the usage limit", "test failed")]
+    public async Task In_its_owners_turn_a_plans_line_drops_the_wait_and_keeps_what_it_stopped_on_and_what_is_next(string wait, string? stoppedOn)
+    {
+        var doing = new PlanDoing(PlanDoingKind.Waiting, wait) { StoppedOn = stoppedOn, Cause = WaitCause.FreePlace, Next = [new("b", "A totals row")] };
+        var plan = Running() with { Doing = doing };
+        var cut = Column(true, plan);
+        var turning = new HashSet<string>([WorldView.PlanNodeId(FakeFeed.Demo, plan.Address)]);
+
+        await cut.InvokeAsync(() => Session.Show(new WorldView(WorldView.PausingOverTurns(Session.World.Nodes, turning), Session.World.Links)));
+        cut.Render();
+
+        var said = cut.Find(".plan-doing").TextContent;
+        Assert.DoesNotContain(wait, said);
+        Assert.Contains("A totals row", said);
+        Assert.Equal(stoppedOn is null ? [] : [stoppedOn], cut.FindAll(".plan-doing-state").Select(s => s.TextContent));
+    }
+
+    [Theory]
+    [InlineData("Started again: main moved (fa03c14).", null, "Checks restarted")]
+    [InlineData(null, "Result on fa03c14 dropped: the branch moved (867d777).", "Result dropped")]
+    [InlineData("Started again: main moved (fa03c14).", "Result on fa03c14 dropped: the branch moved (867d777).", "Checks restarted")]
+    [InlineData(null, null, null)]
+    public async Task In_its_owners_turn_the_why_button_never_stands_without_words(string? restarted, string? dropped, string? words)
+    {
+        var doing = new PlanDoing(PlanDoingKind.Waiting, "a free place") { Cause = WaitCause.FreePlace, Next = [new("b", "A totals row")] };
+        var plan = Running() with { Doing = doing, Checks = new PlanChecksView(null, null, restarted, dropped) };
+        var cut = Column(true, plan);
+        var turning = new HashSet<string>([WorldView.PlanNodeId(FakeFeed.Demo, plan.Address)]);
+
+        await cut.InvokeAsync(() => Session.Show(new WorldView(WorldView.PausingOverTurns(Session.World.Nodes, turning), Session.World.Links)));
+        cut.Render();
+
+        Assert.Contains("A totals row", cut.Find(".plan-doing").TextContent);
+        Assert.Equal(words is null ? [] : [words], cut.FindAll(".plan-doing-state").Select(s => s.TextContent));
+        Assert.Equal(words is null ? 0 : 1, cut.FindAll(".plan-doing button[aria-label=Why]").Count);
+        // The sign is of a wait or a stop, and this says neither.
+        Assert.Empty(cut.FindAll(".plan-doing path.sign-shape"));
+    }
+
     [Fact]
     public void A_failed_check_and_a_waiting_decision_are_shown_without_asking()
     {
@@ -1038,7 +1079,7 @@ public class PlanColumnTests : PlaneContext
     private static IEnumerable<string> Listed(IRenderedComponent<WorldColumn> cut) => cut.FindAll(".plan-steps .step-letter").Select(s => s.TextContent);
 
     [Fact]
-    public void A_dropped_step_reads_dropped_in_the_list_and_not_waiting()
+    public void A_dropped_step_reads_dropped_in_the_list_and_not_as_not_started()
     {
         var plan = Running() with
         {
@@ -1048,8 +1089,8 @@ public class PlanColumnTests : PlaneContext
 
         var rows = cut.FindAll(".plan-steps .step-row");
         Assert.Contains("dropped", rows[0].TextContent);
-        Assert.DoesNotContain("waiting", rows[0].TextContent);
-        Assert.Contains("waiting", rows[1].TextContent);
+        Assert.DoesNotContain("not started", rows[0].TextContent);
+        Assert.Contains("not started", rows[1].TextContent);
     }
 
     [Fact]
@@ -1076,7 +1117,7 @@ public class PlanColumnTests : PlaneContext
         Assert.Contains("The record", rows[0]);
         Assert.Contains("done", rows[0]);
         Assert.Contains("The resuming", rows[1]);
-        Assert.Contains("waiting", rows[1]);
+        Assert.Contains("not started", rows[1]);
         Assert.Contains("after c, choice e, TST-PL-2a, TST-TK-7", rows[1]);
         Assert.Contains("yours", rows[2]);
         Assert.Contains("spends", rows[2]);

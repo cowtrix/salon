@@ -98,6 +98,12 @@ internal sealed class StatusCommand(
 
         public required ForkLook Forks { get; init; }
 
+        /// <summary>The page's world before the open turns were marked on <see cref="Nodes"/>.</summary>
+        public required WorldView Unmarked { get; init; }
+
+        /// <summary>Whether nothing but an agent's turn is why the node reads running.</summary>
+        public bool RunsForATurnAlone(string id) => Node(id) is { State: NodeState.Running } && Unmarked.Find(id) is not { State: NodeState.Running };
+
         /// <summary>The merge queues of the repository in which something waits.</summary>
         public IReadOnlyList<ShownQueue> Queues { get; init; } = [];
 
@@ -142,17 +148,13 @@ internal sealed class StatusCommand(
         var world = WorldView.Of(feed.Repositories.Select(repository => repository.World), feed.Tasks, feed.Plans, feed.FollowUps);
         var nodes = world.Nodes;
         var pauseProblem = feed.Repositories.Select(repository => repository.PauseProblem).FirstOrDefault(problem => problem is not null);
-        // A turn only makes a held repository or plan Pausing, so with neither held no conversation is read.
-        if (nodes.Any(node => node is { PausedBy: not null, Kind: NodeKind.Repository or NodeKind.Plan }))
+        try
         {
-            try
-            {
-                nodes = OpenTurns.Marked(nodes, dataFolder, listed.Key, feed.Plans);
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-            {
-                pauseProblem = $"Whether an agent is taking a turn could not be read: {e.Message}";
-            }
+            nodes = OpenTurns.Marked(nodes, dataFolder, listed.Key, feed.Plans);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            pauseProblem = $"Whether an agent is taking a turn could not be read: {e.Message}";
         }
 
         if (pauseProblem is not null)
@@ -173,6 +175,7 @@ internal sealed class StatusCommand(
             Desk = desk,
             DeskProblem = deskProblem,
             Records = [.. feed.FollowUps.Select(one => one.FollowUp)],
+            Unmarked = world,
             Queues = [.. feed.Repositories.SelectMany(repository => repository.Queues)],
             QueueProblem = queueProblem,
             Forks = ForkHoldsFactory.Of(sourceControl, time).For(dataFolder, listed.Key, root).Look(stalls: true),
@@ -213,7 +216,8 @@ internal sealed class StatusCommand(
 
         foreach (var plan in read.Plans.Where(plan => !plan.Finished && !plan.Declined).OrderBy(plan => plan.Address.ToString().Length).ThenBy(plan => plan.Address.ToString(), StringComparer.Ordinal))
         {
-            var (state, waits) = StateOf(plan, listed, read.Node(WorldView.PlanNodeId(read.Key, plan.Address)));
+            var id = WorldView.PlanNodeId(read.Key, plan.Address);
+            var (state, waits) = StateOf(plan, listed, read.Node(id), read.RunsForATurnAlone(id));
             (waits ? waiting : others).Add($"{plan.Address}  {plan.Title}: {state}");
         }
 
@@ -283,7 +287,7 @@ internal sealed class StatusCommand(
         ? null
         : plans.SelectMany(plan => plan.Escalations).FirstOrDefault(escalation => escalation.WaitsOnYou && escalation.TaskId == task.TaskId);
 
-    private (string State, bool Waits) StateOf(PlanView plan, IReadOnlySet<string> tasksListed, WorldNode? node)
+    private (string State, bool Waits) StateOf(PlanView plan, IReadOnlySet<string> tasksListed, WorldNode? node, bool turnAlone)
     {
         var held = Held(node);
         var waits = new List<string>();
@@ -326,16 +330,63 @@ internal sealed class StatusCommand(
         }
 
         var now = time.GetUtcNow();
-        var doing = plan.Doing?.Said(since => PlanDoing.Ran(now - since), Format.TimeOfDay);
+        string Told(PlanDoing doing) => doing.Said(since => PlanDoing.Ran(now - since), Format.TimeOfDay);
+        if (node is not null && IsQuiet(node))
+        {
+            // The cause is said with the state, so what the plan is doing is told without saying it again.
+            var more = plan.Doing is { } quiet ? Told(Beside(quiet, node.Cause)).TrimStart(' ', '·') : "";
+            return (more.Length > 0 ? $"{StateSaid(node)} · {more}" : StateSaid(node), false);
+        }
+
+        if (node is not null && turnAlone)
+        {
+            // The plan's line of what it does still tells of the wait, which the turn ends.
+            var rest = plan.Doing?.UnderTurn() is { } stood ? Told(stood).TrimStart(' ', '·') : "";
+            return (rest.Length > 0 ? $"{StateSaid(node)} · {rest}" : StateSaid(node), false);
+        }
+
+        var doingNow = plan.Doing is { } told ? Told(told) : null;
+        if (node is { State: NodeState.AwaitingHuman })
+        {
+            // What waits may have a line of its own, as a task at its gate has.
+            return (doingNow is null ? StateSaid(node) : $"{StateSaid(node)} · {doingNow}", false);
+        }
+
         var running = steps.Where(step => step.State == PlanStepState.Running && step.Parts.Count == 0).Select(step => step.Letter).ToList();
-        return (doing ?? (running.Count > 0 ? $"Running {string.Join(", ", running)}" : "Waiting"), false);
+        return (doingNow ?? (running.Count > 0 ? $"Running {string.Join(", ", running)}" : "Running"), false);
+    }
+
+    private static bool IsQuiet(WorldNode node) => WorldSession.StateName(node) == WorldSession.StateName(NodeState.Quiet);
+
+    /// <summary>The node's state and cause as the page says them, begun with a capital as a line's state is.</summary>
+    private static string StateSaid(WorldNode node)
+    {
+        var said = WorldSession.StateWithCause(node);
+        return $"{char.ToUpperInvariant(said[0])}{said[1..]}";
+    }
+
+    /// <summary><paramref name="doing"/> without the words that only repeat <paramref name="cause"/>.</summary>
+    private static PlanDoing Beside(PlanDoing doing, WaitCause? cause)
+    {
+        static string Rest(string what, string said) => what.StartsWith(said, StringComparison.Ordinal) ? what[said.Length..].TrimStart() : what;
+
+        var what = doing.Cause != cause ? doing.What : cause switch
+        {
+            WaitCause.FreePlace or WaitCause.OwnerBrief => "",
+            WaitCause.UsageLimit => doing.StoppedOn ?? "",
+            WaitCause.ChecksDue => Rest(doing.What, "Checks due"),
+            WaitCause.MergeTurn => Rest(doing.What, MergeWait.Waiting),
+            _ => doing.What,
+        };
+        // A check that awaits its turn is the cause already.
+        return doing with { What = what, AwaitsTurn = doing.AwaitsTurn && cause != WaitCause.ChecksTurn };
     }
 
     internal static string Line(TaskView task, PlanEscalationView? escalation, WorldNode? node)
     {
         var name = task.Name ?? Format.FirstLine(task.Description ?? "", 80);
         var what = string.Join(" ", new[] { string.Join(", ", task.PlanSteps), name }.Where(part => part.Length > 0));
-        var state = StateOf(task);
+        var state = StateOf(task, node);
         if (Held(node) is { } held)
         {
             // What the task asks of the person, or what is wrong with it, is still said; where it got to is not.
@@ -355,11 +406,18 @@ internal sealed class StatusCommand(
         return $"{task.Reference}  {what}: {state}";
     }
 
-    private static string StateOf(TaskView task)
+    private static string StateOf(TaskView task, WorldNode? node)
     {
         if (task.Problem is not null)
         {
             return $"Unreadable · {Format.FirstLine(task.Problem)}";
+        }
+
+        if (node is not null && IsQuiet(node))
+        {
+            return task.Queued is { } place ? $"{StateSaid(node)} · {place.Said}"
+                : task.CurrentStep is { } at && !task.WaitsToStart ? $"{StateSaid(node)} · step {at}"
+                : StateSaid(node);
         }
 
         var label = Format.Label(task);
@@ -371,11 +429,6 @@ internal sealed class StatusCommand(
         if (task.GivenUp)
         {
             return string.IsNullOrWhiteSpace(task.GivenUpReason) ? label : $"{label} · {Format.FirstLine(task.GivenUpReason)}";
-        }
-
-        if (task.WaitsToStart && task.DrivenBy is not null)
-        {
-            return "Waiting to start";
         }
 
         var step = task.CurrentStep;

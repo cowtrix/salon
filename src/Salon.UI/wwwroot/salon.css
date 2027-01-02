@@ -574,8 +574,8 @@ section > h2 { margin-bottom: 0.7rem; }
 .passed { --status: var(--passed); }
 .failed { --status: var(--failed); }
 .escalated { --status: var(--escalated); }
-.next { --status: var(--running); }
-.paused, .pausing { --status: var(--paused); }
+.next { --status: var(--paused); }
+.paused, .pausing, .quiet { --status: var(--paused); }
 .dropped { --status: var(--muted); }
 
 /* A step that starts next stands out from those that only wait. */
@@ -1536,7 +1536,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .plane-key li.failed { --status: var(--failed); }
 .plane-key li.escalated { --status: var(--escalated); }
 .plane-key li.waiting { --status: var(--waiting); }
-.plane-key li.paused, .plane-key li.pausing { --status: var(--paused); }
+.plane-key li.paused, .plane-key li.pausing, .plane-key li.quiet { --status: var(--paused); }
 .plane-key li.dropped { --status: var(--muted); }
 .plane-key svg { height: 1.3rem; width: 1.3rem; }
 .plane-key .shape, .plane-key .glyph { fill: none; stroke: var(--muted); stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.6; }
@@ -1552,7 +1552,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark.passed { --status: var(--passed); }
 .mark.failed { --status: var(--failed); }
 .mark.escalated { --status: var(--escalated); }
-.mark.paused, .mark.pausing { --status: var(--paused); }
+.mark.paused, .mark.pausing, .mark.quiet { --status: var(--paused); }
 .mark.dropped { --status: var(--muted); opacity: 0.6; }
 .mark.dropped .letter { text-decoration: line-through; }
 .mark .target { fill: transparent; stroke: none; }
@@ -1568,7 +1568,7 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark .held.passed { stroke: var(--passed); stroke-opacity: 1; }
 .mark .held.failed { stroke: var(--failed); stroke-opacity: 1; }
 .mark .held.escalated { stroke: var(--escalated); stroke-opacity: 1; }
-.mark .held.paused, .mark .held.pausing { stroke: var(--paused); stroke-opacity: 1; }
+.mark .held.paused, .mark .held.pausing, .mark .held.quiet { stroke: var(--paused); stroke-opacity: 1; }
 .mark.proxy { opacity: 0.8; }
 .mark.proxy > .body { stroke-dasharray: 3 5; }
 .mark:hover .body { fill: color-mix(in srgb, var(--status) 28%, var(--panel)); }
@@ -1608,7 +1608,10 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .mark.checking { --status: var(--running); }
 .bound-checking rect { fill: var(--running); }
 .bound-checking path { fill: none; stroke: var(--panel); stroke-linecap: round; stroke-width: 1.8; }
-.mark.next { --status: var(--running); }
+.mark.next { --status: var(--paused); }
+/* Quiet's sign is hollow: its disc is empty, and its square is drawn in the paused colour. */
+.mark .sign-quiet circle, .plane-key .quiet .sign-back, .column .step-state.quiet .sign-back { fill: var(--panel); stroke: var(--paused); stroke-width: 1.5; }
+.mark .sign-quiet path, .plane-key .quiet .sign-shape, .column .step-state.quiet .sign-shape { stroke: var(--paused); }
 .mark.checking .sign-running path { fill: none; }
 .plane-key li.checking { --status: var(--running); }
 .mark .sign text { dominant-baseline: central; fill: var(--panel); font-size: 10px; font-weight: var(--weight-heavy); text-anchor: middle; }
@@ -1633,6 +1636,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .join.done { stroke: var(--passed); }
 .join.dropped { opacity: 0.3; }
 .join.live { stroke: var(--running); stroke-width: 3; }
+.join.quiet { stroke: var(--paused); }
+.join.awaiting { stroke: var(--awaiting); }
 
 /* The doughnut: a Specialist is a filled segment, and the repository's fixtures, its Board and its Archive control, a thinner grey outline with no fill. */
 .mark .name-arc, .archive .name-arc { fill: none; stroke: none; }
@@ -1674,6 +1679,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .link.done { stroke: var(--passed); }
 .link.dropped { opacity: 0.3; }
 .link.refused { stroke: var(--failed); }
+.link.quiet { stroke: var(--paused); }
+.link.awaiting { stroke: var(--awaiting); }
 .link.reviews, .link.talksto { stroke-dasharray: 7 3; }
 .link.sendsback { stroke: var(--awaiting); }
 .link.spawned { stroke-dasharray: 1 4; stroke-linecap: round; }
@@ -1688,6 +1695,8 @@ li.holds-widget:focus-visible .widget { box-shadow: 0 0 0 2px var(--accent); }
 .chevrons.done { opacity: 0.85; stroke: var(--passed); }
 .chevrons.dropped { opacity: 0.3; }
 .chevrons.refused { stroke: var(--failed); }
+.chevrons.quiet { stroke: var(--paused); }
+.chevrons.awaiting { stroke: var(--awaiting); }
 .chevrons.sendsback { stroke: var(--awaiting); }
 .chevrons.selected { opacity: 1; stroke: var(--accent); stroke-width: 3px; }
 .spoke-head { stroke-opacity: 0.85; }

@@ -41,6 +41,9 @@ public enum NodeState
 
     /// <summary>Left out of the work: ended without having run, and waiting on nothing.</summary>
     Dropped,
+
+    /// <summary>Under way with nothing happening, as it waits on something other than the person: <see cref="WorldNode.Cause"/>.</summary>
+    Quiet,
 }
 
 public enum LinkKind
@@ -65,6 +68,12 @@ public enum LinkState
 
     /// <summary>Into a step that was dropped: no wait is left to meet.</summary>
     Dropped,
+
+    /// <summary>Into a node that is quiet.</summary>
+    Quiet,
+
+    /// <summary>Into a node that waits on the person.</summary>
+    AwaitingHuman,
 }
 
 public sealed record Progress(int Done, int Total);
@@ -152,11 +161,20 @@ public sealed record WorldNode
 
     /// <summary>
     /// For a check or agent step: what a call or check of its latest attempt is queued for, when one is
-    /// ("waiting for resources"). The step is still running; this is not a failure and waits on no one.
+    /// (<see cref="WaitingForResources"/>). The step is then quiet; this is not a failure and waits on no one.
     /// </summary>
     public string? WaitingFor { get; init; }
 
-    public const string WaitingForResources = "waiting for resources";
+    public const string WaitingForResources = "waiting: resources";
+
+    /// <summary>On a node that is <see cref="NodeState.Quiet"/>: what it waits on; null where nothing says.</summary>
+    public WaitCause? Cause { get; init; }
+
+    /// <summary>On a plan: an owner stands for it, whatever its state.</summary>
+    public bool Owned { get; init; }
+
+    /// <summary>On a plan: it runs for its owner's turn alone, which ends what it waited on.</summary>
+    public bool RunsForATurn { get; init; }
 
     /// <summary>For a Specialist: what the tasks it waits on are called. It is no wait on the person, and marks nothing.</summary>
     public IReadOnlyList<string> WaitsOnTasks { get; init; } = [];
@@ -171,7 +189,7 @@ public sealed record WorldNode
     public FollowUp? FollowUp { get; init; }
 
     /// <summary>On a task: as many of its repository's tasks are running as may, and it waits its turn.</summary>
-    public const string WaitingToStart = "waiting to start";
+    public const string WaitingToStart = "waiting: a place to start";
 
     /// <summary>What is wrong with what salon holds about the thing, such as a log that cannot be read.</summary>
     public string? Problem { get; init; }
@@ -459,6 +477,7 @@ public sealed class WorldView
                 // A gate's choices mark the gate's own node; one asked away from a gate has none but the plan's.
                 WaitsOnHuman = WaitRule.Plan(plan),
                 Live = !ended && !plan.Landed,
+                Owned = plan.Owned,
                 Checking = plan.Doing?.Kind == PlanDoingKind.Checking,
                 Wait = plan.Doing?.Wait,
                 Landed = plan.LeftToYou.Count > 0,
@@ -570,7 +589,8 @@ public sealed class WorldView
 
         Place(escalations, nodes);
         var pausingSpecialists = pauses.Mark(nodes);
-        return new WorldView(WaitRule.Inside(nodes, covers), links) { PausingSpecialists = pausingSpecialists };
+        var (shown, followed) = QuietStates.Apply([.. WaitRule.Inside(nodes, covers)], links, ofListed, plans ?? []);
+        return new WorldView(shown, followed) { PausingSpecialists = pausingSpecialists };
     }
 
     /// <summary>
@@ -590,7 +610,10 @@ public sealed class WorldView
             .. nodes.Select(n => n.PausedBy is not null
                 && (n.Kind == NodeKind.Repository && repositories.Contains(n.Repository) || n.Kind == NodeKind.Plan && turning.Contains(n.Id))
                     ? n with { State = NodeState.Pausing }
-                    : n),
+                    // An owner's turn is work, whatever its plan waits on.
+                    : n is { Kind: NodeKind.Plan, Owned: true, PausedBy: null, State: NodeState.Quiet or NodeState.AwaitingHuman } && turning.Contains(n.Id)
+                        ? n with { State = NodeState.Running, Cause = null, Wait = null, RunsForATurn = true }
+                        : n),
         ];
     }
 
@@ -713,7 +736,8 @@ public sealed class WorldView
             }
 
             var state = working ? NodeState.Pausing
-                : node.WaitsOnHuman && node.State is NodeState.AwaitingHuman or NodeState.Escalated ? node.State
+                // A held plan reads as paused, though it waits on the person too.
+                : node.Kind != NodeKind.Plan && node.WaitsOnHuman && node.State is NodeState.AwaitingHuman or NodeState.Escalated ? node.State
                 : NodeState.Paused;
             // The pause is what a held plan waits on.
             return node with { PausedBy = string.Join(", ", holds.Reasons), State = state, Wait = null };
@@ -940,8 +964,7 @@ public sealed class WorldView
                 State = Of(step.Status),
                 Stalled = stalled && step.Status == StepStatus.Running,
                 Tokens = agent ? step.WeightedTokens : null,
-                WaitingFor = !stalled && step.Status == StepStatus.Running && step.Attempts.Count > 0 && IsQueued(step.Attempts[^1])
-                    ? WorldNode.WaitingForResources : null,
+                WaitingFor = !stalled && AwaitsResources(step) ? WorldNode.WaitingForResources : null,
                 Parent = id,
                 WaitsOnHuman = step.Status == StepStatus.AwaitingDecision || (step.Status == StepStatus.Escalated && !task.Finished)
                     || (step.Status is StepStatus.Asking or StepStatus.Running && step.Step.Id == task.CurrentStep && task.WaitsOnAnswers),
@@ -989,8 +1012,9 @@ public sealed class WorldView
             var to = task.Steps[i];
             var state = to.Status switch
             {
-                StepStatus.Waiting or StepStatus.Paused => LinkState.Waiting,
-                StepStatus.Running when stalled => LinkState.Waiting,
+                StepStatus.Waiting => LinkState.Waiting,
+                StepStatus.Paused => LinkState.Quiet,
+                StepStatus.Running when stalled => LinkState.Quiet,
                 StepStatus.Running or StepStatus.AwaitingDecision or StepStatus.Asking or StepStatus.AtLimit => LinkState.Live,
                 _ => LinkState.Done,
             };
@@ -1008,8 +1032,9 @@ public sealed class WorldView
         {
             var state = step.Status switch
             {
-                StepStatus.Waiting or StepStatus.Paused => LinkState.Waiting,
-                StepStatus.Running => stalled ? LinkState.Waiting : LinkState.Live,
+                StepStatus.Waiting => LinkState.Waiting,
+                StepStatus.Paused => LinkState.Quiet,
+                StepStatus.Running => stalled ? LinkState.Quiet : LinkState.Live,
                 StepStatus.Failed or StepStatus.Escalated => LinkState.Refused,
                 _ => LinkState.Done,
             };
@@ -1106,7 +1131,11 @@ public sealed class WorldView
 
     public static string MergeNodeId(string repository, string taskId) => $"{repository}/{taskId}/@merge";
 
-    private static bool IsQueued(AttemptView attempt) =>
+    /// <summary>Whether the step is under way only in name: its last attempt waits in the queue for resources.</summary>
+    public static bool AwaitsResources(StepView step) =>
+        step.Status == StepStatus.Running && step.Attempts.Count > 0 && IsQueued(step.Attempts[^1]);
+
+    internal static bool IsQueued(AttemptView attempt) =>
         attempt.FinishedAt is null && (attempt.QueuedCheck is not null || attempt.HasQueuedCall);
 
     private static NodeState Of(StepStatus status) => status switch

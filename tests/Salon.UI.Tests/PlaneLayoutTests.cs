@@ -92,6 +92,43 @@ public class PlaneRegionCircleTests
     }
 
     [Fact]
+    public void A_plan_does_not_move_when_it_starts_to_wait()
+    {
+        var running = Made.World(new Shape("r", 3, 2, Plans: 3));
+        var waiting = new WorldView(
+            [.. running.Nodes.Select(n => n.Kind == NodeKind.Plan ? n with { State = NodeState.Quiet } : n)], running.Links);
+
+        Assert.Equal(
+            PlaneLayout.Of(running).Marks.Select(m => (m.Id, m.X, m.Y, m.R)),
+            PlaneLayout.Of(waiting).Marks.Select(m => (m.Id, m.X, m.Y, m.R)));
+    }
+
+    [Theory]
+    [InlineData("SAL", "Cache", null, WaitCause.Resources, "SAL-PL-1 Cache (waiting: resources)")]
+    [InlineData("SAL", "Webhooks are kept and sent again", null, WaitCause.Resources, "SAL-PL-1 Webhooks … (waiting: resources)")]
+    [InlineData("SAL", "Webhooks are kept and sent again", null, WaitCause.OwnerBrief, "SAL-PL-1 W… (waiting: the owner's brief)")]
+    // The icon goes before the cause does.
+    [InlineData("SAL", "Webhooks are kept and sent again", "🪝", WaitCause.OwnerBrief, "SAL-PL-1 W… (waiting: the owner's brief)")]
+    // The address and the longest cause only just fit, and then do not.
+    [InlineData("SALON", "Webhooks are kept and sent again", null, WaitCause.OwnerBrief, "SALON-PL-1… (waiting: the owner's brief)")]
+    [InlineData("SALONS", "Webhooks are kept and sent again", null, WaitCause.OwnerBrief, "SALONS-PL-1 Webhooks are kept… (waiting)")]
+    public void The_name_of_an_entered_plan_that_waits_shortens_the_title_and_never_cuts_the_cause(string key, string title, string? icon, WaitCause cause, string name)
+    {
+        var plan = new PlanView
+        {
+            Address = new Address(key, Addresses.Plan, 1),
+            Title = title,
+            Icon = icon,
+            Runs = true,
+            Steps = [new PlanStepView { Letter = "a", Text = "x", State = PlanStepState.Waiting }],
+        };
+        var world = WorldView.Of([new("demo")], [], [new RepositoryPlan("demo", plan)]);
+        var waiting = new WorldView(world.Nodes.Select(n => n.Kind == NodeKind.Plan ? n with { State = NodeState.Quiet, Cause = cause } : n), world.Links);
+
+        Assert.Equal(name, PlaneLayout.Of(waiting, WorldView.PlanNodeId("demo", plan.Address)).Title);
+    }
+
+    [Fact]
     public void A_repository_with_a_single_task_of_many_parts_fits_its_circle_and_the_tasks_scene_its_bound()
     {
         var world = Made.World(new Shape("r", 1, 0, Parts: 12, Attempts: 6));
@@ -512,7 +549,7 @@ internal static class Made
             // Listed newest first, so that it is the layout that puts them in order.
             for (var p = shape.Plans; p > 0; p--)
             {
-                nodes.Add(new WorldNode { Id = PlanId(key, p), Kind = NodeKind.Plan, Label = $"Plan {p}", Address = $"REP-PL-{p}", Parent = WorldView.DeskNodeId(key), Repository = key, Live = true, State = NodeState.Running });
+                nodes.Add(new WorldNode { Id = PlanId(key, p), Kind = NodeKind.Plan, Label = $"Plan {p}", Address = $"REP-PL-{p}", Parent = WorldView.DeskNodeId(key), Repository = key, Live = true, Owned = true, State = NodeState.Running });
             }
 
             var tasks = Enumerable.Range(0, shape.Live).Select(i => ($"L{i:00}", true, Clock.AddMinutes(i)))

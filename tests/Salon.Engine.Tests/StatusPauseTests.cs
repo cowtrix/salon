@@ -15,6 +15,7 @@ public sealed class StatusPauseTests : IDisposable
     private readonly SimulatedTestRepo _repo = new(SimulatedTestRepo.DefaultConfig with
     {
         Scopes = new Dictionary<string, ScopeConfig> { ["concepts"] = new() { Paths = ["notes/**"] } },
+        Running = 1,
     });
     private readonly List<TaskLock> _driven = [];
     private int _number;
@@ -184,6 +185,34 @@ public sealed class StatusPauseTests : IDisposable
 
         Assert.StartsWith($"Repository: {repository} · ", LineOf(output, "Repository:"));
         Assert.Contains($": {plan} · held by the repository", LineOf(output, PlanAddress));
+    }
+
+    [Theory]
+    [InlineData(false, false, ": Waiting: a free place · next: a ")]
+    // The owner's turn is work, so no wait is said; what the plan starts next or stopped on still is.
+    [InlineData(true, false, ": Running · next: a ")]
+    [InlineData(true, true, ": Running · main conflicts with the plan's branch")]
+    public async Task A_plan_whose_owner_takes_a_turn_reads_running_and_says_no_wait(bool turning, bool conflicted, string said)
+    {
+        Plan();
+        // A task of no plan takes the one place, so the plan waits.
+        Task("other", ofPlan: false, driven: true);
+        if (conflicted)
+        {
+            new PlanLog(_repo.Root, new Address("TST", "PL", 1))
+                .Append(TimeProvider.System, _ => new BranchConflicted { Tip = "1111111111", From = "2222222222", Paths = ["src/a.txt"] });
+        }
+
+        if (turning)
+        {
+            OpenTurn(OwnerRoom.Folder(_data.Path, Key, new Address("TST", "PL", 1)));
+        }
+
+        var (exit, output) = await Status();
+
+        Assert.Equal(Program.Ok, exit);
+        Assert.Contains(said, LineOf(output, PlanAddress));
+        Assert.Equal("Under way:", SectionOf(output, PlanAddress));
     }
 
     [Fact]

@@ -74,7 +74,7 @@ public class PlanOutlineTests : PlaneContext
         var branch = planRow.ParentElement!;
         var steps = branch.QuerySelectorAll(":scope > .inside > .branch > .row").ToList();
         Assert.Equal(6, steps.Count);
-        string[] states = ["done", "running", "ready", "waiting", "at a gate", "dropped"];
+        string[] states = ["done", "running", "ready", "not started", "at a gate", "dropped"];
         for (var i = 0; i < steps.Count; i++)
         {
             Assert.Contains($"Text of {"abcdef"[i]}.", steps[i].TextContent);
@@ -92,6 +92,73 @@ public class PlanOutlineTests : PlaneContext
         Assert.Empty(planRow.QuerySelectorAll("a, .open"));
         Assert.All(steps, s => Assert.Empty(s.QuerySelectorAll("a, .open")));
         Assert.Empty(planRow.QuerySelectorAll("button:not(.twist)"));
+    }
+
+    [Fact]
+    public void A_waiting_plan_says_its_cause_once_and_not_at_all_once_it_waits_on_the_person()
+    {
+        var world = WorldWith(new PlanView
+        {
+            Address = PlanAddress,
+            Title = "T",
+            Runs = true,
+            Steps = [Step("a", PlanStepState.Waiting) with { Next = "No free place" }],
+            Doing = new(PlanDoingKind.Waiting, "Waiting for a free place") { State = "No free place", Cause = WaitCause.FreePlace },
+        });
+        var node = world.Nodes.Single(n => n.Kind == NodeKind.Plan);
+
+        var spoken = Listed(world).Find($"[id='{RowId(node)}']").GetAttribute("aria-label")!;
+
+        Assert.Contains("waiting: a free place", spoken);
+        Assert.Equal(spoken.IndexOf("waiting", StringComparison.Ordinal), spoken.LastIndexOf("waiting", StringComparison.Ordinal));
+        // WaitRule turns the state and leaves the cause on the node.
+        Assert.Equal("waiting on you", WorldSession.StateWithCause(node with { State = NodeState.AwaitingHuman }));
+    }
+
+    [Fact]
+    public void The_reset_time_of_a_waiting_plan_is_on_its_state_in_the_list_and_the_plans_tab()
+    {
+        var world = WorldWith(new PlanView
+        {
+            Address = PlanAddress,
+            Title = "T",
+            Runs = true,
+            Steps = [Step("a", PlanStepState.Waiting)],
+            Doing = new(PlanDoingKind.Waiting, "The owner waits for the usage limit")
+            {
+                State = PlanDoing.UsageLimit, Cause = WaitCause.UsageLimit, OwnerAtLimit = true, Resumes = DateTimeOffset.UnixEpoch,
+            },
+        });
+        var node = world.Nodes.Single(n => n.Kind == NodeKind.Plan);
+
+        var row = Listed(world).Find($"[id='{RowId(node)}'] > .badge");
+        Session.Select(WorldView.DeskNodeId(FakeFeed.Demo));
+        var tab = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find(".desk-plans .badge");
+
+        Assert.All([row, tab], badge =>
+        {
+            Assert.Equal("waiting: usage limit", badge.TextContent.Trim(), ignoreCase: true);
+            Assert.Contains("Resets at", badge.GetAttribute("data-tip"));
+        });
+    }
+
+    [Fact]
+    public void A_part_whose_task_waits_on_the_person_says_so_once()
+    {
+        var task = Samples.AtGate() with { Repository = FakeFeed.Demo, DrivenBy = 4242 };
+        var world = WorldWith(new PlanView
+        {
+            Address = PlanAddress,
+            Title = "T",
+            Runs = true,
+            Steps = [Step("a", PlanStepState.Running) with { Parts = [Step("a.1", PlanStepState.Running, task.TaskId)] }],
+        }, task);
+        Listed(world);
+        Session.Select(world.Nodes.Single(n => n.Kind == NodeKind.PlanStep).Id);
+
+        var part = Render<WorldColumn>(p => p.Add(x => x.Session, Session)).Find("ul.step-parts > li");
+
+        Assert.Equal(["Waiting on you"], part.QuerySelectorAll(":scope > .badge").Select(b => b.TextContent.Trim()));
     }
 
     [Fact]

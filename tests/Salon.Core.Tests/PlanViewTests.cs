@@ -765,7 +765,7 @@ public class PlanViewTests
             WorldView.Of([new("r")], [], [new RepositoryPlan("r", plan)]).Nodes.Single(n => n.Kind == NodeKind.Plan);
 
         Assert.Equal((NodeState.AwaitingHuman, true, true), (Node(Shown(true)).State, Node(Shown(true)).WaitsOnHuman, Node(Shown(true)).Live));
-        Assert.Equal((NodeState.Running, false), (Node(Shown(false)).State, Node(Shown(false)).WaitsOnHuman));
+        Assert.Equal((NodeState.Quiet, false), (Node(Shown(false)).State, Node(Shown(false)).WaitsOnHuman));
     }
 
     [Fact]

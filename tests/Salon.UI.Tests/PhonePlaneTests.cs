@@ -55,7 +55,7 @@ public class PhonePlaneTests : PlaneContext
 
     [Theory]
     [InlineData("plan-toolbar", "waiting on you")]
-    [InlineData("gate-asks", "waiting inside")]
+    [InlineData("gate-asks", "waiting on you")]
     public async Task A_waiting_plan_keeps_its_graph_and_the_strip_says_what_waits(string scene, string said)
     {
         var cut = await PhonePage(scene);

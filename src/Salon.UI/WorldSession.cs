@@ -888,7 +888,8 @@ public sealed class WorldSession
 
     /// <summary>
     /// What sits directly inside a node; null gives the repositories. A repository's Desk comes first, then its
-    /// boards, its follow-ups, tasks that wait on the human, other live tasks and finished ones. Follow-ups are
+    /// boards, its follow-ups, tasks that wait on the human, the other live ones (stalled, running, waiting,
+    /// paused) and finished ones. Follow-ups are
     /// ready, then not yet due, then failed. A task's parts keep the workflow's order, with its boards after
     /// them. Within each of those the world's own order is kept.
     /// </summary>
@@ -921,26 +922,23 @@ public sealed class WorldSession
                 : name;
         }
 
-        name = $"{name}, {StateName(node)}";
+        var state = StateWithCause(node);
+        name = $"{name}, {state}";
         // At a gate or escalated it keeps that state, and is paused beside it.
         if (node.PausedBy is not null && node.State is not (NodeState.Paused or NodeState.Pausing))
         {
             name += ", paused";
         }
 
-        if (node.WaitingFor is { Length: > 0 } waitingFor)
+        if (BesideState(node) is { } waitingFor)
         {
             name += $", {waitingFor}";
         }
 
-        if (node.Wait is { } wait)
+        var onPerson = StateName(NodeState.AwaitingHuman);
+        if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && state != onPerson)
         {
-            name += $", {wait.State}";
-        }
-
-        if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman)
-        {
-            name += ", waiting on you";
+            name += $", {onPerson}";
         }
 
         // An idle or declined node's state says nothing of this.
@@ -949,7 +947,7 @@ public sealed class WorldSession
             name += ", stalled";
         }
 
-        if (node.WaitsInside)
+        if (SaysWaitingInside(node))
         {
             name += $", {WaitingInside}";
         }
@@ -1000,6 +998,9 @@ public sealed class WorldSession
     /// <summary>What is said beside the state of a plan or a step where <see cref="WorldNode.WaitsInside"/> is set.</summary>
     public const string WaitingInside = "waiting inside";
 
+    /// <summary>Whether <see cref="WaitingInside"/> is said: not beside "waiting on you", which says the person is waited for.</summary>
+    public static bool SaysWaitingInside(WorldNode node) => node.WaitsInside && StateName(node) != StateName(NodeState.AwaitingHuman);
+
     public static string KindName(NodeKind kind) => kind switch
     {
         NodeKind.PlanStep => "Step",
@@ -1026,16 +1027,61 @@ public sealed class WorldSession
         : node.Kind == NodeKind.Specialist ? SpecialistStateName(node)
         : Idle(node) ? "idle"
         : node.Stalled ? "stalled"
-        : node.WaitsToMerge ? Lower(MergeWait.Waiting)
+        : node.WaitsToMerge ? StateName(NodeState.Quiet)
         // A failed step says so also once its escalation waits on the person, which a badge says beside it.
         : node is { Kind: NodeKind.PlanStep, PlanStepState: PlanStepState.Failed } ? StepStateName(PlanStepState.Failed)
         : node is { Kind: NodeKind.PlanStep, WaitsOnHuman: true, PlanStepState: not PlanStepState.AtGate } ? "waiting on you"
+        // A step that is quiet or waits on the person says so, and what is under way says "at a gate" or "running".
+        : node is { Kind: NodeKind.PlanStep, State: NodeState.Quiet } ? StateName(node.State)
+        : node is { Kind: NodeKind.PlanStep, State: NodeState.AwaitingHuman, PlanStepState: not PlanStepState.AtGate } ? StateName(node.State)
         : node is { Kind: NodeKind.PlanStep, Next: { } next } ? Lower(next)
         : node is { Kind: NodeKind.PlanStep, PlanStepState: { } step } ? StepStateName(step)
-        : node is { Kind: NodeKind.Plan, Checking: true } ? "checking"
+        : node is { Kind: NodeKind.Plan, Checking: true, State: NodeState.Running } ? "checking"
         : node is { Kind: NodeKind.Plan, Landed: true } ? "landed"
-        : node.Kind == NodeKind.Plan ? PlanStateName(node.State)
+        : node.Kind == NodeKind.Plan ? PlanStateName(node)
         : StateName(node.State);
+
+    /// <summary><see cref="StateName(WorldNode)"/>, and what a quiet one waits on.</summary>
+    public static string StateWithCause(WorldNode node) => StateName(node) is var state && state == StateName(NodeState.Quiet)
+        // A node that is not quiet may keep the cause it had, as a plan turned to "waiting on you" does.
+        ? Quiet(node.WaitsToMerge ? WaitCause.MergeTurn : node.State == NodeState.Quiet ? node.Cause : null)
+        : state;
+
+    /// <summary>
+    /// <see cref="StateWithCause"/> as a badge above a step's panel says it: without resources as the cause where a line of
+    /// the panel says that the step waits for them.
+    /// </summary>
+    public static string HeadStateWithCause(WorldNode node, bool causeShown) =>
+        StateWithCause(node) is var said && causeShown && said == Quiet(WaitCause.Resources) ? StateName(NodeState.Quiet) : said;
+
+    /// <summary>The quiet state's word with what is waited on, or the word alone where nothing says.</summary>
+    public static string Quiet(WaitCause? cause) => cause switch
+    {
+        WaitCause.ChecksTurn => "a check's turn",
+        WaitCause.ChecksDue => "checks due",
+        WaitCause.Owner => "the owner",
+        WaitCause.Specialist => "a Specialist",
+        WaitCause.Desk => "the Desk",
+        WaitCause.OwnerBrief => "the owner's brief",
+        WaitCause.FreePlace => "a free place",
+        WaitCause.UsageLimit => "usage limit",
+        WaitCause.Fork => "a fork",
+        WaitCause.Plan => "another plan",
+        WaitCause.Task => "a task",
+        WaitCause.MergeTurn => "a turn to merge",
+        WaitCause.StalledTask => "a stalled task",
+        WaitCause.PausedTask => "a paused task",
+        WaitCause.Resources => "resources",
+        WaitCause.PlaceToStart => "a place to start",
+        _ => null,
+    } is { } on ? $"{StateName(NodeState.Quiet)}: {on}" : StateName(NodeState.Quiet);
+
+    /// <summary>The hint on the state of a quiet plan: what it waits on by name, and when a limit resets.</summary>
+    public static string? WaitHint(WorldNode node) => node.State == NodeState.Quiet && node.Wait is { } wait ? Format.Cause(wait) : null;
+
+    /// <summary>What <see cref="WorldNode.WaitingFor"/> adds to the state; null where the state says it already.</summary>
+    public static string? BesideState(WorldNode node) =>
+        node.WaitingFor is { Length: > 0 } said && said != StateWithCause(node) ? said : null;
 
     /// <summary>Where a Specialist stands, in a word: inactive, paused, archived and one that cannot run are told apart from active.</summary>
     private static string SpecialistStateName(WorldNode node) => node.Phase switch
@@ -1054,15 +1100,17 @@ public sealed class WorldSession
     {
         PlanStepState.AtGate => "at a gate",
         PlanStepState.Held => "held by a gate",
+        PlanStepState.Waiting => "not started",
         _ => state.ToString().ToLowerInvariant(),
     };
 
-    private static string PlanStateName(NodeState state) => state switch
+    private static string PlanStateName(WorldNode plan) => plan.State switch
     {
         NodeState.Passed => "finished",
         NodeState.Failed => "declined",
         NodeState.Running => "running",
-        NodeState.AwaitingHuman => "not approved",
+        NodeState.AwaitingHuman => plan.Owned ? StateName(plan.State) : "not approved",
+        NodeState.Quiet => StateName(plan.State),
         _ => "approved",
     };
 
@@ -1073,6 +1121,8 @@ public sealed class WorldSession
     {
         LinkState.Live => "running",
         LinkState.Waiting => "not started",
+        LinkState.Quiet => StateName(NodeState.Quiet),
+        LinkState.AwaitingHuman => StateName(NodeState.AwaitingHuman),
         _ => state.ToString().ToLowerInvariant(),
     };
 
@@ -1082,6 +1132,7 @@ public sealed class WorldSession
         NodeState.Waiting => "not started",
         NodeState.Paused => "paused",
         NodeState.Pausing => "pausing",
+        NodeState.Quiet => "waiting",
         _ => state.ToString().ToLowerInvariant(),
     };
 
@@ -1120,8 +1171,9 @@ public sealed class WorldSession
         NodeKind.FollowUps => 2,
         // As the groups they are listed under.
         NodeKind.FollowUp => (int?)node.FollowUp?.State ?? 0,
-        NodeKind.Task => node.WaitsOnHuman ? 3 : node.Stalled ? 4 : node.State == NodeState.Paused ? 6 : node.Live ? 5 : 7,
-        NodeKind.Board => 8,
+        NodeKind.Task => node.WaitsOnHuman ? 3 : node.Stalled ? 4 : node.State == NodeState.Paused ? 7
+            : !node.Live ? 8 : StateName(node) == StateName(NodeState.Quiet) ? 6 : 5,
+        NodeKind.Board => 9,
         _ => 0,
     };
 }

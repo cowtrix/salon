@@ -34,16 +34,16 @@ public class QueuedWorldViewTests
     private static WorldNode Step(WorldView world, string id) => world.Find(WorldView.StepNodeId("demo", "r", id))!;
 
     [Fact]
-    public void A_check_with_a_queued_check_is_waiting_for_resources_and_still_running()
+    public void A_check_with_a_queued_check_is_waiting_for_resources_and_not_running()
     {
         var world = World([.. Head("check"), QueuedCheck()]);
 
         var node = Step(world, "check");
         Assert.Equal(WorldNode.WaitingForResources, node.WaitingFor);
-        Assert.Equal(NodeState.Running, node.State);
+        Assert.Equal((NodeState.Quiet, WaitCause.Resources), (node.State, node.Cause));
         Assert.False(node.WaitsOnHuman);
         Assert.False(node.Stalled);
-        Assert.Equal(NodeState.Running, world.Find(WorldView.TaskNodeId("demo", "r"))!.State);
+        Assert.Equal(NodeState.Quiet, world.Find(WorldView.TaskNodeId("demo", "r"))!.State);
         Assert.False(world.Find(WorldView.TaskNodeId("demo", "r"))!.WaitsOnHuman);
     }
 
@@ -53,7 +53,7 @@ public class QueuedWorldViewTests
         var node = Step(World([.. Head("implement"), .. QueuedCall()]), "implement");
 
         Assert.Equal(WorldNode.WaitingForResources, node.WaitingFor);
-        Assert.Equal(NodeState.Running, node.State);
+        Assert.Equal((NodeState.Quiet, WaitCause.Resources), (node.State, node.Cause));
         Assert.False(node.WaitsOnHuman);
     }
 

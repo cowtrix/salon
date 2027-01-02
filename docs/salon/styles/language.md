@@ -153,6 +153,7 @@ the page today.
 | Author, Review, Check, Gate (kinds of step) | Verify, Human gate, "Agent that writes" |
 | Not started | Waiting (for a step not begun), not begun |
 | Running | Under way |
+| Waiting (held by something other than you), with its cause: "waiting: a free place" | Running for what has nothing at work, "Waiting to merge", "Waiting to start", "queued" as a state |
 | Waiting on you | Awaiting decision, waits on you |
 | Stalled | "Nothing is working on this task" as the state's name |
 | Budget (a task's), limit (a repository's) | Over budget / Stopped for budget / At the limit used for one another |

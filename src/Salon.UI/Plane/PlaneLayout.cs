@@ -292,13 +292,36 @@ public sealed class PlaneLayout
 
     private static string TitleOf(WorldNode within, Bound bound)
     {
-        var name = within.Kind switch
+        var limit = Math.Max(bound.Square ? 40 : 12, (int)(bound.Box.Width / 20));
+        if (within.Kind == NodeKind.Plan && WorldSession.StateName(within) == WorldSession.StateName(NodeState.Quiet))
         {
-            NodeKind.PlanStep => $"{within.Address} {StepTitles.Of(within.Text ?? "")}",
-            NodeKind.Task => Format.Title(within),
-            _ => within.Wait is { } wait ? $"{Format.Title(within)} ({wait.State})" : Format.Title(within),
-        };
-        return Format.Cut(name, Math.Max(bound.Square ? 40 : 12, (int)(bound.Box.Width / 20)));
+            return WaitingTitle(within, limit);
+        }
+
+        var name = within.Kind == NodeKind.PlanStep ? $"{within.Address} {StepTitles.Of(within.Text ?? "")}" : Format.Title(within);
+        return Format.Cut(name, limit);
+    }
+
+    /// <summary>
+    /// A waiting plan's name: the title is shortened to keep the state and its cause whole, as long as the plan's address
+    /// stays, if need be without the icon. Where it cannot, the cause is left out whole.
+    /// </summary>
+    private static string WaitingTitle(WorldNode plan, int limit)
+    {
+        var said = $" ({WorldSession.StateWithCause(plan)})";
+        var room = limit - said.Length;
+        var address = plan.Address ?? "";
+        foreach (var title in new[] { Format.Title(plan), plan.Label })
+        {
+            // The address and the sign of the cut after it.
+            if (Math.Min(title.Length, title.IndexOf(address, StringComparison.Ordinal) + address.Length + 1) <= room)
+            {
+                return Format.Cut(title, room) + said;
+            }
+        }
+
+        said = $" ({WorldSession.StateName(plan)})";
+        return Format.Cut(Format.Title(plan), limit - said.Length) + said;
     }
 
     /// <summary>The proxy that stands for a thing outside the scene; null at the top and for a thing in the scene.</summary>
@@ -629,7 +652,7 @@ public sealed class PlaneLayout
         }
 
         var halfWide = Math.Max((spread + PlaneTree.ColumnPitch) / 2, ((rest.Count + 1) / 2 * TaskPitch) + BoundPad);
-        var halfHigh = high + (rest.Count > 0 ? TaskPitch : 0) + (plan.State == NodeState.Running ? OwnerRoom : 0);
+        var halfHigh = high + (rest.Count > 0 ? TaskPitch : 0) + (plan.Owned ? OwnerRoom : 0);
         var (across, down) = (halfWide + CornerRoom, halfHigh + CornerRoom);
         return new Bound(plan.Id, new Box(-across, -down, 2 * across, 2 * down), Square: true);
     }
@@ -825,7 +848,7 @@ public sealed class PlaneLayout
 
         if (within.Kind == NodeKind.Plan)
         {
-            if (within.State == NodeState.Running)
+            if (within.Owned)
             {
                 PlaceOwner(world, within.Id);
             }

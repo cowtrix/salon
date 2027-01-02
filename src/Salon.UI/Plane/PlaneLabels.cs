@@ -71,7 +71,7 @@ internal static class PlaneLabels
         : node.Kind == NodeKind.Specialist ? LabelRank.Specialist
         : node.Kind is NodeKind.Desk or NodeKind.Repository ? LabelRank.Desk
         : node.State == NodeState.Running || node.Checking ? LabelRank.UnderWay
-        : node.Live || node.Unread || node.State == NodeState.Waiting ? LabelRank.NotFinished
+        : node.Live || node.Unread || node.State is NodeState.Waiting or NodeState.Quiet ? LabelRank.NotFinished
         : LabelRank.Finished;
 
     /// <summary>The size of a mark's words in salon.css.</summary>

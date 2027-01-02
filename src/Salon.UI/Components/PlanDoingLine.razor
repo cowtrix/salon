@@ -6,12 +6,13 @@
    its checks. While a task is under way it says only that the owner waits for the usage limit, that the branch is mended, or that
    the task started without taking main in, and the time as of which the plan's branch was up to date with main. *@
 <div class="plan-doing @(Doing?.Kind.ToString().ToLowerInvariant() ?? "waiting")" role="status">
-    @if (Doing is { } doing)
+    @* With nothing to say of itself, as in an owner's turn, it has no sign and words only what happened to the checks. *@
+    @if (Doing is { } doing && (doing.State ?? doing.What).Length > 0)
     {
         <svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@Sign(doing)" /></svg>
         <strong class="plan-doing-state">@(doing.State ?? doing.What)</strong>
     }
-    else
+    else if (Restarted is not null || Dropped is not null)
     {
         <strong class="plan-doing-state">@(Restarted is null ? "Result dropped" : "Checks restarted")</strong>
     }

@@ -254,7 +254,7 @@ internal static class MadePlan
         {
             new() { Id = "r", Kind = NodeKind.Repository, Label = "r", Repository = "r" },
             new() { Id = WorldView.DeskNodeId("r"), Kind = NodeKind.Desk, Label = "Desk", Parent = "r", Repository = "r" },
-            new() { Id = Plan, Kind = NodeKind.Plan, Label = "TST-PL-1 A plan", Address = "TST-PL-1", Parent = WorldView.DeskNodeId("r"), Repository = "r", Live = live, State = live ? NodeState.Running : NodeState.Passed },
+            new() { Id = Plan, Kind = NodeKind.Plan, Label = "TST-PL-1 A plan", Address = "TST-PL-1", Parent = WorldView.DeskNodeId("r"), Repository = "r", Live = live, Owned = live, State = live ? NodeState.Running : NodeState.Passed },
         };
         var links = new List<WorldLink>();
         for (var s = 0; s < steps; s++)

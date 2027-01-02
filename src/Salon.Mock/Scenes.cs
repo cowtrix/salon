@@ -319,7 +319,8 @@ public static class Scenes
         (new("plan-steps", "a plan of 20 steps under three gates, the first landed, with a choice waited on, a step that spends, the person's steps, one failed, and one after the last gate, beside a plan of 3 steps", false), PlanSteps),
         (new("long-names", "two repositories with long names: a task at its gate, and one that holds the machine", false), LongNames),
         (new("long-recipient", "long-names, with a missing repository and an agent with a long name that may be sent a message", false), LongRecipient),
-        (new("plan-groups", "plans with long titles in each group of the list: one that waits on you, two that run, one finished and one declined", false), PlanGroups),
+        (new("plan-groups", "plans with long titles in each group of the list: one that waits on you, two under way with nothing at work, one finished and one declined", false), PlanGroups),
+        (new("plan-states", "four plans: one running, one waiting for a free place, one paused and one at a gate that waits on you", false), PlanStates),
         (new("finished-plans", "a repository whose three plans are all finished", false), FinishedPlans),
         (new("long-history", "thirty finished plans, the last with a finished task, so that the list of them is longer than a window", false), LongHistory),
         (new("busy-desk","a Desk with long notes, commits, things that wait on the person, and plans that run, wait and have finished", false), BusyDesk),
@@ -467,6 +468,27 @@ public static class Scenes
         world.AddPlan("demo", Exports + "for the yearly archive", finished: false, budget: (1_200, 20_000),
             Step("a", "**The landing.** The record lands.", PlanStepState.AtGate, gate: true));
         TaskElsewhere(world);
+    }
+
+    private static void PlanStates(MockWorld world)
+    {
+        world.AddRepository("demo");
+        world.AddDesk("demo", "Idle.");
+
+        // Its script ends before its gate, so that the plan stays running.
+        var busy = world.AddTask("demo", MockWorkflows.Reviewed, Want(0), Scripts.Of(MockWorkflows.Reviewed)[..6], 2, Minutes(2));
+        busy.OfPlan = "DEM-PL-1";
+        world.AddPlan("demo", "Exports are taken up where they broke", finished: false, budget: (1_200, 20_000),
+            Step("a", "**Exports record progress.** An export records how far it got.", PlanStepState.Running, false, busy));
+        world.AddPlan("demo", "Webhooks are kept", finished: false, budget: (300, 20_000),
+            Step("a", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { Next = "No free place" });
+        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { State = "No free place", Cause = WaitCause.FreePlace, Next = [new("a", "Webhooks are retried")] });
+        world.AddPlan("demo", "Old reports are cleared away", finished: false, budget: (900, 20_000),
+            Step("a", "**Reports are dated.** A report carries the day it was made.", PlanStepState.Waiting));
+        world.AddPlan("demo", "Old logs are removed", finished: false, budget: (500, 20_000),
+            Step("a", "**The landing.** The removal lands.", PlanStepState.AtGate, gate: true));
+        world.Pause("demo", PauseNode.Plan("DEM-PL-3"));
+        world.Play(busy);
     }
 
     private static void Paused(MockWorld world)
@@ -3142,14 +3164,14 @@ public static class Scenes
             Step("a", "**Webhooks are stored.** A webhook is kept before it is sent.", PlanStepState.Done, false, Merged(world, 5, 170)),
             Step("b", "**Webhooks are retried.** A failed webhook is tried again.", PlanStepState.Waiting) with { After = ["a"], Next = "No free place" },
             Step("c", "**Landing.** The webhooks land.", PlanStepState.Waiting, gate: true) with { After = ["b"] });
-        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { State = "No free place", Next = [new("b", "Webhooks are retried")], Tip = "4 tasks may run at once" });
+        world.Doing(new(PlanDoingKind.Waiting, "Waiting for a free place") { State = "No free place", Cause = WaitCause.FreePlace, Next = [new("b", "Webhooks are retried")], Tip = "4 tasks may run at once" });
 
         world.AddPlan("demo", "Reports are cached", finished: false, budget: (500, 20_000),
             Step("a", "**Reports are keyed.** A report has a key of what it was made from.", PlanStepState.Done, false, Merged(world, 7, 160)),
             Step("b", "**Reports are cached.** A report made before is read back.", PlanStepState.Waiting) with { After = ["a"], Next = "Owner's brief" });
         world.Doing(new(PlanDoingKind.Waiting, "The owner waits for the usage limit")
         {
-            State = PlanDoing.UsageLimit, OwnerAtLimit = true, Resumes = MockWorld.Start.AddHours(2), Next = [new("b", "Reports are cached")],
+            State = PlanDoing.UsageLimit, Cause = WaitCause.UsageLimit, OwnerAtLimit = true, Resumes = MockWorld.Start.AddHours(2), Next = [new("b", "Reports are cached")],
         });
 
         world.AddPlan("demo", "Old logs are removed", finished: false, budget: (900, 20_000),
@@ -3167,13 +3189,15 @@ public static class Scenes
         world.AddPlan("demo", "Webhooks are kept", finished: false, budget: (900, 20_000),
             Step("a", "**Webhooks are stored.** A webhook is kept before it is sent.", PlanStepState.Done, false, Merged(world, 5, 170)),
             Step("b", "**Landing.** The webhooks land.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
-        world.Doing(new(PlanDoingKind.Waiting, "Mending the branch") { State = "Mending" });
 
         world.AddPlan("demo", "Reports are cached", finished: false, budget: (500, 20_000),
             Step("a", "**Reports are keyed.** A report has a key of what it was made from.", PlanStepState.Done, false, Merged(world, 7, 160)),
             Step("b", "**Landing.** The cached reports land.", PlanStepState.Waiting, gate: true) with { After = ["a"] });
 
         var export = world.AddTask("demo", MockWorkflows.Reviewed, Want(2), Scripts.Of(MockWorkflows.Reviewed), 3, Minutes(12));
+        var mend = world.AddTask("demo", MockWorkflows.Reviewed, "Mend the merge of main into dem/pl-1", Scripts.Of(MockWorkflows.Reviewed), 2, Minutes(4));
+        mend.OfPlan = "DEM-PL-1";
+        world.Play(mend);
         world.Queue("demo", "main", "mending", "DEM-PL-1", "DEM-PL-2", export.TaskId);
     }
 

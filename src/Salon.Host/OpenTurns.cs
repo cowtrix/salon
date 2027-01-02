@@ -10,9 +10,6 @@ namespace Salon.Host;
 /// </summary>
 public static class OpenTurns
 {
-    /// <summary>Whether a plan has an owner, which may be taking a turn.</summary>
-    public static bool Owned(PlanView plan) => !(plan.Landed || plan.Declined || plan.Unapproved);
-
     /// <summary>The node ids of the agents taking a turn, a plan's owner by its plan's: what <see cref="WorldView.PausingOverTurns"/> takes.</summary>
     /// <param name="desks">Each Desk's conversation, by its repository's key.</param>
     /// <param name="owners">Each owner's conversation, by its plan's node id.</param>
@@ -46,7 +43,7 @@ public static class OpenTurns
 
         var desks = new Dictionary<string, ConversationState> { [key] = Read(WorldView.DeskNodeId(key), DeskRoom.Folder(dataFolder, key)) };
         var owners = plans
-            .Where(p => Owned(p.Plan))
+            .Where(p => p.Plan.Owned)
             .Select(p => (Id: WorldView.PlanNodeId(key, p.Plan.Address), Folder: OwnerRoom.Folder(dataFolder, key, p.Plan.Address)))
             .Select(p => KeyValuePair.Create(p.Id, Read(p.Id, p.Folder)))
             .ToList();

@@ -333,7 +333,8 @@ public class StatusCommandTests : IDisposable
     [InlineData("change proposed", "Waiting on you", "Change 1 waits on you")]
     [InlineData("change overtaken", "Waiting on you", "Change 1 waits on you and can no longer be approved")]
     [InlineData("running", "Under way", "Running a")]
-    [InlineData("no free place", "Under way", "Waiting for a free place")]
+    [InlineData("no free place", "Under way", "Waiting: a free place")]
+    [InlineData("task stalled", "Under way", "Waiting: a stalled task")]
     [InlineData("over budget, with the owner", "Under way", "Running a")]
     [InlineData("over budget, with the Desk", "Under way", "Running a")]
     [InlineData("over budget, passed to the user", "Waiting on you", "Budget used up")]
@@ -386,6 +387,11 @@ public class StatusCommandTests : IDisposable
             foreach (var from in passes)
             {
                 Append(new EscalationPassed { Key = Owner.BudgetKey(1000), About = Escalations.Budget, Text = "Used up.", From = from, Line = "Not mine." });
+            }
+
+            if (standing != "task stalled")
+            {
+                driven = TaskLock.Take(Path.Combine(_repo.TasksDirectory, "one"), "one");
             }
         }
 

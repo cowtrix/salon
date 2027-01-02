@@ -172,12 +172,13 @@ public class OutlineTests : PlaneContext
         Open("plan-groups");
         var cut = RenderList();
 
-        Assert.Equal(["Needs attention", Plan(5), "Running", Plan(3), Plan(4), "Finished (2)"], InDesk(cut));
+        // The two under way have no task at work, so the heading does not call them running.
+        Assert.Equal(["Needs attention", Plan(5), "Waiting", Plan(3), Plan(4), "Finished (2)"], InDesk(cut));
         Assert.DoesNotContain("running", cut.Find(RowOf(Plan(3))).TextContent);
 
         cut.Find(History).Click();
 
-        Assert.Equal(["Needs attention", Plan(5), "Running", Plan(3), Plan(4), "Finished (2)", Plan(1), Plan(2)], InDesk(cut));
+        Assert.Equal(["Needs attention", Plan(5), "Waiting", Plan(3), Plan(4), "Finished (2)", Plan(1), Plan(2)], InDesk(cut));
         Assert.DoesNotContain("finished", cut.Find(RowOf(Plan(1))).TextContent.Replace("Plan", ""));
         Assert.Contains("declined", cut.Find(RowOf(Plan(2))).TextContent, StringComparison.OrdinalIgnoreCase);
     }
@@ -322,6 +323,20 @@ public class OutlineTests : PlaneContext
         Assert.True(sequence.IndexOf("Running") > first && sequence.IndexOf("Finished") > sequence.IndexOf("Running"));
         Assert.Contains("is-desk", inside.Children[0].QuerySelector(".row")!.ClassList);
         Assert.Equal(NodeState.AwaitingHuman, World.World.Find(sequence[first + 1]["row:".Length..])!.State);
+    }
+
+    [Fact]
+    public void A_task_that_waits_for_its_turn_to_merge_is_listed_under_waiting_and_not_running()
+    {
+        Open("merge-queue");
+        var cut = RenderList();
+
+        var task = Assert.Single(World.World.Nodes, n => n is { Kind: NodeKind.Task, WaitsToMerge: true });
+        var rows = cut.Find(RowOf(task.Id)).ParentElement!.ParentElement!.Children.ToList();
+        var at = rows.FindIndex(c => c.QuerySelector(":scope > .row")?.GetAttribute("id") == $"row:{task.Id}");
+
+        Assert.Equal("Waiting", rows.Take(at).Last(c => c.ClassList.Contains("group-name")).TextContent);
+        Assert.Contains("waiting: a turn to merge", rows[at].TextContent, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

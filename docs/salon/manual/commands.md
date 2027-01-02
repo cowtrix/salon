@@ -195,8 +195,12 @@ work still runs to its safe point, as the page does, and says what holds it: `it
 not called Stalled. A task at a gate, escalated or asking, and a plan with something for you, still
 say what waits, with the pause after it, and stay under `Waiting on you`. A turn counts as running
 only while a process gives it: one whose process has ended leaves what is held Paused. Where
-`pauses.json`, `specialists.json`, or whether an agent under a held node is taking a turn, cannot be
-read, `salon status` prints what it can, writes the reason to the error output and fails.
+`pauses.json`, `specialists.json`, or whether an agent is taking a turn, cannot be read,
+`salon status` prints what it can, writes the reason to the error output and fails.
+
+A plan or task with nothing at work does not read as running: its line says `Waiting` and what
+it waits on, as `Waiting: a free place`. A plan whose owner is taking a turn is running: its
+line says no wait, and still says what the plan stopped on and what starts next.
 
 Where a task waiting at its gate leaves a [follow-up](../concepts/SAL-CN-21-follow-up.md),
 `salon status` names its title after the gate, `salon status <task>` shows it whole, and a command
@@ -205,8 +209,8 @@ that stops at the gate prints it.
 `salon status` also shows each [merge queue](../concepts/SAL-CN-20-merge-queue.md) of the
 repository in which something waits, under `Merge queue into <branch>`: the tasks and plans in it
 by address, numbered by place, the head marked with what it is doing where its own state tells. A
-task or plan behind the head reads `Waiting to merge` with the branch and its place, and waits on
-nobody: it is under `Under way`. A queue of one is not shown, and a place whose process has gone
+task or plan behind the head reads `Waiting: a turn to merge` with the branch and its place, and
+waits on nobody: it is under `Under way`. A queue of one is not shown, and a place whose process has gone
 is left out. Where the queues cannot be read, `salon status` writes the reason to the error output
 and fails.
 

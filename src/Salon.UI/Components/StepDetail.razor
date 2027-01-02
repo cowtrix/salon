@@ -10,7 +10,7 @@
     {
         <header class="panel-head">
             <h2 id="step-heading">@Step.Step.Id</h2>
-            <StatusBadge Kind="@Format.Css(Step, Stalled, Paused)" Text="@Format.Label(Step, Stalled, Paused)" />
+            <StatusBadge Kind="@Format.Css(Step, Stalled, Paused)" Text="@Format.Label(Step, Stalled, Paused, LineShown)" />
         </header>
     }
 
@@ -261,6 +261,10 @@
     [CascadingParameter]
     public ViewMemory? Memory { get; set; }
 
+    /// <summary>Where given, told whether the panel draws its line of the queue, for the badges above it.</summary>
+    [CascadingParameter]
+    public QueueLines? Lines { get; set; }
+
     /// <summary>Where given, the role opens the brief and not a dialog of its own.</summary>
     [Parameter]
     public EventCallback OnBrief { get; set; }
@@ -323,6 +327,15 @@
 
     private string AttemptPrefix => $"attempts-{TaskId}-{Step.Step.Id}";
 
+    private bool Queued(AttemptView attempt) => Format.Queued(Step, Stalled) && attempt.Number == Step.Attempts[^1].Number;
+
+    /// <summary>
+    /// Whether a line of the panel says where the step stands in the queue for resources: the chosen attempt's queued check,
+    /// or a queued call among the entries the transcript draws, which a search can leave out.
+    /// </summary>
+    private bool LineShown => Step.Attempts.Count > 0 && Queued(Chosen) && (Chosen.QueuedCheck is not null
+        || (Step.Step.RunsOnProvider && Entries(Chosen).Any(e => e.Item.Call is { State: ToolCallView.Queued, Wait: not null })));
+
     private int ChosenIndex => (_reading?.Attempt ?? Views.Picked((Repository, TaskId, Step.Step.Id, Attempt))
         ?? (Attempt is { } number && Step.Attempts.ToList().FindIndex(a => a.Number == number) is >= 0 and var at ? at : (int?)null)) is { } index
         && index < Step.Attempts.Count ? index : Step.Attempts.Count - 1;
@@ -340,6 +353,14 @@
         // An opened call is not pushed out of what is shown by newer entries.
         first = kept.Open.Count > 0 ? Math.Min(first, kept.Open.Min()) : first;
         return _reading is { } reading ? Math.Min(first, reading.From) : first;
+    }
+
+    /// <summary>The entries the transcript draws, each with its place in the whole: those the search matches, or else the latest.</summary>
+    private IEnumerable<(TranscriptItem Item, int Place)> Entries(AttemptView attempt)
+    {
+        var search = Kept(attempt).Search;
+        var all = attempt.Transcript.Select((item, place) => (Item: item, Place: place));
+        return search.Length > 0 ? all.Where(e => e.Item.Text.Contains(search, StringComparison.OrdinalIgnoreCase)) : all.Skip(FirstShown(attempt));
     }
 
     private static void Toggle(TranscriptMemory kept, int place)
@@ -372,8 +393,7 @@
         else
         {
             var searching = kept.Search.Length > 0;
-            var all = attempt.Transcript.Select((item, place) => (item, place));
-            var shown = (searching ? all.Where(e => e.item.Text.Contains(kept.Search, StringComparison.OrdinalIgnoreCase)) : all.Skip(hidden)).ToList();
+            var shown = Entries(attempt).ToList();
             <input type="search" class="transcript-search" aria-label="Search the transcript" placeholder="Search" value="@kept.Search" @oninput='e => kept.Search = e.Value as string ?? ""' />
             @if (hidden > 0 && !searching)
             {
@@ -523,6 +543,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        Lines?.Tell(this, LineShown ? Step.Step.Id : null);
         if (_frame.Id is null || _frame.Id == _followed)
         {
             return;
@@ -541,6 +562,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Lines?.Tell(this, null);
         if (_module is not null)
         {
             try
@@ -623,6 +645,7 @@
 
     private string Css(AttemptView attempt) => Step.Step.Kind switch
     {
+        _ when Queued(attempt) => Format.Css(NodeState.Quiet),
         StepKind.HumanGate when attempt is { Decision: null, Interrupted: false } => "awaiting",
         StepKind.Verify when Unjudged(attempt) && !attempt.Held => "waiting",
         _ => Format.Css(attempt, Stalled, Paused),
@@ -632,6 +655,7 @@
 
     private string State(AttemptView attempt) => (Step.Step.Kind, attempt.Decision) switch
     {
+        _ when Queued(attempt) => Format.QueuedWords(LineShown),
         (StepKind.HumanGate, null) when attempt.Interrupted => "Replaced",
         (StepKind.HumanGate, null) => "Waiting on you",
         (StepKind.HumanGate, { Approved: true }) => "Approved",

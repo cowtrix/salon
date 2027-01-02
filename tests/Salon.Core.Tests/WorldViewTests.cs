@@ -2,7 +2,7 @@ using Salon.Core;
 
 namespace Salon.Core.Tests;
 
-public class WorldViewTests
+public partial class WorldViewTests
 {
     private static readonly WorldRepository[] Listed = [new("demo"), new("gone", Missing: true)];
 
@@ -185,7 +185,7 @@ public class WorldViewTests
 
         Assert.Equal(LinkState.Done, Link(world, LinkKind.HandsOverTo, "implement", "check").State);
         Assert.Equal(LinkState.Done, Link(world, LinkKind.HandsOverTo, "check", "review").State);
-        Assert.Equal(LinkState.Live, Link(world, LinkKind.HandsOverTo, "review", "approve").State);
+        Assert.Equal(LinkState.AwaitingHuman, Link(world, LinkKind.HandsOverTo, "review", "approve").State);
         Assert.Equal(4, world.Links.Count(l => l.Kind == LinkKind.HandsOverTo));
     }
 
@@ -230,7 +230,7 @@ public class WorldViewTests
 
         var merge = MergeOf(view);
         Assert.Equal((NodeState.AwaitingHuman, "into main", true, "The checkout moved."), (merge.State, merge.Role, merge.WaitsOnHuman, merge.Problem));
-        Assert.Equal(LinkState.Live, MergeLink(view).State);
+        Assert.Equal(LinkState.AwaitingHuman, MergeLink(view).State);
     }
 
     [Fact]
@@ -474,14 +474,15 @@ public class WorldViewTests
         ]));
 
         var plan = Assert.Single(world.Children(WorldView.DeskNodeId("demo")));
-        Assert.Equal((NodeKind.Plan, "TST-PL-1", "TST-PL-1 Title", NodeState.Running, true), (plan.Kind, plan.Address, plan.Label, plan.State, plan.Live));
+        // A step of it is at its gate, so it waits on the person.
+        Assert.Equal((NodeKind.Plan, "TST-PL-1", "TST-PL-1 Title", NodeState.AwaitingHuman, true), (plan.Kind, plan.Address, plan.Label, plan.State, plan.Live));
         Assert.Equal("demo", plan.Repository);
 
         var steps = world.Children(plan.Id).ToList();
         Assert.Equal(["a", "b", "c", "d", "e", "f"], steps.Select(s => s.Letter));
         Assert.All(steps, s => Assert.Equal((NodeKind.PlanStep, "demo"), (s.Kind, s.Repository)));
         Assert.Equal(
-            [NodeState.Passed, NodeState.Running, NodeState.Waiting, NodeState.Waiting, NodeState.AwaitingHuman, NodeState.Dropped],
+            [NodeState.Passed, NodeState.Quiet, NodeState.Waiting, NodeState.Waiting, NodeState.AwaitingHuman, NodeState.Dropped],
             steps.Select(s => s.State));
         Assert.Equal(
             [PlanStepState.Done, PlanStepState.Running, PlanStepState.Ready, PlanStepState.Waiting, PlanStepState.AtGate, PlanStepState.Dropped],
@@ -523,7 +524,7 @@ public class WorldViewTests
 
         var plan = world.Find(WorldView.PlanNodeId("demo", PlanAddress))!;
         Assert.Equal(plan.Id, world.Find("demo/r")!.Parent);
-        Assert.Equal([NodeState.Passed, NodeState.Running], world.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep).Select(n => n.State));
+        Assert.Equal([NodeState.Passed, NodeState.Quiet], world.Children(plan.Id).Where(n => n.Kind == NodeKind.PlanStep).Select(n => n.State));
         Assert.True(plan.WaitsInside);
     }
 
@@ -638,7 +639,8 @@ public class WorldViewTests
     {
         var world = WithPlan(APlan(steps: [PGate("a", PlanStepState.Waiting), PGate("b", state)]), Mend("escalated"));
 
-        Assert.Equal([("demo/r", StepId("b"), LinkState.Live)], FromMends(world));
+        // The link reads as the gate does: shown to the person, or under way with nothing at work on it.
+        Assert.Equal([("demo/r", StepId("b"), state == PlanStepState.AtGate ? LinkState.AwaitingHuman : LinkState.Quiet)], FromMends(world));
     }
 
     [Theory]
@@ -803,9 +805,9 @@ public class WorldViewTests
         Assert.Equal(
             [
                 (StepId("a"), StepId("b"), LinkState.Done),
-                (StepId("a"), StepId("c"), LinkState.Live),
-                (StepId("b"), StepId("c"), LinkState.Live),
-                (StepId("c"), StepId("d"), LinkState.Live),
+                (StepId("a"), StepId("c"), LinkState.Quiet),
+                (StepId("b"), StepId("c"), LinkState.Quiet),
+                (StepId("c"), StepId("d"), LinkState.AwaitingHuman),
                 (StepId("d"), StepId("e"), LinkState.Waiting),
                 (StepId("e"), StepId("f"), LinkState.Waiting),
                 (StepId("a"), StepId("g"), LinkState.Dropped),
@@ -839,7 +841,7 @@ public class WorldViewTests
         var world = WorldView.Of(Listed, [], [new RepositoryPlan("demo", one), new RepositoryPlan("demo", two)]);
 
         Assert.Equal(
-            [(StepId("a"), StepId("b"), LinkState.Live), (StepId("a", 2), StepId("b", 2), LinkState.Waiting)],
+            [(StepId("a"), StepId("b"), LinkState.Quiet), (StepId("a", 2), StepId("b", 2), LinkState.Waiting)],
             Before(world));
     }
 
@@ -857,7 +859,7 @@ public class WorldViewTests
 
         var world = WorldView.Of(Listed, [], waitingFirst ? [waiting, waited] : [waited, waiting]);
 
-        Assert.Equal([(StepId("a"), StepId("a", 2), LinkState.Live)], Before(world));
+        Assert.Equal([(StepId("a"), StepId("a", 2), LinkState.Quiet)], Before(world));
     }
 
     [Fact]

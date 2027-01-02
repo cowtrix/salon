@@ -33,6 +33,7 @@ internal static class PlaneIcons
         NodeState.Paused => ("paused", "M-2.5 -2.5 H2.5 V2.5 H-2.5 Z"),
         NodeState.Pausing => ("pausing", "M-2.5 -3 H2.5 L-2.5 3 H2.5 Z"),
         NodeState.Dropped => ("dropped", "M-3 3 L3 -3"),
+        NodeState.Quiet => ("quiet", "M-3.5 -3.5 H3.5 V3.5 H-3.5 Z"),
         _ => ("waiting", "M-3 0 H3"),
     };
 

@@ -89,8 +89,9 @@
         NodeKind.Task => node.WaitsOnHuman ? "Waiting on you"
             : node.Stalled ? "Stalled"
             : node.State == NodeState.Paused ? "Paused"
-            : node.Live ? "Running"
-            : "Finished",
+            : !node.Live ? "Finished"
+            : WorldSession.StateName(node) == WorldSession.StateName(NodeState.Quiet) ? "Waiting"
+            : "Running",
         NodeKind.Plan => PlanHeading(node),
         NodeKind.FollowUp when node.FollowUp is { } left => Salon.UI.Components.FollowUpList.Heading(left.State),
         _ => null,
@@ -107,7 +108,7 @@
 
         var states = Session.Children(plan.Parent).Where(n => Session.GroupOf(n) == group).Select(WorldSession.StateName).Distinct().ToList();
         return group == PlanGroup.Active
-            ? states is ["running"] ? "Running" : "Active"
+            ? states is ["running"] ? "Running" : states is ["waiting"] ? "Waiting" : "Active"
             : states is ["declined"] ? "Declined" : "Finished";
     }
 
@@ -131,9 +132,9 @@
             ? Feed.Find(inRepository, withId) : null;
         // A pause is said of the node, not of the task's log.
         var said = task is null || node.State is NodeState.Paused or NodeState.Pausing;
-        var css = said ? Format.Css(node) : Format.Css(task!);
+        var css = said ? Format.Css(node) : Format.Css(task!, node);
         var group = Group(node);
-        var state = said ? WorldSession.StateName(node) : Format.Label(task!);
+        var state = said ? WorldSession.StateWithCause(node) : Format.Label(task!, node);
         var stalledInside = node.Kind == NodeKind.Plan && Session.StalledInside(node);
         <div class="branch" @key="node.Id">
             <div id="@RowId(node.Id)" class="row @($"is-{node.Kind.ToString().ToLowerInvariant()}") @css @(node.Kind == NodeKind.Plan && !Session.UnderWay(node) ? "ended" : "") @(Session.Selected == node.Id ? "selected" : "") @(Session.ListRow == (node.Id, false) ? "focused" : "")"
@@ -191,7 +192,7 @@
                         <span class="what">@Format.Title(node)</span>
                     }
 
-                    @if (node.WaitingFor is { } waitingFor)
+                    @if (WorldSession.BesideState(node) is { } waitingFor)
                     {
                         <span class="muted role"><span aria-hidden="true">⏳</span> @waitingFor</span>
                     }
@@ -213,7 +214,7 @@
 
                     @if (!string.Equals(state, group, StringComparison.OrdinalIgnoreCase) && !WorldSession.Idle(node))
                     {
-                        <StatusBadge Kind="@css" Text="@state" />
+                        <StatusBadge Kind="@css" Text="@state" Hint="@WorldSession.WaitHint(node)" />
                     }
 
                     @if (node.PausedBy is not null && node.State is not (NodeState.Paused or NodeState.Pausing))
@@ -226,18 +227,14 @@
                         <StatusBadge Kind="paused" Text="owner paused" />
                     }
 
-                    @if (node.Wait is { } wait)
-                    {
-                        <span @attributes="Tip.On(Format.Cause(wait))"><StatusBadge Kind="waiting" Text="@wait.State" /></span>
-                    }
-
                     @if (node.Kind == NodeKind.FollowUps && inside.Count(n => n.WaitsOnHuman) is > 0 and var waits)
                     {
                         <StatusBadge Kind="awaiting" Text="@($"{waits} waiting on you")" />
                     }
 
                     @* A follow-up waits by the group it stands in, and the Follow-ups row above has the count. *@
-                    @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && node.Kind is not (NodeKind.Task or NodeKind.FollowUp))
+                    @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && node.Kind is not (NodeKind.Task or NodeKind.FollowUp)
+                        && state != WorldSession.StateName(NodeState.AwaitingHuman))
                     {
                         <StatusBadge Kind="awaiting" Text="waiting on you" />
                     }
@@ -247,7 +244,7 @@
                         <StatusBadge Kind="awaiting" Text="stalled" />
                     }
 
-                    @if (node.WaitsInside)
+                    @if (WorldSession.SaysWaitingInside(node))
                     {
                         <StatusBadge Kind="awaiting" Text="@WorldSession.WaitingInside" />
                     }

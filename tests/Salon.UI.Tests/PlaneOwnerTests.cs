@@ -58,17 +58,16 @@ public class PlaneOwnerTests
     }
 
     [Theory]
-    [InlineData(NodeState.Passed, false)]
-    [InlineData(NodeState.Failed, false)]
+    [InlineData(NodeState.Quiet, true)]
+    [InlineData(NodeState.AwaitingHuman, true)]
     [InlineData(NodeState.AwaitingHuman, false)]
-    [InlineData(NodeState.Waiting, false)]
-    [InlineData(NodeState.Waiting, true)]
-    public void A_plan_that_does_not_run_has_no_owner(NodeState state, bool landed)
+    [InlineData(NodeState.Passed, false)]
+    public void A_plan_keeps_its_owner_while_it_waits_and_one_with_none_shows_none(NodeState state, bool owned)
     {
         var made = MadePlan.World(2, s => s == 0 ? [] : [0], live: true);
-        var world = new WorldView([.. made.Nodes.Select(n => n.Id == MadePlan.Plan ? n with { State = state, Landed = landed } : n)], made.Links);
+        var world = new WorldView([.. made.Nodes.Select(n => n.Id == MadePlan.Plan ? n with { State = state, Owned = owned } : n)], made.Links);
 
-        Assert.Null(PlaneLayout.Of(world, MadePlan.Plan).Owner);
+        Assert.Equal(owned, PlaneLayout.Of(world, MadePlan.Plan).Owner is not null);
     }
 
     [Fact]

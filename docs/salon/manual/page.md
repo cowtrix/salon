@@ -726,7 +726,7 @@
   The page writes a plan's address before its title, so it leaves that address, where a colon
   or a dash follows it, out of the title. Another plan's address stays.
 - **The list groups a Desk's plans** under "Needs attention" (the plan or something in it
-  waits on the person, or is stalled), "Running" (or "Active" where not all run), and
+  waits on the person, or is stalled), "Running" (or "Waiting" where all wait, and "Active" where they differ), and
   "Finished" (or "Declined" where all were). A state that the heading says is not repeated on
   the rows. The finished ones are folded behind a heading with their count; a click, or Enter
   or Space when the arrows reach it, opens it. A plan with focus that finishes stays in view.
@@ -755,8 +755,9 @@
     While there is any, its count is marked as waiting on the person, so that it is seen from
     the other tabs.
   - **Tasks** has a row for each task of the repository that is under way and does not wait on
-    the person (stalled first, then paused, then running). A row shows the task's address as a
-    badge, its name, which selects the task, its current step and its state. Every row is in
+    the person (stalled first, then paused, then waiting, then running). A row shows the task's
+    address as a badge, its name, which selects the task, its current step and its state, a
+    waiting one with what it waits on. Every row is in
     place ([visual.md](../styles/visual.md#lists-in-a-column) rule 20).
   - **Merge queue** is each [merge queue](../concepts/SAL-CN-20-merge-queue.md) of the repository
     in which something waits, by branch, and counts the places in all of them: an ordered list
@@ -765,13 +766,14 @@
     drawn. A place whose process has gone is left out, and stays in the file. Where the queues
     cannot be read, the column says why above the tabs, and the tab keeps what was read last;
     where that is nothing, it has no count and says that the queues are not read. A
-    waiting plan or task reads "Waiting to merge", with no sign, count or warning colour: a
+    waiting plan or task reads "waiting: a turn to merge", with no count or warning colour: a
     plan's branch and place are in the hint on that state, a task's in its facts line. A held
     merge that waits its turn is offered no Merge, which would be refused. The `merge-queue`
     scene shows it.
   - **Plans** are the repository's live plans not already listed as waiting, each with its
-    address as a badge beside its title, which selects it, and its state; those that ask
-    something of the person, or hold something that waits, come first.
+    address as a badge beside its title, which selects it, and its state, a waiting one with
+    what it waits on; those that ask something of the person, or hold something that waits,
+    come first.
   - **Notes** is the Desk's notes. Each note shows its id and time and its
     text as Markdown (HTML stays text): a short single line in place, a longer one as a preview
     of its first line that opens whole in a dialog titled "Desk note", its id, section and time,
@@ -911,6 +913,23 @@
   counts toward no step's state. A plan that waits on a mend shows it as for its other tasks,
   and an ended plan with a mend under way is drawn as running. The `plan-mend` scene shows
   two.
+- **Only what is worked on reads running** (SAL-CN-7). A plan, step, task or agent that waits
+  on something other than you shows "waiting", in the paused colour with a hollow square, the
+  pause's square in outline (`NodeState.Quiet`; `WorldNode.Cause` says what it waits on). Where
+  only you can end the wait it shows "waiting on you" with the amber person sign, and an
+  unapproved plan "not approved". A step not begun says "not started". A link into a node that
+  waits is not drawn as running; the link from a reviewer follows the reviewer. The plane's key
+  names the sign.
+  Wherever a state is said (a list row, a column, a tip, a name read aloud, the narrow
+  layout's strip, the plane's label of the plan entered) it is said once, with its cause, as
+  "waiting: a free place". The plan's column says the word alone above the line that gives the
+  cause, as a step's panel does above its place in the queue for resources; so do the column's
+  head and the task page's header above that panel, while it draws the line. The tip's State
+  row does where its "Waits on" row gives it. The plane's label of the plan entered shortens the
+  title to keep the state and cause whole, and says "(waiting)" where the plan's address does
+  not fit beside them. While its
+  owner takes a turn a plan runs, and its line and tip no longer give the wait: they keep what it
+  stopped on and what starts next.
 - **A pause is shown on what is paused and on what it holds.** The repository, the Desk, a
   plan, a task and a Specialist show "Paused", by colour and a square sign (`NodeState.Paused`,
   `WorldNode.PausedBy`). One held whose work still runs to its safe point shows "Pausing"
@@ -1161,6 +1180,7 @@
   - `plan-mend`
   - `plan-pair`
   - `plan-results` (approvals and landings that answer)
+  - `plan-states` (a running, a waiting and a paused plan, and one that waits on you)
   - `plan-task-asks`
   - `plan-task-at-gate`
   - `plan-toolbar`

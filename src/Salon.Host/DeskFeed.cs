@@ -76,7 +76,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
         }
 
         var (talks, pictures) = (chats.Read, chats.Pictures);
-        var owned = _tasks.Plans.Where(p => OpenTurns.Owned(p.Plan))
+        var owned = _tasks.Plans.Where(p => p.Plan.Owned)
             .ToLookup(p => p.Repository, p => WorldView.PlanNodeId(p.Repository, p.Plan.Address), StringComparer.Ordinal);
         List<ReadSource> sources = [];
         foreach (var (repository, unread) in _tasks.Found)
@@ -1147,7 +1147,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             }
 
             changed |= notesBefore.GetValueOrDefault(id) != notes.GetValueOrDefault(id);
-            if (!OpenTurns.Owned(plan))
+            if (!plan.Owned)
             {
                 continue;
             }
@@ -1316,9 +1316,7 @@ public sealed class DeskFeed : BackgroundService, IWorldFeed
             return node with { MayBeTalkedTo = true };
         }
 
-        // A plan's node is live until the plan is declined or has landed its last gate, which is when it has no owner.
-        // A plan awaiting the user is one not yet approved, which has no owner either.
-        if (node is { Kind: NodeKind.Plan, Live: true, State: not NodeState.AwaitingHuman })
+        if (node is { Kind: NodeKind.Plan, Live: true, Owned: true })
         {
             var talked = node with { MayBeTalkedTo = true };
             return Asks(owners, node.Id, []) ? WaitRule.Asking(talked) : talked;

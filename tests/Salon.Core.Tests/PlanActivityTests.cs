@@ -112,6 +112,7 @@ public class PlanActivityTests
 
         Assert.Equal((PlanDoingKind.Waiting, "Checking the landing at d", "gate d"), Said(waits));
         Assert.Equal(("process", true), (waits.Doing!.Check, waits.Doing.AwaitsTurn));
+        Assert.Equal((WaitCause.ChecksTurn, null), (waits.Doing.Cause, after.Doing!.Cause));
         Assert.Equal("Checking the landing at d · process waiting its turn, now · next: gate d", waits.Doing.Said(_ => "now", _ => ""));
         Assert.Equal("Checking after a merged", after.Doing!.What);
     }

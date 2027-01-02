@@ -907,7 +907,7 @@ public class WaitingToStartTests
 
         Assert.True(waiting.WaitsToStart);
         Assert.Equal(WorldNode.WaitingToStart, node.WaitingFor);
-        Assert.Equal(NodeState.Running, node.State);
+        Assert.Equal((NodeState.Quiet, WaitCause.PlaceToStart), (node.State, node.Cause));
         Assert.False(node.WaitsOnHuman);
         Assert.Contains("waiting to start", Desk.Line(waiting));
         Assert.DoesNotContain("waiting to start", Desk.Line(waiting with { DrivenBy = null }));

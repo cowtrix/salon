@@ -13,6 +13,33 @@ public enum PlanDoingKind
     Stopped,
 }
 
+/// <summary>What something that is quiet waits on, in a form code can read.</summary>
+public enum WaitCause
+{
+    ChecksTurn,
+    ChecksDue,
+    Owner,
+    Specialist,
+    Desk,
+    OwnerBrief,
+    FreePlace,
+    UsageLimit,
+    Fork,
+    Plan,
+    Task,
+    MergeTurn,
+    StalledTask,
+    PausedTask,
+    Resources,
+    PlaceToStart,
+
+    /// <summary>A wait that only the person can end. It is not said after "waiting on you".</summary>
+    Person,
+
+    /// <summary>Salon's merge of an approved landing, which is work under way and no wait.</summary>
+    Merging,
+}
+
 /// <summary>A step or part that starts next.</summary>
 public sealed record PlanNextStep(string Letter, string Title);
 
@@ -44,8 +71,14 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
 
     /// <summary>What a plan's mark says of a plan that waits; null where it does not wait, or only its checks run.</summary>
     public PlanWait? Wait => Kind == PlanDoingKind.Waiting && (State ?? (OwnerAtLimit ? UsageLimit : null)) is { } state
-        ? new PlanWait(state, Tip is null ? What : $"{What}. {Tip}", Resumes)
+        ? new PlanWait(state, Tip is null ? What : $"{What}. {Tip}", Resumes) { Tells = Cause }
         : null;
+
+    /// <summary>
+    /// What <see cref="What"/> says it waits on, for the state the plan is shown in. Null where nothing says, and
+    /// where the matter goes to whoever holds the plan's escalation.
+    /// </summary>
+    public WaitCause? Cause { get; init; }
 
     /// <summary>What the plan stopped on, where <see cref="What"/> tells a wait to mend it as well.</summary>
     public string? StoppedOn { get; init; }
@@ -57,6 +90,15 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
     /// </summary>
     public PlanDoing? UnderPause() => Check is not null || Kind == PlanDoingKind.Stopped ? this with { Next = [], Gate = ChecksLanding ? Gate : null }
         : StoppedOn is { } stopped ? new(PlanDoingKind.Stopped, stopped) { OwnerMends = true }
+        : null;
+
+    /// <summary>
+    /// What is still said of a plan while its owner takes a turn, which ends the wait this told of: what the plan
+    /// stopped on and what starts next. Null where nothing of that is known.
+    /// </summary>
+    public PlanDoing? UnderTurn() => Kind == PlanDoingKind.Stopped ? this with { Check = null, Resumes = null }
+        : StoppedOn is { } stopped ? new(PlanDoingKind.Stopped, stopped) { OwnerMends = true, UpToDateAsOf = UpToDateAsOf, Next = Next, Gate = Gate }
+        : UpToDateAsOf is not null || Next.Count > 0 || Gate is not null ? new(PlanDoingKind.Waiting, "") { UpToDateAsOf = UpToDateAsOf, Next = Next, Gate = Gate }
         : null;
 
     /// <summary>The check the run is at.</summary>
@@ -119,7 +161,11 @@ public sealed record PlanDoing(PlanDoingKind Kind, string What)
 /// <summary>What a plan waits on, as said of it where it is listed.</summary>
 /// <param name="State">The wait in a word or two.</param>
 /// <param name="Resumes">When it should go on by itself, where that is known.</param>
-public sealed record PlanWait(string State, string Cause, DateTimeOffset? Resumes);
+public sealed record PlanWait(string State, string Cause, DateTimeOffset? Resumes)
+{
+    /// <summary>What <see cref="Cause"/> says is waited on. A node's own cause may be another.</summary>
+    public WaitCause? Tells { get; init; }
+}
 
 /// <summary>The provider's usage limit holding a turn.</summary>
 /// <param name="Until">When the provider said it resets; null where it did not say.</param>
@@ -156,6 +202,13 @@ public static class PlanActivity
 {
     public const string Next = "Next";
 
+    // What holds a ready step back, as its Next says it.
+    public const string BudgetUsedUp = "Budget used up";
+    public const string CheckedOutHolds = "Branch checked out";
+    public const string UnsharedHolds = "Shared setting";
+    public const string BriefHolds = "Owner's brief";
+    public const string FullHolds = "No free place";
+
     /// <summary>
     /// The view with what the plan is doing and with each step that starts next marked. <paramref name="state"/> has no
     /// checks under way where what ran them is gone. Where a task of the plan is under way, which its
@@ -179,11 +232,11 @@ public static class PlanActivity
 
         var marked = next.Select(step => step.Letter).ToHashSet();
         string? Holding(string letter) => !marked.Contains(letter) ? null
-            : held.SpentOut ? "Budget used up"
-            : held.CheckedOut ? "Branch checked out"
-            : held.Unshared is not null ? "Shared setting"
-            : held.Unbriefed.Contains(letter) ? "Owner's brief"
-            : held.Full is not null ? "No free place"
+            : held.SpentOut ? BudgetUsedUp
+            : held.CheckedOut ? CheckedOutHolds
+            : held.Unshared is not null ? UnsharedHolds
+            : held.Unbriefed.Contains(letter) ? BriefHolds
+            : held.Full is not null ? FullHolds
             : Next;
 
         PlanStepView Mark(PlanStepView step)
@@ -219,7 +272,7 @@ public static class PlanActivity
         var waits = view.Landing is { Refused: not null } landing ? view with { Landing = landing with { Refused = null } } : view;
         return view.Doing is { Check: not null, AwaitsTurn: false }
             ? waits
-            : waits with { Doing = new PlanDoing(PlanDoingKind.Waiting, $"{MergeWait.Waiting} {place.Said}") { State = MergeWait.Waiting } };
+            : waits with { Doing = new PlanDoing(PlanDoingKind.Waiting, $"{MergeWait.Waiting} {place.Said}") { State = MergeWait.Waiting, Cause = WaitCause.MergeTurn } };
     }
 
     private static PlanDoing? Of(PlanView view, PlanDocument document, PlanState state, Func<After, bool> met, PlanHeldBy held, IReadOnlyList<PlanStep> next, IReadOnlyList<string> forks, string? tip)
@@ -245,14 +298,15 @@ public static class PlanActivity
                 State = checking.AwaitsTurn ? "Waiting its turn" : "Checking",
                 Check = check,
                 AwaitsTurn = checking.AwaitsTurn,
+                Cause = checking.AwaitsTurn ? WaitCause.ChecksTurn : null,
                 Since = checking.At,
                 Tip = $"Commit {PlanChecksText.Short(checking.Commit)}",
             };
             return checking.Why == BranchFailure.ForLanding ? told with { Gate = checking.Gate, ChecksLanding = true } : Starting(told);
         }
 
-        static PlanDoing Waits(string what, string? said = null) => new(PlanDoingKind.Waiting, what) { State = said };
-        static PlanDoing Stops(string what) => new(PlanDoingKind.Stopped, what);
+        static PlanDoing Waits(string what, string? said = null, WaitCause? cause = null) => new(PlanDoingKind.Waiting, what) { State = said, Cause = cause };
+        static PlanDoing Stops(string what) => new(PlanDoingKind.Stopped, what) { Cause = WaitCause.Person };
         PlanDoing Unshared() => Stops($"sharedSubmodules does not resolve, {into} not taken in") with { Tip = held.Unshared };
 
         // Where the plan waits on its owner's turn and the limit holds that, the limit is what it waits on.
@@ -261,14 +315,16 @@ public static class PlanActivity
             Kind = PlanDoingKind.Waiting,
             What = "The owner waits for the usage limit",
             State = PlanDoing.UsageLimit,
+            Cause = WaitCause.UsageLimit,
             Tip = null,
             OwnerAtLimit = true,
             Resumes = limit.Until,
         };
 
         // A failure stays in sight: the limit is only why the owner has not yet mended it.
-        PlanDoing Mended(string what) => held.OwnerLimit is not { } limit ? Stops(what) with { OwnerMends = true } : new(PlanDoingKind.Waiting, $"{what}. The owner waits for the usage limit")
+        PlanDoing Mended(string what) => held.OwnerLimit is not { } limit ? Stops(what) with { OwnerMends = true, Cause = null } : new(PlanDoingKind.Waiting, $"{what}. The owner waits for the usage limit")
         {
+            Cause = WaitCause.UsageLimit,
             StoppedOn = what,
             OwnerAtLimit = true,
             Resumes = limit.Until,
@@ -323,7 +379,7 @@ public static class PlanActivity
         if ((state.Owed ?? state.HeldChecks.LastOrDefault()?.Commit) is { } owed && !(next.Count > 0 && (held.SpentOut || held.CheckedOut || held.Unshared is not null || held.Full is not null || next.All(step => held.Unbriefed.Contains(step.Letter)))))
         {
             var due = state.Owed is null ? "Checks due after a task's merge" : $"Checks due after {into} moved";
-            return Starting(Waits(due) with { State = "Checks due", Tip = $"Commit {PlanChecksText.Short(owed)}" });
+            return Starting(Waits(due) with { State = "Checks due", Cause = WaitCause.ChecksDue, Tip = $"Commit {PlanChecksText.Short(owed)}" });
         }
 
         if (view.Landing is { } landing)
@@ -332,7 +388,7 @@ public static class PlanActivity
                 : held.CheckedOut ? Stops(checkedOut)
                 : held.Unshared is not null ? Unshared()
                 : landing.Refused is { } refused ? Stops($"Landing at {landing.Gate} approved, not merged. {refused.Clears}")
-                : Waits($"Landing at {landing.Gate} approved, not merged", "Merge pending");
+                : Waits($"Landing at {landing.Gate} approved, not merged", "Merge pending", WaitCause.Merging);
         }
 
         if (state.Revising is { } revising)
@@ -347,22 +403,22 @@ public static class PlanActivity
 
         if (gate is not null)
         {
-            return state.HeldGate?.Gate == gate ? OnOwner(Waits($"Gate {gate} held for the owner", "Owner's turn"))
+            return state.HeldGate?.Gate == gate ? OnOwner(Waits($"Gate {gate} held for the owner", "Owner's turn", WaitCause.Owner))
                 : state.LandingEscalation is { } landingFailed && landingFailed.Commit == tip ? Mended($"{landingFailed.Check} failed for the landing at {gate}")
                 : held.CheckedOut ? Starting(Stops(checkedOut))
                 : held.Unshared is not null ? Starting(Unshared())
-                : tip is not null && state.LandingDue(gate, tip) ? Waits($"Checks due for the landing at {gate}", "Checks due")
+                : tip is not null && state.LandingDue(gate, tip) ? Waits($"Checks due for the landing at {gate}", "Checks due", WaitCause.ChecksDue)
                 : null;
         }
 
         if (next.Count > 0)
         {
             // A used-up budget holds only what would start: a landing and owed checks go on.
-            return held.SpentOut ? Starting(Stops("Budget used up"))
+            return held.SpentOut ? Starting(Stops(BudgetUsedUp) with { Cause = null })
                 : held.CheckedOut ? Starting(Stops(checkedOut))
                 : held.Unshared is not null ? Starting(Unshared())
-                : next.All(step => held.Unbriefed.Contains(step.Letter)) ? Starting(OnOwner(Waits("Waiting for the owner's brief", "Owner's brief")))
-                : held.Full is { } most ? Starting(Waits("Waiting for a free place", "No free place") with { Tip = most == 1 ? "1 task may run at once" : $"{most} tasks may run at once" })
+                : next.All(step => held.Unbriefed.Contains(step.Letter)) ? Starting(OnOwner(Waits("Waiting for the owner's brief", "Owner's brief", WaitCause.OwnerBrief)))
+                : held.Full is { } most ? Starting(Waits("Waiting for a free place", "No free place", WaitCause.FreePlace) with { Tip = most == 1 ? "1 task may run at once" : $"{most} tasks may run at once" })
                 : null;
         }
 
@@ -379,17 +435,16 @@ public static class PlanActivity
 
         if (forks.Count > 0)
         {
-            return Waits($"Held by {string.Join(", ", forks)}", "Held by a fork");
+            return Waits($"Held by {string.Join(", ", forks)}", "Held by a fork", WaitCause.Fork);
         }
 
         var elsewhere = document.Steps
             .Where(step => step is { Ticked: false, Dropped: false, Gate: false, Choice: false })
             .SelectMany(step => step.After)
             .Where(after => after.Thing != document.Address && !met(after))
-            .Select(after => after.Step?.ToString() ?? after.Thing.ToString())
-            .Distinct()
             .ToList();
-        return elsewhere.Count > 0 ? Waits($"Waiting for {string.Join(", ", elsewhere)}", "Waits on a plan")
+        var named = elsewhere.Select(after => after.Step?.ToString() ?? after.Thing.ToString()).Distinct().ToList();
+        return elsewhere.Count > 0 ? Waits($"Waiting for {string.Join(", ", named)}", "Waits on a plan", elsewhere.All(after => after.Thing.Kind != Addresses.Plan) ? WaitCause.Task : WaitCause.Plan)
             : held.OwnerLimit is not null ? OnOwner(Waits(""))
             : null;
     }

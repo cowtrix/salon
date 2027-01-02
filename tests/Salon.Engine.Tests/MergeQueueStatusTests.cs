@@ -103,8 +103,8 @@ public sealed class MergeQueueStatusTests : IDisposable
         var lines = Lines(output);
         var at = Array.IndexOf(lines, "Merge queue into main:");
         Assert.Equal(["  1. TST-TK-1  head · checking", $"  2. {PlanAddress}", "  3. TST-TK-2"], lines[(at + 1)..(at + 4)]);
-        Assert.EndsWith(": Waiting to merge into main, place 2 of 3", LineOf(output, PlanAddress));
-        Assert.EndsWith("Do two: Waiting to merge · into main, place 3 of 3", LineOf(output, "TST-TK-2"));
+        Assert.EndsWith(": Waiting: a turn to merge · into main, place 2 of 3", LineOf(output, PlanAddress));
+        Assert.EndsWith("Do two: Waiting: a turn to merge · into main, place 3 of 3", LineOf(output, "TST-TK-2"));
         Assert.Equal("Under way:", SectionOf(output, PlanAddress));
         Assert.DoesNotContain("Waiting on you", output);
 
@@ -135,7 +135,7 @@ public sealed class MergeQueueStatusTests : IDisposable
 
         var (_, output) = await Status();
 
-        Assert.EndsWith(": Waiting to merge into main, place 2 of 2", LineOf(output, PlanAddress));
+        Assert.EndsWith(": Waiting: a turn to merge · into main, place 2 of 2", LineOf(output, PlanAddress));
         Assert.DoesNotContain("Waiting on you", output);
     }
 

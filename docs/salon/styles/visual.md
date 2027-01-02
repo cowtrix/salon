@@ -66,6 +66,9 @@ line. No line is added.
    - Right: `border: 1px solid color-mix(in srgb, var(--status) 45%, transparent)`
    - Wrong: `color: #b02323`
 2. **A state has one colour everywhere**: on a badge, a mark on the plane, a border.
+   - Work that waits on something other than the person takes the paused colour (`--paused`),
+     and its sign is paused's square in outline; paused keeps the filled square. A link into
+     it and the mark "next" take that colour too, as nothing runs there.
 3. **One salon stylesheet.** Map the framework's theme to salon's variables once
    when adopting it. No salon component has a stylesheet of its own. No view
    restyles a shared control. No element has a `style`

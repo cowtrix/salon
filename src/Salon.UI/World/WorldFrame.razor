@@ -148,7 +148,7 @@
     /// <summary>Where a node stands and what it waits for, as the strip says it.</summary>
     private static RenderFragment Stands(WorldNode node) => __builder =>
     {
-        var state = WorldSession.StateName(node);
+        var state = WorldSession.StateWithCause(node);
         var held = node.State is NodeState.Paused or NodeState.Pausing;
         // A repository has no state of its own to say, unless it is paused or its folder is missing.
         if (held || (node.Kind != NodeKind.Repository && !WorldSession.Idle(node)))
@@ -165,14 +165,9 @@
             <StatusBadge Kind="paused" Text="paused" />
         }
 
-        if (node.WaitingFor is { } waitingFor)
+        if (WorldSession.BesideState(node) is { } waitingFor)
         {
             <StatusBadge Kind="waiting" Text="@($"⏳ {waitingFor}")" />
-        }
-
-        if (node.Wait is { } wait)
-        {
-            <StatusBadge Kind="waiting" Text="@wait.State" />
         }
 
         if (node.WaitsOnHuman && state != WorldSession.StateName(NodeState.AwaitingHuman))
@@ -180,7 +175,7 @@
             <StatusBadge Kind="awaiting" Text="@WorldSession.StateName(NodeState.AwaitingHuman)" />
         }
 
-        if (node.WaitsInside)
+        if (WorldSession.SaysWaitingInside(node))
         {
             <StatusBadge Kind="awaiting" Text="@WorldSession.WaitingInside" />
         }

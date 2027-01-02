@@ -31,10 +31,12 @@ public static class NodeTips
         var pause = node.PausedBy ?? (node.OwnerPausedBy is { } owner ? $"owner paused: {owner}" : null);
         if (node.Kind != NodeKind.Repository && !WorldSession.Idle(node))
         {
-            var state = WorldSession.StateName(node);
-            var said = node.Wait is { } wait ? $"{state}, {wait.State}" : state;
+            // Where the "Waits on" row gives the node's own cause, the state is its word alone. The words of checks
+            // that wait their turn do not say that they do.
+            var told = node.State == NodeState.Quiet && node.Wait?.Tells is { } tells && tells == node.Cause && tells != WaitCause.ChecksTurn;
+            var said = told ? WorldSession.StateName(node) : WorldSession.StateWithCause(node);
             said = pause is null ? said : $"{said}, {pause}";
-            rows.Add(new TipRow("State", node.WaitsInside ? $"{said}, {WorldSession.WaitingInside}" : said));
+            rows.Add(new TipRow("State", WorldSession.SaysWaitingInside(node) ? $"{said}, {WorldSession.WaitingInside}" : said));
         }
         else if (pause is not null)
         {
@@ -51,7 +53,7 @@ public static class NodeTips
             rows.Add(new TipRow("Tokens", Format.Tokens(tokens)));
         }
 
-        var waits = string.Join("; ", new[] { node.WaitingFor, node.Wait?.Cause, after }.Concat(node.WaitsOnTasks).Where(w => !string.IsNullOrEmpty(w)));
+        var waits = string.Join("; ", new[] { WorldSession.BesideState(node), node.Wait?.Cause, after }.Concat(node.WaitsOnTasks).Where(w => !string.IsNullOrEmpty(w)));
         if (waits.Length > 0)
         {
             rows.Add(new TipRow("Waits on", waits));

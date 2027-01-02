@@ -99,6 +99,14 @@ public sealed record PlanStepView
     public NodeState? Pause { get; init; }
 
     /// <summary>
+    /// For a part under way, as <see cref="WorldView"/> gives it: Quiet or AwaitingHuman where nothing of it happens.
+    /// </summary>
+    public NodeState? QuietAs { get; init; }
+
+    /// <summary>For a quiet part, as <see cref="WorldView"/> gives it: what it waits on, where known.</summary>
+    public WaitCause? Cause { get; init; }
+
+    /// <summary>
     /// For a step, as <see cref="WorldView"/> gives it: the most that any one of its tasks is past its estimate, in
     /// weighted tokens; null where none is.
     /// </summary>
@@ -384,6 +392,9 @@ public sealed record PlanView
 
     /// <summary>A plan with an address that has never been approved, read from the checkout.</summary>
     public bool Unapproved { get; init; }
+
+    /// <summary>Whether an owner stands for the plan, which may be taking a turn.</summary>
+    public bool Owned => !(Landed || Declined || Unapproved);
 
     /// <summary>
     /// For a plan not approved: what a recommendation of it would hold for, by <see cref="Recommendable.Plan"/>.

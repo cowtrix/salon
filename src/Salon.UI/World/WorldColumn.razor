@@ -10,6 +10,8 @@
     var task = node is { TaskId: { } taskId, Repository: { } key } ? Tasks.Find(key, taskId) : null;
     var step = node?.StepId is { } stepId ? task?.FindStep(stepId) : null;
     var folder = Tasks.Repositories.FirstOrDefault(r => r.Key == node?.Repository);
+    // A step's badge leaves the cause to its own line in the panel, not to another step's.
+    var stepLined = step is not null && _lines.Shows(step.Step.Id);
 
     // A narrow window's column is in view only while it is open over a selection.
     var inView = !Session.Narrow || (Session.Selected is not null && Session.ColumnOpen);
@@ -64,8 +66,8 @@
                         {
                             @* A step with one task has no view of its own: its state and whole text are had from here. *@
                             <span @attributes="Tip.On(Session.SpokenNameOf(above))">@Format.Cut(Crumb(above), 28)</span>
-                            <StatusBadge Kind="@Format.Css(above)" Text="@WorldSession.StateName(above)" />
-                            @InsideBadge(above.WaitsInside)
+                            <StatusBadge Kind="@Format.Css(above)" Text="@WorldSession.StateWithCause(above)" />
+                            @InsideBadge(WorldSession.SaysWaitingInside(above))
                             @if (above.Text is { Length: > 0 } brief)
                             {
                                 <LongText @key="above.Id" Title="Step" Text="@brief" ClosedLabel="Brief" Repository="@above.Repository" />
@@ -183,29 +185,31 @@
                 {
                     @if (node.Kind == NodeKind.Task && task is not null)
                     {
-                        <StatusBadge Kind="@Format.Css(task)" Text="@Format.Label(task)" />
+                        <StatusBadge Kind="@Format.Css(task, node)" Text="@Format.Label(task, node, _lines.Shows())" />
                     }
                     else if (step is not null && node.Kind != NodeKind.Attempt)
                     {
-                        <StatusBadge Kind="@Format.Css(step.Status, task!.Stalled)" Text="@Format.Label(step, task!.Stalled)" />
+                        var quiet = WorldSession.StateName(node) == WorldSession.StateName(NodeState.Quiet);
+                        <StatusBadge Kind="@(quiet ? Format.Css(node) : Format.Css(step.Status, task!.Stalled))" Text="@(quiet ? WorldSession.HeadStateWithCause(node, stepLined) : Format.Label(step, task!.Stalled))" />
                     }
                     else if (!WorldSession.Idle(node))
                     {
-                        <StatusBadge Kind="@Format.Css(node)" Text="@WorldSession.StateName(node)" />
+                        <StatusBadge Kind="@Format.Css(node)" Text="@HeadState(node, stepLined)" />
                     }
                 }
 
-                @if (node.WaitingFor is { } waitingFor)
+                @if (WorldSession.BesideState(node) is { } waitingFor)
                 {
                     <StatusBadge Kind="waiting" Text="@($"⏳ {waitingFor}")" />
                 }
 
-                @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && !(task is not null && node.Kind == NodeKind.Task && node.State is not (NodeState.Paused or NodeState.Pausing) && Format.Label(task) == "Waiting on you"))
+                @if (node.WaitsOnHuman && node.State != NodeState.AwaitingHuman && !(task is not null && node.Kind == NodeKind.Task && node.State is not (NodeState.Paused or NodeState.Pausing) && Format.Label(task) == "Waiting on you")
+                    && WorldSession.StateName(node) != WorldSession.StateName(NodeState.AwaitingHuman))
                 {
                     <StatusBadge Kind="awaiting" Text="waiting on you" />
                 }
 
-                @InsideBadge(node.WaitsInside)
+                @InsideBadge(WorldSession.SaysWaitingInside(node))
             }
 
             @if (node.Address is { } address && !untitled)
@@ -285,9 +289,10 @@
                 var plans = held.Where(n => n.Kind == NodeKind.Plan && Session.UnderWay(n) && !waiting.Contains(n))
                     .OrderByDescending(n => n.WaitsInside || n.WaitingFor is not null)
                     .ToList();
-                // The tasks under way that do not wait on the person: stalled first, then paused, then running.
+                // The tasks under way that do not wait on the person: stalled first, then paused, waiting and running.
                 var rows = held.Where(n => n.Kind == NodeKind.Task && n.Live && !n.WaitsOnHuman)
-                    .OrderBy(n => n.Stalled ? 0 : n.State is NodeState.Paused or NodeState.Pausing ? 1 : 2)
+                    .OrderBy(n => n.Stalled ? 0 : n.State is NodeState.Paused or NodeState.Pausing ? 1
+                        : WorldSession.StateName(n) == WorldSession.StateName(NodeState.Quiet) ? 2 : 3)
                     .ToList();
                 var deskNotes = World.Notes(node.Id);
                 var commits = World.CommitHistory(node.Id);
@@ -382,9 +387,9 @@
                                     @* A plan's state is not said by its place here: it may be not approved, or running. *@
                                     @if (one.State != NodeState.AwaitingHuman || one.Kind == NodeKind.Plan || one.FollowUp?.Said is not null)
                                     {
-                                        <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
+                                        <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateWithCause(one)" />
                                     }
-                                    @InsideBadge(one.WaitsInside)
+                                    @InsideBadge(WorldSession.SaysWaitingInside(one))
                                 </li>
                             }
                         </ul>
@@ -409,20 +414,16 @@
                                     {
                                         <button type="button" class="as-link" @onclick="() => Session.Select(plan.Id)">@PlanTitle(plan)</button>
                                     }
-                                    <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateName(plan)" />
+                                    <StatusBadge Kind="@Format.Css(plan)" Text="@WorldSession.StateWithCause(plan)" Hint="@WorldSession.WaitHint(plan)" />
                                     @if (plan.OwnerPausedBy is not null && plan.PausedBy is null)
                                     {
                                         <StatusBadge Kind="paused" Text="owner paused" />
                                     }
-                                    @if (plan.Wait is { } wait)
-                                    {
-                                        <span @attributes="Tip.On(Format.Cause(wait))"><StatusBadge Kind="waiting" Text="@wait.State" /></span>
-                                    }
-                                    @if (plan.WaitingFor is { } left)
+                                    @if (WorldSession.BesideState(plan) is { } left)
                                     {
                                         <StatusBadge Kind="waiting" Text="@($"⏳ {left}")" />
                                     }
-                                    @InsideBadge(plan.WaitsInside)
+                                    @InsideBadge(WorldSession.SaysWaitingInside(plan))
                                 </li>
                             }
                         </ul>
@@ -486,7 +487,7 @@
             case NodeKind.Plan:
                 if (Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository && p.Plan.Address.ToString() == node.Address) is { } shownPlan)
                 {
-                    <PlanCommands @key="@($"plan {node.Id}")" Moves="Parts.Moves" Plan="shownPlan" Held="node.PausedBy is not null" Over="node.StepsOver" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" Questions="commands is null ? null : Session.Questions" From="@node.Id"
+                    <PlanCommands @key="@($"plan {node.Id}")" Moves="Parts.Moves" Plan="shownPlan" Held="node.PausedBy is not null" ForATurn="node.RunsForATurn" Over="node.StepsOver" State="MovesOn(node.Id)" Message="@message" OnMessage="Session.Talk" Questions="commands is null ? null : Session.Questions" From="@node.Id"
                                   OnStep="letter => Session.Select(WorldView.PlanStepNodeId(shownPlan.Repository, shownPlan.Plan.Address, letter))" />
                 }
 
@@ -540,19 +541,23 @@
                 break;
             case NodeKind.Task when task is not null:
                 <CascadingValue Value="Session.Views" IsFixed="true">
-                    <TaskDetail @key="node.Id" Task="task" Node="node" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
-                                Instructions="PlanInstructions.Of(Session.World, task)" />
+                    <CascadingValue Value="_lines" IsFixed="true">
+                        <TaskDetail @key="node.Id" Task="task" Node="node" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
+                                    Instructions="PlanInstructions.Of(Session.World, task)" />
+                    </CascadingValue>
                 </CascadingValue>
 
                 break;
             case NodeKind.Gate or NodeKind.Agent or NodeKind.Check or NodeKind.Attempt when task is not null && step is not null:
                 var back = node.Kind == NodeKind.Agent ? task.Loops.Where(l => l.BackTo == step.Step.Id).Sum(l => l.Count) : 0;
                 <CascadingValue Value="Session.Views" IsFixed="true">
-                    <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
-                                Node="@Session.World.Find(WorldView.TaskNodeId(task.Repository, task.TaskId))"
-                                Step="@step.Step.Id" Attempt="@node.Attempt" StepHead="@(node.Kind == NodeKind.Attempt)"
-                                StepNote="@(back > 0 ? $"Sent back {back} {(back == 1 ? "time" : "times")}" : null)"
-                                OnSelectStep="chosen => SelectStep(task, chosen)" Instructions="PlanInstructions.Of(Session.World, task)" />
+                    <CascadingValue Value="_lines" IsFixed="true">
+                        <TaskDetail @key="node.Id" Task="task" Folder="@(folder?.Path ?? task.Repository)" Message="@message" OnMessage="Session.Talk" Head="false"
+                                    Node="@Session.World.Find(WorldView.TaskNodeId(task.Repository, task.TaskId))"
+                                    Step="@step.Step.Id" Attempt="@node.Attempt" StepHead="@(node.Kind == NodeKind.Attempt)"
+                                    StepNote="@(back > 0 ? $"Sent back {back} {(back == 1 ? "time" : "times")}" : null)"
+                                    OnSelectStep="chosen => SelectStep(task, chosen)" Instructions="PlanInstructions.Of(Session.World, task)" />
+                    </CascadingValue>
                 </CascadingValue>
 
                 break;
@@ -599,6 +604,10 @@
     private const string AboutDesk = "Powers: reads the repository, proposes tasks, puts choices to you. Responsibility: repository-level orchestration, project management, holistic design.";
 
     private readonly Dictionary<string, PlanMoveState> _planMoves = [];
+
+    private readonly QueueLines _lines = new();
+
+    protected override void OnInitialized() => _lines.Changed += () => _ = InvokeAsync(StateHasChanged);
 
     // The tab each Desk and Specialist has chosen, so that each finds it as it left it.
     private readonly Dictionary<string, string> _tabs = [];
@@ -679,9 +688,18 @@
             {
                 <code class="current-step">@step</code>
             }
-            <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
+            <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateWithCause(one)" />
         </li>
     };
+
+    // The doing line beneath gives the cause of a plan, and of a gate while its landing is checked, so the badge does not.
+    private string HeadState(WorldNode node, bool stepLined)
+    {
+        var doing = Parts.Moves is null ? null : Tasks.Plans.FirstOrDefault(p => p.Repository == node.Repository
+            && (node.Kind == NodeKind.Plan ? p.Plan.Address.ToString() == node.Address
+                : p.Plan.Doing is { ChecksLanding: true, Gate: { } gate } && WorldView.PlanStepNodeId(p.Repository, p.Plan.Address, gate) == node.Id))?.Plan.Doing;
+        return doing?.Cause is { } said && said == node.Cause ? WorldSession.StateName(node) : WorldSession.HeadStateWithCause(node, stepLined);
+    }
 
     private PlanMoveState MovesOn(string planNode) =>
         _planMoves.TryGetValue(planNode, out var state) ? state : _planMoves[planNode] = new PlanMoveState(Sent, planNode);
@@ -703,7 +721,7 @@
             {
                 <li @key="one.Id" @attributes="Tip.On(NodeTips.Of(one, NodeTips.After(Session.World, one)))">
                     <button type="button" class="as-link" @onclick="() => Session.Select(one.Id)">@Format.Title(one)</button>
-                    <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateName(one)" />
+                    <StatusBadge Kind="@Format.Css(one)" Text="@WorldSession.StateWithCause(one)" />
                 </li>
             }
         </ul>
@@ -773,8 +791,8 @@
             <span class="step-said">
                 <span class="step-title">@step.Title</span>
                 <span class="step-facts">
-                    <span class="step-state"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@StepSigns.Of(node)" /></svg> @WorldSession.StateName(node)</span>
-                    @if (node.WaitsInside)
+                    <span class="step-state"><svg viewBox="-9 -9 18 18" aria-hidden="true"><circle class="sign-back" r="8" /><path class="sign-shape" d="@StepSigns.Of(node)" /></svg> @WorldSession.StateWithCause(node)</span>
+                    @if (WorldSession.SaysWaitingInside(node))
                     {
                         @(" ")<span class="step-inside">@WorldSession.WaitingInside</span>
                     }
@@ -999,10 +1017,13 @@
             <ul class="waiting-list step-parts">
                 @foreach (var part in node.Parts)
                 {
+                    var holds = part.Pause ?? part.QuietAs;
+                    var said = part.Stalled ? "stalled" : part.Next?.ToLowerInvariant()
+                        ?? (holds is { } at ? at == NodeState.Quiet ? WorldSession.Quiet(part.Cause) : WorldSession.StateName(at) : WorldSession.StepStateName(part.State));
                     <li @key="part.Letter" @attributes='Tip.On(part.By is { } by ? $"Ticked by {by}" : null)'>
                         <span><b>@part.Letter</b>@(" ")@if (StepTitles.Written(part.Text) is { } titled) {<strong class="step-title">@titled</strong>@(" ")}@StepTitles.Beneath(part.Text)</span>
-                        <StatusBadge Kind="@(part.Stalled ? "awaiting" : part.Next is not null ? "next" : Format.Css(part.Pause ?? WorldView.StateOf(part.State)))" Text="@(part.Stalled ? "stalled" : part.Next?.ToLowerInvariant() ?? (part.Pause is { } pause ? WorldSession.StateName(pause) : WorldSession.StepStateName(part.State)))" />
-                        @InsideBadge(part.WaitsInside)
+                        <StatusBadge Kind="@(part.Stalled ? "awaiting" : part.Next is not null ? "next" : Format.Css(holds ?? WorldView.StateOf(part.State)))" Text="@said" />
+                        @InsideBadge(part.WaitsInside && said != WorldSession.StateName(NodeState.AwaitingHuman))
                         @if (forked.TryGetValue(part.Letter, out var waits))
                         {
                             <span class="muted">Held by <ForkWaits Forks="waits" /></span>

@@ -304,7 +304,7 @@ When adopting Callistemon.Blazor's configurable layout on desktop:
   - The tab on show does not change while it is looked at, also where it empties. Where
     nothing is on show or chosen, it is the first with entries, or else the first.
   - Tasks holds a row for each task under way that does not wait on the person (stalled
-    first, then paused, then running; every one in place,
+    first, then paused, then waiting, then running; every one in place,
     [visual.md](visual.md#lists-in-a-column) rule 20).
   - A plan listed as waiting is not listed again in Plans.
   - The repository's last commits, in Commits, are newest first, as a vertical history.
@@ -583,7 +583,12 @@ A report of a step's attempt is drawn in this order:
 
 - The list is the same world as the plane, as nested lists.
 - The Desk comes first under its repository. Among tasks, those that wait on the person come
-  first, then stalled, running and finished ones.
+  first, then stalled, running, waiting, paused and finished ones. Running, Waiting and Paused
+  tasks each have their own heading. The plans under way are headed "Running" where all of them
+  run, "Waiting" where all of them wait, and "Active" otherwise.
+- A row says its state once, in one badge, which gives what a waiting one waits on. "Waiting on
+  you" and "waiting inside" stand beside it only where the state does not say the person is
+  waited for.
 - A Desk's plans follow its tasks, grouped: those that need attention, then active work,
   then history. History is folded, with its count. A plan that has ended and stays on the
   plane ("The plane") is never history, and its row is not drawn as ended. One that does not
@@ -663,8 +668,9 @@ At 640 pixels and below:
   other way leaves no press of Back that does nothing, and the screen a row opens is one Back
   from the screen before.
 - While something is selected and the column is closed, a strip under the skin holds Back,
-  the name of what is selected, its state, what waits ("waiting on you", "waiting inside" or
-  what is waited for) and "Details". A link is named by its kind, with its state. The strip
+  the name of what is selected, its state with what it waits on, "waiting on you" or "waiting
+  inside" where the state does not say the person is waited for, and "Details". A link is named
+  by its kind, with its state. The strip
   stays in view while the list scrolls, and covers neither the plane's key nor its controls.
 - The open column is the whole page, with Back above it. The skin is hidden beneath, not
   removed, so it keeps its size, scroll and view. "Details" opens the column with the

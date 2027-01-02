@@ -205,48 +205,10 @@ first step here waits for `SAL-PL-112e`, which lands both. The first step also w
 
 ## Steps
 
-- [ ] [[a]] {after SAL-PL-105e, SAL-PL-112e; large} **Running only where work happens.** `NodeState`
-  in `src/Salon.Core/WorldView.cs` gains a value for "nothing happening, waiting on something
-  else", which `SAL-PL-114a` defines and `SAL-PL-114b` uses. `WorldView` gives each plan, plan step,
-  task and agent the new value, `Running` or `AwaitingHuman`, by the table and rules under "The
-  author's choices" of this plan, following choice 120 of SAL-TK-1174, with the cause that
-  `PlanActivity.Of` gives, or one from the plan's tasks where `PlanActivity.Of` gives none. A
-  gate's step follows its landing, as "A gate's step" says. Links follow "Links": `WaitOf` and the
-  other links that `WorldView` makes, with `WorldSession.StateName(LinkState)` and
-  `Format.Css(LinkState)`, stop calling a link into a quiet node "running". An open
-  turn of a plan's owner makes the plan running, told to the view as
-  `WorldView.PausingOverTurns` is told open turns. A paused plan still shows Paused or Pausing
-  where the plan waits on the person too: today `Marked` in `WorldView` keeps `AwaitingHuman` for a
-  paused node that waits on the person. The plan's node says whether an owner stands for the plan,
-  and `PlaneLayout` and `DeskFeed.Shown` read that in place of the state. A running plan in
-  `AwaitingHuman` is named "waiting on you", and only an unapproved plan "not approved". The new
-  value's sign is the hollow square of choice 119 of SAL-TK-1174, and its word is the word of
-  choice 118 of SAL-TK-1174, in `PlaneIcons`, `PlaneKey.razor`, `Format.Css`,
-  `WorldSession.StateName` and `salon.css`; `StepStateName` says "not started" for a step not
-  begun. The mark "next" (`.next` and `.mark.next` in `salon.css`) moves from the running colour
-  to the paused colour. On the plane, `SAL-PL-114a` keeps two rules that `docs/salon/styles/layout.md` gives
-  under "The plane". Under the rule "State is told by colour, icon and a progress ring", the new
-  value has the paused colour and an icon of its own shape. Under the rule "The plane has a key to
-  its marks and signs", the key gains the new sign. The name of a quiet plan, step or task takes
-  the place of "other unfinished work", not of "what runs or is checked", in the order of names
-  under the same heading. The step updates `SAL-CN-7-plan.md`, `SAL-CN-15-pause.md` (the new state is not a pause),
-  `SAL-CN-5-running.md` ("waiting to start" becomes "waiting: a place to start"),
-  `SAL-CN-6-claim.md` ("waiting for resources" becomes "waiting: resources"),
-  `docs/salon/concepts/SAL-CN-10-gate.md` (under "Rules", a gate reads as "A gate's step" says,
-  no longer "running on the page" while its landing's checks wait their turn),
-  `docs/salon/styles/visual.md` and the signs in `docs/salon/manual/page.md`. Tests beside
-  `tests/Salon.Core.Tests/WorldViewTests.cs` catch a plan at a gate, a plan waiting on another plan
-  or a queued task shown as running; a plan shown as waiting while a task, a check or its owner's
-  turn runs; a paused plan with a change that waits shown as not paused; a used-up budget or an
-  escalated task that the owner or the Desk holds shown as "waiting on you" on the plan; a
-  landing that the person sent back shown as "waiting: the owner" while the Desk holds the matter;
-  a plan whose tasks are all stopped shown without its cause; a gate whose checks wait their turn,
-  or whose approved landing was refused, shown as running; a link into a quiet step called
-  "running"; and a gate counted twice among what waits on the person. A test beside `PlaneLayoutTests` catches a plan that moves when
-  it starts to wait. The step's account names each row of the table and what that row now shows.
-   - Files: `src/Salon.Core/**`, `src/Salon.Host/**`, `src/Salon.UI/**`, `tests/**`, `docs/salon/concepts/**`, `docs/salon/styles/visual.md`, `docs/salon/manual/page.md`
-   - Same file: open steps of other plans change other parts of these files; a conflict is merged by hand.
-- [ ] [[b]] {after a; large} **State badges name their cause once.** Every place that says a plan's, step's or task's
+- [x] [[a]] {after SAL-PL-105e, SAL-PL-112e; by SAL-TK-1281; large} **Running only where work happens.** `NodeState` in `src/Salon.Core/WorldView.cs` gains a value for "nothing happening, waiting on something else", which `SAL-PL-114a` defines and `SAL-PL-114b` uses. `WorldView` gives each plan, plan step, task and agent the new value, `Running` or `AwaitingHuman`, by the table and rules under "The author's choices" of this plan, following choice 120 of SAL-TK-1174, with the cause that `PlanActivity.Of` gives, or one from the plan's tasks where `PlanActivity.Of` gives none. A gate's step follows its landing, as "A gate's step" says. Links follow "Links", with one exception that this step sets over the words of "Links": a review link (`LinkKind.Reviews`), which runs from the reviewer to the step that the reviewer judges, follows the reviewer. The review link is "running" while the reviewer works, though the judged step is finished, and is not "running" while the reviewer is quiet. Every other link follows the node that the link leads to. `WaitOf` and the other links that `WorldView` makes, with `WorldSession.StateName(LinkState)` and `Format.Css(LinkState)`, stop calling a link "running" where the node that the link follows is quiet. An open turn of a plan's owner makes the plan running, told to the view as `WorldView.PausingOverTurns` is told open turns. A paused plan still shows Paused or Pausing where the plan waits on the person too: today `Marked` in `WorldView` keeps `AwaitingHuman` for a paused node that waits on the person. The plan's node says whether an owner stands for the plan, and `PlaneLayout` and `DeskFeed.Shown` read that in place of the state. A running plan in `AwaitingHuman` is named "waiting on you", and only an unapproved plan "not approved". The new value's sign is the hollow square of choice 119 of SAL-TK-1174, and its word is the word of choice 118 of SAL-TK-1174, in `PlaneIcons`, `PlaneKey.razor`, `Format.Css`, `WorldSession.StateName` and `salon.css`; `StepStateName` says "not started" for a step not begun. The mark "next" (`.next` and `.mark.next` in `salon.css`) moves from the running colour to the paused colour. On the plane, `SAL-PL-114a` keeps two rules that `docs/salon/styles/layout.md` gives under "The plane". Under the rule "State is told by colour, icon and a progress ring", the new value has the paused colour and an icon of its own shape. Under the rule "The plane has a key to its marks and signs", the key gains the new sign. The name of a quiet plan, step or task takes the place of "other unfinished work", not of "what runs or is checked", in the order of names under the same heading. The step updates `SAL-CN-7-plan.md`, `SAL-CN-15-pause.md` (the new state is not a pause), `SAL-CN-5-running.md` ("waiting to start" becomes "waiting: a place to start"), `SAL-CN-6-claim.md` ("waiting for resources" becomes "waiting: resources"), `docs/salon/concepts/SAL-CN-10-gate.md` (under "Rules", a gate reads as "A gate's step" says, no longer "running on the page" while its landing's checks wait their turn), `docs/salon/styles/visual.md` and the signs in `docs/salon/manual/page.md`. Tests beside `tests/Salon.Core.Tests/WorldViewTests.cs` catch a plan at a gate, a plan waiting on another plan or a queued task shown as running; a plan shown as waiting while a task, a check or its owner's turn runs; a paused plan with a change that waits shown as not paused; a used-up budget or an escalated task that the owner or the Desk holds shown as "waiting on you" on the plan; a landing that the person sent back shown as "waiting: the owner" while the Desk holds the matter; a plan whose tasks are all stopped shown without its cause; a gate whose checks wait their turn, or whose approved landing was refused, shown as running; a review link not shown as running while its reviewer works on a finished step, or shown as running while its reviewer is quiet; a link of any other kind called "running" while the node that the link leads to is quiet, a link into a quiet plan's step among them; and a gate counted twice among what waits on the person. A test beside `PlaneLayoutTests` catches a plan that moves when it starts to wait. The step's account names each row of the table and what that row now shows.
+  - Files: `src/Salon.Core/**`, `src/Salon.Host/**`, `src/Salon.UI/**`, `tests/**`, `docs/salon/concepts/**`, `docs/salon/styles/visual.md`, `docs/salon/manual/page.md`
+  - Same file: open steps of other plans change other parts of these files; a conflict is merged by hand.
+- [x] [[b]] {after a; by SAL-TK-1287; large} **State badges name their cause once.** Every place that says a plan's, step's or task's
   state says the state and cause that `SAL-PL-114a` defines, and says the cause once. The places
   are the list's rows and headings (`Outline.razor`), the right-hand column (`WorldColumn.razor`: a
   Desk's Status and Plans tabs, the head badges; the plan column's doing line), the node's tip
@@ -268,10 +230,17 @@ first step here waits for `SAL-PL-112e`, which lands both. The first step also w
   and `salon status` calling a quiet plan running.
    - Files: `src/Salon.UI/**`, `src/Salon.Cli/**`, `src/Salon.Mock/**`, `tests/**`, `docs/salon/styles/layout.md`, `docs/salon/styles/language.md`, `docs/salon/manual/page.md`, `docs/salon/manual/commands.md`
    - Same file: open steps of other plans change other parts of these files; a conflict is merged by hand.
-- [ ] [[c]] {after b; gate} **Land the quiet waiting state.** Judge from the two accounts whether
-  "running" still shows anywhere with nothing happening, and whether any place says a cause twice.
-   - Read: account of SAL-PL-114a
-   - Read: account of SAL-PL-114b
+- [x] [[e]] {after b; by SAL-TK-1299} **Last quiet waits still shown wrongly.** Four places that the review of SAL-PL-114b found are put right, by the rules under "The author's choices". First, in `StepDetail.razor` and `TaskGraph.razor`, a task's step that only waits in the queue for resources, a check's or an agent's, no longer reads "Running" or takes the running colour: it has the waiting colour and reads "Waiting: resources", or "Waiting" alone where a line beside it gives the cause. A step with anything of it at work still reads "Running". Secondly, while a plan's owner takes a turn and the plan reads "running" for that turn, the plan column's doing line and the "Waits on" row of the plan's tip no longer give the wait that the turn ends. What the plan stopped on and what starts next are still said, as `salon status` does now. Thirdly, the plane's label of an entered plan that waits keeps its state and cause whole where the room allows, and shortens the plan's title instead. Where the room does not hold both, the label says "waiting" alone, never a cut cause. Fourthly, the mock scene `merge-queue` shows its head plan as salon does while the plan mends a conflict: running, with a mend task under way. Tests catch a queued check and a queued agent's step shown as running in both views, a step at work shown as waiting, a wait told beside "running" in an owner's turn, and a cause cut off in the plane's label. The step looks at the scenes `plan-states` and `merge-queue` at desk and narrow widths.
+  - Files: `src/Salon.Core/**`, `src/Salon.Host/**`, `src/Salon.UI/**`, `src/Salon.Mock/**`, `tests/**`
+  - Same file: open steps of other plans change other parts of these files; a conflict is merged by hand.
+- [x] [[f]] {after e; by SAL-TK-1319} **Queued step says its cause once.** Two places that the review of SAL-PL-114e found are put right. First, where a step's panel is open and its own line says that the step waits in the queue for resources, as "Waiting for resources, 2nd in line of 4", the badge above the panel says "waiting" alone. This holds for the head of a queued step in the right-hand column (`WorldColumn.razor`) and for the header of the task page (`TaskDetail.razor`). Where that line is not shown, as with another step or another attempt chosen, the badge keeps "waiting: resources". Secondly, in the plan column's doing line (`PlanDoingLine.razor`), while the plan's owner takes a turn and nothing but what is next is known, a restarted check or a dropped result is said in words, "Checks restarted" or "Result dropped", and the "Why" button never stands without words beside it. Tests catch the cause said twice in both places, the cause missing where the line is not shown, and a "Why" button with no words beside it.
+  - Files: `src/Salon.UI/World/WorldColumn.razor`, `src/Salon.UI/Components/TaskDetail.razor`, `src/Salon.UI/Components/StepDetail.razor`, `src/Salon.UI/Components/PlanDoingLine.razor`, `src/Salon.UI/Format.cs`, `src/Salon.UI/WorldSession.cs`, `tests/Salon.UI.Tests/**`
+  - Same file: open steps of other plans change other parts of these files; a conflict is merged by hand.
+- [x] [[c]] {after f; gate} **Land the quiet waiting state.** Judge from the four accounts whether "running" still shows anywhere with nothing happening, and whether any place says a cause twice.
+  - Read: account of SAL-PL-114a
+  - Read: account of SAL-PL-114b
+  - Read: account of SAL-PL-114e
+  - Read: account of SAL-PL-114f
 - [ ] [[d]] {after c; human} **Watch a plan go quiet.** On the installed build, watch a running
   plan reach a gate or a wait on another plan. At a gate the plan should read "waiting on you", and
   at a wait on another plan "waiting: another plan", on the plane, in the list and in

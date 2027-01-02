@@ -145,6 +145,18 @@ drops those given since the last.
 
 A choice of ticks is answered with the letters of what is done, or `none` (SAL-CN-10).
 
+## What the page says a plan is doing
+
+A plan, a step or part, a task and an agent read **running** only where work happens: a task works, a
+check runs, a merge is being made, or the plan's owner takes a turn. One that a pause holds reads
+Paused or Pausing. Otherwise, where only the person can end the wait, it reads **waiting on you**:
+a gate, a change, a choice, a `human` step, a refused landing or a checkout to clear. Where it
+waits on anything else it reads **waiting**, with the cause, such as "waiting: another plan" or
+"waiting: the Desk". A matter that an agent holds (SAL-CN-3) is a wait on that agent, not on the
+person. An unapproved plan reads "not approved", and a step not begun "not started" where nothing
+holds it. A link reads as the node it leads to, and the link from a reviewer to the step it judges
+as the reviewer.
+
 ## Pause
 
 Under a [pause](SAL-CN-15-pause.md) of the plan or its repository no task is started for a

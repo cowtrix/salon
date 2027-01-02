@@ -59,6 +59,10 @@ A pause holds its node and everything under it:
 
 Pausing the Desk or a plan's owner stops only its turns. It holds no task and no ready step.
 
+A plan, step or task that reads "waiting" with a cause is not paused: nothing holds it but what
+the cause names, and it goes on by itself when that ends. Its sign is paused's square in outline.
+Paused work reads Paused, or Pausing, also where it waits on the person too.
+
 A child is not resumed alone while a parent holds it: the resume is refused and names the
 parent. A child paused by itself stays paused when its parent is resumed.
 

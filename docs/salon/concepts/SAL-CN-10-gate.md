@@ -238,9 +238,12 @@ failed are run again only when the branch has moved. A run of the branch's check
 result, cut off or its server gone, is gone on with on the same commit by the next run there, after a
 merge, after a taking in or at a landing: what had passed with the same command and settings is kept
 and named as kept, save salon's check of the plans. A result recorded at the commit ends that. Runs of
-one plan's branch at one commit take turns. A gate is under way (running on the page) while its landing's checks run or wait their turn, and
+one plan's branch at one commit take turns. A gate is under way while its landing's checks run or wait their turn, and
 until the landing is shown or its checks fail; checks run for a task's merge or for taking in leave
-the gate as it was. A gate shown stands though the
+the gate as it was. On the page its step reads running while those checks run, and "waiting: a
+check's turn" while they wait their turn. Shown, it waits on the person. Approved, it reads running
+while it merges, "waiting: a turn to merge" behind another merge, and "waiting on you" where the
+merge was refused. A gate shown stands though the
 repository's branch moves. It is withdrawn when a task is merged into the plan's branch;
 the merge's checks are carried or skipped by the rules of a check's `ignores` and may run none,
 and a landing carries from the branch's runs for the checks that are not `landing: true`. A merge's

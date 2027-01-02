@@ -32,7 +32,7 @@ public class MarkTipTests : BunitContext
         var shown = mark.Find("g.mark");
         Assert.Equal("SAL-TK-1", shown.GetAttribute("data-tip"));
         Assert.Equal(
-            [("Name", "Fix the login"), ("State", "running"), ("Tokens", "12,345"), ("Waits on", "waiting for resources; SAL-PL-1a, SAL-PL-1b")],
+            [("Name", "Fix the login"), ("State", "running"), ("Tokens", "12,345"), ("Waits on", "waiting: resources; SAL-PL-1a, SAL-PL-1b")],
             Rows(mark));
         Assert.Equal(WorldSession.SpokenName(node), mark.Find("g.mark > title").TextContent);
         Assert.NotEqual(shown.GetAttribute("data-tip"), mark.Find("g.mark > title").TextContent);
@@ -50,6 +50,46 @@ public class MarkTipTests : BunitContext
 
         Assert.Null(desk.Find("g.mark").GetAttribute("data-tip"));
         Assert.Null(desk.Find("g.mark").GetAttribute("data-tip-rows"));
+    }
+
+    [Theory]
+    [InlineData(WaitCause.Plan, "waiting")]
+    // As for a step that can no longer be met: who holds the matter is waited on, not the plan that is named.
+    [InlineData(WaitCause.Owner, "waiting: the owner")]
+    public void A_waiting_plans_tip_gives_its_cause_once_and_never_hides_it(WaitCause cause, string state)
+    {
+        var plan = new PlanView
+        {
+            Address = new Address("SAL", Addresses.Plan, 1),
+            Title = "T",
+            Runs = true,
+            Doing = new(PlanDoingKind.Waiting, "Waiting for SAL-PL-3") { State = "Waits on a plan", Cause = WaitCause.Plan },
+        };
+        var node = WorldView.Of([new("demo")], [], [new RepositoryPlan("demo", plan)]).Nodes.Single(n => n.Kind == NodeKind.Plan);
+
+        var rows = Rows(Draw(node with { Cause = cause }));
+
+        Assert.Contains(("State", state), rows);
+        Assert.Contains(("Waits on", "Waiting for SAL-PL-3"), rows);
+    }
+
+    [Fact]
+    public void The_tip_of_a_plan_whose_owner_takes_a_turn_gives_no_wait()
+    {
+        var plan = new PlanView
+        {
+            Address = new Address("SAL", Addresses.Plan, 1),
+            Title = "T",
+            Runs = true,
+            Doing = new(PlanDoingKind.Waiting, "Waiting for the usage limit") { State = PlanDoing.UsageLimit, Cause = WaitCause.UsageLimit, Resumes = DateTimeOffset.UnixEpoch },
+        };
+        var nodes = WorldView.Of([new("demo")], [], [new RepositoryPlan("demo", plan)]).Nodes;
+
+        var turned = WorldView.PausingOverTurns(nodes, new HashSet<string>([WorldView.PlanNodeId("demo", plan.Address)]));
+
+        var rows = Rows(Draw(turned.Single(n => n.Kind == NodeKind.Plan)));
+        Assert.Contains(("State", "running"), rows);
+        Assert.DoesNotContain(rows, r => r.Name is "Waits on" or "Resets");
     }
 
     [Fact]

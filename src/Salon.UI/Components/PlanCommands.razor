@@ -16,7 +16,7 @@
     var shownLanding = runs && plan.Landing is { } shown && (whole || shown.Gate == Step) ? shown : null;
     var asksAgain = plan.AsksAgain is { } withdrawn && (whole || withdrawn.Gate == Step) ? withdrawn : null;
     var checks = moving && runs && plan.Checks is { } going && (whole || going.Gate == Step) ? going : null;
-    var doing = moving && (whole || checks?.UnderWay is not null) ? (Held ? plan.Doing?.UnderPause() : plan.Doing) : null;
+    var doing = moving && (whole || checks?.UnderWay is not null) ? (Held ? plan.Doing?.UnderPause() : ForATurn ? plan.Doing?.UnderTurn() : plan.Doing) : null;
     var latest = moving && runs && plan.ChecksRun is { } ran && (whole || ran.Gate == Step) ? ran : null;
     var answered = moving && (whole || shownLanding is not null || State.LandingGate == Step || State.MarkedFrom == Step) ? State.Answer : null;
 
@@ -381,6 +381,10 @@
     /// <summary>Whether a pause holds the plan: <see cref="WorldNode.PausedBy"/>.</summary>
     [Parameter, EditorRequired]
     public bool Held { get; set; }
+
+    /// <summary>Whether the plan runs for its owner's turn alone: <see cref="WorldNode.RunsForATurn"/>.</summary>
+    [Parameter]
+    public bool ForATurn { get; set; }
 
     /// <summary>The plan's steps that are over their estimate: <see cref="WorldNode.StepsOver"/>.</summary>
     [Parameter]

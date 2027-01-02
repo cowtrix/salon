@@ -140,6 +140,16 @@ internal static class Format
         _ => task.Outcome.ToString(),
     };
 
+    /// <summary>
+    /// <see cref="Label(TaskView)"/>, or what the task's node says where it is quiet, which the task alone does not tell.
+    /// A badge above the task's panel says <paramref name="causeShown"/> as in <see cref="WorldSession.HeadStateWithCause"/>.
+    /// </summary>
+    public static string Label(TaskView task, WorldNode? node, bool causeShown = false) => node is not null && Quiet(node) ? WorldSession.HeadStateWithCause(node, causeShown) : Label(task);
+
+    public static string Css(TaskView task, WorldNode? node) => node is not null && Quiet(node) ? Css(node) : Css(task);
+
+    private static bool Quiet(WorldNode node) => WorldSession.StateName(node) == WorldSession.StateName(NodeState.Quiet);
+
     public static string Css(TaskView task) => task.GivenUp ? "failed" : task.Outcome switch
     {
         TaskOutcome.Running or TaskOutcome.Approved when task.Queued is not null => "waiting",
@@ -157,13 +167,15 @@ internal static class Format
     };
 
     /// <summary>A node's colour: a stalled one is never shown as running.</summary>
-    public static string Css(WorldNode node) => node.State is NodeState.Paused or NodeState.Pausing ? Css(node.State) : node.Stalled ? "awaiting" : node.WaitsToMerge ? "waiting" : node.Next is not null ? "next" : node.Checking ? "running" : Css(node.State);
+    public static string Css(WorldNode node) => node.State is NodeState.Paused or NodeState.Pausing ? Css(node.State) : node.Stalled ? "awaiting" : node.WaitsToMerge ? "quiet" : node.Next is not null && node.State == NodeState.Waiting ? "next" : node.Checking ? "running" : Css(node.State);
 
     public static string Css(LinkState state) => state switch
     {
         LinkState.Live => "running",
         LinkState.Done => "passed",
         LinkState.Refused => "failed",
+        LinkState.Quiet => "quiet",
+        LinkState.AwaitingHuman => "awaiting",
         _ => "waiting",
     };
 
@@ -177,6 +189,7 @@ internal static class Format
         NodeState.Paused => "paused",
         NodeState.Pausing => "pausing",
         NodeState.Dropped => "dropped",
+        NodeState.Quiet => "quiet",
         _ => "waiting",
     };
 
@@ -215,10 +228,25 @@ internal static class Format
 
     public static string Css(AttemptView attempt, bool stalled) => stalled && Unended(attempt) ? "awaiting" : Css(attempt);
 
-    /// <summary>As <see cref="Label(StepView, bool)"/>, for a task a pause may hold: what would read stalled or at a limit reads paused.</summary>
-    public static string Label(StepView step, bool stalled, bool held) => held && Rests(step, stalled) ? "Paused" : Label(step, stalled);
+    /// <summary>
+    /// As <see cref="Label(StepView, bool)"/>, for a task a pause may hold: what would read stalled or at a limit reads paused.
+    /// A step that only waits in the queue for resources reads waiting, without the cause where a line beside it gives it.
+    /// </summary>
+    public static string Label(StepView step, bool stalled, bool held, bool causeShown = false) =>
+        held && Rests(step, stalled) ? "Paused" : Queued(step, stalled) ? QueuedWords(causeShown) : Label(step, stalled);
 
-    public static string Css(StepView step, bool stalled, bool held) => held && Rests(step, stalled) ? "paused" : Css(step.Status, stalled);
+    public static string Css(StepView step, bool stalled, bool held) =>
+        held && Rests(step, stalled) ? "paused" : Queued(step, stalled) ? Css(NodeState.Quiet) : Css(step.Status, stalled);
+
+    /// <summary>Whether the step reads as waiting for resources: a stalled one reads stalled.</summary>
+    public static bool Queued(StepView step, bool stalled) => !stalled && WorldView.AwaitsResources(step);
+
+    /// <summary>What a queued step reads: the cause is left out where a line beside it gives it.</summary>
+    public static string QueuedWords(bool causeShown)
+    {
+        var words = causeShown ? WorldSession.StateName(NodeState.Quiet) : WorldSession.Quiet(WaitCause.Resources);
+        return char.ToUpperInvariant(words[0]) + words[1..];
+    }
 
     public static string Label(AttemptView attempt, bool stalled, bool held) => held && stalled && Unended(attempt) ? "Paused" : Label(attempt, stalled);
 

@@ -59,7 +59,8 @@ public static class WaitRule
     public static WorldNode Asking(WorldNode node) => node with
     {
         WaitsOnHuman = true,
-        State = node.Kind == NodeKind.Desk && node.State != NodeState.Failed ? NodeState.AwaitingHuman : node.State,
+        // A quiet plan reads as waiting on the person once it does; one at work reads as running.
+        State = node.Kind == NodeKind.Desk && node.State != NodeState.Failed || node is { Kind: NodeKind.Plan, State: NodeState.Quiet } ? NodeState.AwaitingHuman : node.State,
     };
 
     /// <summary>The nodes, with every plan and step that holds a waiting task or step marked as waiting inside.</summary>

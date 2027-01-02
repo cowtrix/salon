@@ -15,7 +15,7 @@
 {
     <div class="task-head">
         <h1>@Format.Title(task)</h1>
-        <StatusBadge Kind="@(paused is null ? Format.Css(task) : Format.Css(paused.State))" Text="@(paused is null ? Format.Label(task) : WorldSession.StateName(paused.State))" />
+        <StatusBadge Kind="@(paused is null ? Format.Css(task, Node) : Format.Css(paused.State))" Text="@(paused is null ? Format.Label(task, Node, CauseLines.Shows()) : WorldSession.StateName(paused.State))" />
     </div>
 }
 
@@ -150,6 +150,7 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
 
 <div class="tab-panel" role="tabpanel" id="@($"{prefix}-panel")" aria-labelledby="@($"{prefix}-tab-{_tab}")" tabindex="0">
     <CascadingValue Value="Memory ?? _own" IsFixed="true">
+    <CascadingValue Value="CauseLines" IsFixed="true">
         @switch (_tab)
         {
             case "workflow":
@@ -222,6 +223,7 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
                 break;
         }
     </CascadingValue>
+    </CascadingValue>
 </div>
 
 @code {
@@ -239,6 +241,16 @@ else if (!held && !task.Finished && task.Outcome == TaskOutcome.Running && task.
 
     [CascadingParameter]
     public ViewMemory? Memory { get; set; }
+
+    /// <summary>Given by what holds this and heads it with a badge of its own.</summary>
+    [CascadingParameter]
+    public QueueLines? Lines { get; set; }
+
+    private readonly QueueLines _lines = new();
+
+    private QueueLines CauseLines => Lines ?? _lines;
+
+    protected override void OnInitialized() => _lines.Changed += () => _ = InvokeAsync(StateHasChanged);
 
     /// <summary>The task's node in the world, which says whether a pause holds it.</summary>
     [Parameter]

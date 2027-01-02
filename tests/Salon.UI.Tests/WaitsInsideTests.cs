@@ -32,16 +32,18 @@ public class WaitsInsideTests : PlaneContext
     private static List<string> Badges(AngleSharp.Dom.IElement row) => [.. row.QuerySelectorAll(":scope > .badge").Select(b => b.TextContent.Trim().ToLowerInvariant())];
 
     [Fact]
-    public async Task The_rows_of_the_plan_and_of_the_step_say_waiting_inside_beside_running()
+    public async Task The_rows_of_the_plan_and_of_the_step_say_waiting_inside_beside_their_state()
     {
         var cut = await List(PlanId);
 
         AngleSharp.Dom.IElement Row(string id) => cut.Find($"[id='row:{id}']");
 
-        Assert.All([PlanId, Held], id =>
+        // The plan has another step under way; the held step's only task is the owner's to move.
+        Assert.All([(PlanId, "running"), (Held, "waiting: the owner")], row =>
         {
-            Assert.Equal(["running", "waiting inside"], Badges(Row(id)));
-            Assert.Contains("running, waiting inside", Row(id).GetAttribute("aria-label"));
+            var (id, state) = row;
+            Assert.Equal([state, "waiting inside"], Badges(Row(id)));
+            Assert.Contains($"{state}, waiting inside", Row(id).GetAttribute("aria-label"));
         });
         Assert.Equal(["running"], Badges(Row(UnderWay)));
         Assert.DoesNotContain("waiting inside", Row(UnderWay).GetAttribute("aria-label"));
@@ -60,7 +62,7 @@ public class WaitsInsideTests : PlaneContext
 
         Assert.Equal(2, parts.Count);
         Assert.Equal(["done"], Badges(parts[0]));
-        Assert.Equal(["running", "waiting inside"], Badges(parts[1]));
+        Assert.Equal(["waiting: the owner", "waiting inside"], Badges(parts[1]));
     }
 
     [Fact]
