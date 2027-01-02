@@ -69,6 +69,7 @@ A concept is cited by its address, so a pointer to it holds wherever its text mo
 | `manual/turn-cost-baseline.md` | what `salon measure --turns` gave before a new session after a long break, which later measurements are compared with |
 | `manual/session-trial.md` | the trial of fresh, kept and compressed author sessions: its arms, how they are measured and what it showed |
 | [`manual/worker-memory-baseline.md`](manual/worker-memory-baseline.md) | RAM per task process, what the heap held and how much two experiments saved |
+| [`manual/status-lines.md`](manual/status-lines.md) | each line that salon words itself for a conversation, as the code writes the line and as the line will read; removed when `SAL-PL-120h` builds |
 | [`manual/server-memory.md`](manual/server-memory.md) | how to measure the running server's memory, and places for three readings by type and by capability |
 
 The concepts and the manual say what is built, and change with the code; `design.md` maps what

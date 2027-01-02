@@ -87,6 +87,10 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         return Append(Store(settings.Directory), new Said { From = from, Text = text, About = about, Tells = tells, WordedBy = wordedBy }).LastSeq;
     }
 
+    /// <summary>Records a line that salon words itself, marked as the same words given as a string would be.</summary>
+    public long Say(ConversationSettings settings, string from, StatusLine line, QuoteReference? about = null, string? tells = null, string? wordedBy = null) =>
+        Say(settings, from, line.Text, about, tells, wordedBy);
+
     /// <summary>
     /// Records the person's words sent from a draft, marked with its id, under the log's lock. False, with nothing written,
     /// where the log already holds the id.
@@ -144,6 +148,11 @@ public sealed class ConversationHost(IAgentProvider? provider, TimeProvider time
         Directory.CreateDirectory(settings.Directory);
         Append(Store(settings.Directory), e);
     }
+
+    /// <summary>The same act, of a line that salon words itself.</summary>
+    // `say` is required: optional in both forms, a call that omits it would name neither.
+    public bool RecordIf(ConversationSettings settings, Func<ConversationState, bool> holds, TaskEvent e, (string From, StatusLine Line) say, bool owed = false) =>
+        RecordIf(settings, holds, e, (say.From, say.Line.Text), owed);
 
     /// <summary>
     /// Writes <paramref name="e"/>, and then what <paramref name="say"/> says if it is given, as one act under the log's

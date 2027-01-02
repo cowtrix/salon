@@ -5,9 +5,9 @@ namespace Salon.Core.Tests;
 /// <summary>The rules of part 3 of <c>docs/salon/styles/language.md</c> that a program can check.</summary>
 public partial class TextRulesTests
 {
-    private const string TooLong = "a sentence has at most 25 words";
-    private const string Semicolon = "no semicolon";
-    private const string TheUser = "say \"the person\", never \"the user\"";
+    internal const string TooLong = "a sentence has at most 25 words";
+    internal const string Semicolon = "no semicolon";
+    internal const string TheUser = "say \"the person\", never \"the user\"";
     private const string Phrasal = "name a technical act by its term, not by a phrasal verb";
     private const string Inverted = "a condition begins with \"if\", \"where\" or \"when\"";
     private const string StepByLetter = "name a plan's step by its full address";
@@ -44,7 +44,7 @@ public partial class TextRulesTests
     public void What_keeps_the_rules_passes(string template) => Assert.Empty(Broken(template));
 
     /// <summary>Each rule a template breaks, with the sentence that breaks it. A heading and a list item end their sentence.</summary>
-    private static IEnumerable<(string Rule, string Sentence)> Broken(string template)
+    internal static IEnumerable<(string Rule, string Sentence)> Broken(string template)
     {
         var spans = new List<string>();
         var text = CodeSpan().Replace(template, m =>

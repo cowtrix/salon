@@ -215,6 +215,19 @@ means.
 13. **Name a plan's step by its full address**, such as `SAL-PL-5f1a`. Do not write "step f of
     SAL-PL-5".
 
+### Status lines
+
+A status line is a line that salon words itself to tell an agent what happened.
+
+14. **A status line has the subject's address, the act, then the object's address.** Write each address bare, with
+    no square brackets. Name a task with no address by its id. Name a cause or a wait by its address. Leave out a
+    cause that gives the agent nothing to act on. Write an instruction apart from the facts. The form of a status
+    line is the exception to rule 7.
+
+    | Before | After |
+    |---|---|
+    | Proposal SAL-PR-210 started as task SAL-TK-1284; what it waited on has merged. | SAL-PR-210 Started as: SAL-TK-1284 |
+
 ### Terms
 
 The words in the first column have the meanings in the second column. The third column gives
