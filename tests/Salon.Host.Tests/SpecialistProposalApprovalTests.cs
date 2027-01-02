@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Salon.Cli;
 using Salon.Core;
 using Salon.Engine;
@@ -40,9 +41,15 @@ public sealed class SpecialistProposalApprovalTests
         var activations = new SpecialistActivations(data);
         Assert.Null(activations.Activate(repository, Name, activations.Look(repository, Name).Difference!).Refusal);
 
+        using var assembled = steps.Length == 0 ? null : JsonDocument.Parse(steps);
+        var asked = new ProposalArguments
+        {
+            Name = "Mend the index", Description = "Mend the index.", Workflow = workflow, Why = "It is broken.", Writes = "src/fix.cs",
+            Steps = assembled?.RootElement.GetProperty("steps").GetRawText(),
+        };
         return TestEngine.SpecialistRoom(data, key, repo.Root, Name, "model-a", repo.Source, config: ConfigLoader.Load(repo.Root), workflows: workflow.Length == 0 ? null : [workflow])
             .Tools(TestEngine.Conversations())
-            .CallAsync(Desk.ProposeTask, ["Mend the index", "Mend the index.", workflow, "", "It is broken.", "src/fix.cs", steps], CancellationToken.None);
+            .CallAsync(Desk.ProposeTask, [asked.ToJson()], CancellationToken.None);
     }
 
     private static ConversationSettings Conversation(string data, string key, SimulatedTestRepo repo) =>

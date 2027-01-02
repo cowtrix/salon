@@ -80,7 +80,7 @@ public sealed class RecordMendTests : IDisposable
     private async Task<string> Propose(SimulatedTestRepo repo, string mends, string builds = "")
     {
         var tools = Room(repo).Tools(Host());
-        string[] select = ["Mend it", "Mend the fault", "direct", "0", "No task shares a file.", "src/**", "", builds, "", "", "", "", "", mends];
+        var select = DeskFixture.Propose("Mend it", "Mend the fault", "direct", "0", "No task shares a file.", "src/**", builds: builds, mends: mends);
         return (await tools.CallAsync(Desk.ProposeTask, select, CancellationToken.None)).Text;
     }
 

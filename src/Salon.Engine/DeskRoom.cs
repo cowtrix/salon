@@ -124,7 +124,7 @@ public sealed class DeskRoom
         return (writes, shapes);
     }
 
-    private static IReadOnlyList<string> AuthorScopes(Workflow workflow) =>
+    internal static IReadOnlyList<string> AuthorScopes(Workflow workflow) =>
         [.. workflow.Steps.Where(s => s.Kind == StepKind.Author).SelectMany(s => s.WriteScope ?? []).Distinct(StringComparer.Ordinal)];
 
     public string Repository { get; }
@@ -599,7 +599,7 @@ public sealed class DeskRoom
         public Task<ToolCallResult> CallAsync(string tool, IReadOnlyList<string> select, CancellationToken cancellationToken)
         {
             // The harness's own tool calls reach the log through the provider; salon's are written here.
-            var given = string.Join(" | ", select.Select(s => s.ReplaceLineEndings(" ")));
+            var given = string.Join(" | ", ProposalArguments.Values(tool, select).Select(s => s.ReplaceLineEndings(" ")));
             host.Record(room.Settings, new TurnToolCall
             {
                 Turn = ConversationHost.Read(room.Settings.Directory).OpenTurn ?? 0,
@@ -981,17 +981,7 @@ public sealed class DeskRoom
                 Desk.StepEvidence when select is [{ } id, { } step, { } attempt, { } part] => Evidence(id, step, attempt, part),
                 Desk.TaskChanges when select is [{ } id] => Changes(id, ""),
                 Desk.TaskChanges when select is [{ } id, { } file] => Changes(id, file),
-                // Without `writes`, so that the refusal says how to give it.
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why] => Propose(name, description, workflow, budget, why, "", ""),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes] => Propose(name, description, workflow, budget, why, writes, ""),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps] => Propose(name, description, workflow, budget, why, writes, steps),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds] => Propose(name, description, workflow, budget, why, writes, steps, builds),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights),
-                Desk.ProposeTask when select is [{ } name, { } description, { } workflow, { } budget, { } why, { } writes, { } steps, { } builds, { } rewrites, { } models, { } reshapes, { } after, { } rights, { } mends] => Propose(name, description, workflow, budget, why, writes, steps, builds, rewrites, models, reshapes, after, rights, mends),
+                Desk.ProposeTask when ProposalArguments.Read(select) is { } asked => Propose(asked),
                 Desk.WithdrawProposal when select is [{ } proposal] => WithdrawProposal(proposal),
                 SpecialistAgent.Withdraw when select is [{ } fork, { } reason] => WithdrawFork(fork, reason),
                 Questions.Choose when select is [{ } fork, { } options, { } elevated, { } why, { } stake] => Choose(fork, options, elevated, why, stake, about: "", holds: "", blocks: ""),
@@ -1100,7 +1090,7 @@ public sealed class DeskRoom
                 var (description, refusal) = listeners.Promotion(repository, name, names, out var definition);
                 return description is null
                     ? Refused(refusal!)
-                    : Propose("Promote listeners", description, SpecialistDrafting.Workflow, "0", $"Local listener edits of {name} become shared defaults.", definition!, "");
+                    : Propose(new ProposalArguments { Name = "Promote listeners", Description = description, Workflow = SpecialistDrafting.Workflow, Budget = "0", Why = $"Local listener edits of {name} become shared defaults.", Writes = definition });
             }
             catch (Exception e) when (e is SpecialistActivationException or Salon.SourceControl.SourceControlException)
             {
@@ -1260,343 +1250,10 @@ public sealed class DeskRoom
                 : Refused($"'{Desk.Brief(path)}' is not a file as the task left it. Give its path from the repository's root, as the diff names it.");
         }
 
-        /// <param name="steps">A workflow assembled for this task, as a document of steps and loops, or empty where <paramref name="workflow"/> names one.</param>
-        /// <param name="writes">The paths and patterns the task must change, a line each; empty only for a workflow that writes nothing.</param>
-        /// <param name="builds">The steps of a plan that is not approved which the task builds, separated by commas; empty for none.</param>
-        /// <param name="rewrites">The plans, not approved, that the task rewrites in place, separated by commas, the first the lead; empty for none. Any plan refused refuses the proposal.</param>
-        /// <param name="reshapes">The plans, approved or not, that the task splits or rewrites, separated by commas; empty for none.</param>
-        /// <param name="after">The tasks, proposals and plan steps or gates that the proposal waits on once approved, separated by commas; empty for none. Any refused refuses the proposal.</param>
-        /// <param name="rights">The rights to add to the named workflow's steps for this task, as JSON from a step's id to its rights; empty for none.</param>
-        /// <param name="mends">The address of a plan's step with a standing failure that the task mends; empty for none.</param>
-        private ToolCallResult Propose(string name, string description, string workflow, string budget, string why, string writes, string steps, string builds = "", string rewrites = "", string models = "", string reshapes = "", string after = "", string rights = "", string mends = "")
+        private ToolCallResult Propose(ProposalArguments asked)
         {
-            (name, description, workflow, why) =(name.Trim(), description.Trim(), workflow.Trim(), why.Trim());
-            if (description.Length == 0)
-            {
-                return Refused("Say what the task is to do.");
-            }
-
-            if (TaskNames.NameRefusal(name) is { } unnamed)
-            {
-                return Refused($"{unnamed} Give the task a name of a few plain words, at most {TaskNames.Longest} characters.");
-            }
-
-            Dictionary<string, string>? choices = null;
-            if (models.Length > 0)
-            {
-                try
-                {
-                    using var document = JsonDocument.Parse(models);
-                    choices = document.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "");
-                }
-                catch (Exception e) when (e is JsonException or ArgumentException or InvalidOperationException)
-                {
-                    return Refused("Give stepModels as an object mapping each agent step id to a model name, which may be followed by `:effort`.");
-                }
-
-                if (room._config is null)
-                {
-                    return Refused("The repository's models could not be read.");
-                }
-            }
-
-            IReadOnlyDictionary<string, IReadOnlyList<StepRight>>? added = null;
-            if (rights.Length > 0)
-            {
-                if (!string.IsNullOrWhiteSpace(steps))
-                {
-                    return Refused("`rights` goes with a named workflow only. Give assembled steps their rights in the steps themselves.");
-                }
-
-                try
-                {
-                    added = SalonJson.ParseAddedRights(rights);
-                }
-                catch (JsonException)
-                {
-                    return Refused("""Give rights as an object mapping a step's id to a list of rights, such as { "plan": [ { "name": "search" } ] }. A right has a `name`, and for `web-read` either `hosts` or `any`. Give no other key, no null, and each step id and key once.""");
-                }
-
-                if (room._config is null)
-                {
-                    return Refused("The repository's configuration could not be read, so no right can be added.");
-                }
-            }
-
-            Salon.Core.Workflow? assembled = null;
-            Salon.Core.Workflow? named = null;
-            // The named workflow as read, also where the proposal does not keep it.
-            Salon.Core.Workflow? asRead = null;
-            if (string.IsNullOrWhiteSpace(steps))
-            {
-                if (!room.Workflows.Contains(workflow))
-                {
-                    return Refused($"'{workflow}' is not a workflow of this repository. There are: {string.Join(", ", room.Workflows)}.");
-                }
-
-                named = asRead = room.ReadNamed(workflow);
-                if (added is not null)
-                {
-                    if (named is null)
-                    {
-                        return Refused($"The workflow '{workflow}' could not be read, so no right can be added.");
-                    }
-
-                    if (added.Keys.FirstOrDefault(step => named.FindStep(step) is null) is { } unknown)
-                    {
-                        return Refused($"The workflow '{workflow}' has no step '{Desk.Brief(unknown)}'. Its steps are: {string.Join(", ", named.Steps.Select(s => s.Id))}.");
-                    }
-
-                    named = Rights.Adding(named, added);
-                    var unoffered = named.Steps.SelectMany(s => Rights.Refusals(s, room._config!)).ToList();
-                    if (unoffered.Count > 0)
-                    {
-                        return Refused($"Those rights cannot be granted:\n{string.Join('\n', unoffered.Select(p => $"- {p}"))}");
-                    }
-                }
-
-                if (room._config is { } config && named is not null)
-                {
-                    var (bound, refused) = BindNamed(named, config, choices);
-                    if (refused is not null)
-                    {
-                        return Refused(refused);
-                    }
-
-                    named = bound;
-                }
-                else if (choices is not null)
-                {
-                    return Refused($"The workflow '{workflow}' could not be read.");
-                }
-                else if (named?.Steps.Any(s => s.Rights is { Count: > 0 }) != true)
-                {
-                    named = null;
-                }
-            }
-            else
-            {
-                (assembled, var unrunnable) = Assemble(steps, workflow, room._config, room.Workflows, choices);
-                if (unrunnable is not null)
-                {
-                    return Refused(unrunnable);
-                }
-
-                workflow = Assembly.Id;
-            }
-
-            if (!long.TryParse(budget.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var tokens))
-            {
-                return Refused("A budget is a whole number of weighted tokens, or 0 for the repository's own.");
-            }
-
-            IReadOnlyList<string>? building = null;
-            string? rewriting = null;
-            var given = builds.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            IReadOnlyList<string>? reshaping = null;
-            var reshaped = reshapes.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-            MendedFailure? mending = null;
-            if (!string.IsNullOrWhiteSpace(mends))
-            {
-                if (given.Length > 0 || !string.IsNullOrWhiteSpace(rewrites) || reshaped.Length > 0)
-                {
-                    return Refused("A task that mends a failed step or follow-up is a task of no plan. Give `mends` without `builds`, `rewrites` or `reshapes`.");
-                }
-
-                (mending, var unmendable) = Mending(mends.Trim(), assembled ?? asRead);
-                if (unmendable is not null)
-                {
-                    return Refused(unmendable);
-                }
-            }
-
-            if (given.Length > 0 || !string.IsNullOrWhiteSpace(rewrites) || reshaped.Length > 0)
-            {
-                try
-                {
-                    var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
-                    var prefix = Addresses.PrefixFor((room._config ?? ConfigLoader.Load(repository.RootFolder)).Prefix, Path.GetFileName(repository.RootFolder));
-                    var head = repository.Head();
-                    if (given.Length > 0)
-                    {
-                        building = PlanTasks.ForBuilding(repository, given, prefix, head, room._archive);
-                    }
-
-                    if (!string.IsNullOrWhiteSpace(rewrites))
-                    {
-                        rewriting = string.Join(", ", PlanTasks.ForRewriting(repository, rewrites, workflow, prefix, head, room._archive).Select(r => r.Plan.ToString()));
-                    }
-
-                    if (reshaped.Length > 0)
-                    {
-                        reshaping = PlanTasks.ForReshaping(repository, reshaped, prefix, head);
-                    }
-                }
-                catch (SalonSetupException e)
-                {
-                    return Refused(e.Message);
-                }
-                catch (Exception e) when (e is Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
-                {
-                    return Refused($"The repository could not be read: {e.Message}");
-                }
-
-                // One another checkout's Desk left open cannot be answered here, so it holds no step back.
-                if (building is not null && ConversationHost.Read(room.Settings.Directory).ToldTo(GateSources.CheckoutOf(room._archive.Root)).Proposals.Where(p => p.Open || p.Waiting).FirstOrDefault(p => p.Asked.Builds?.Any(held => building.Any(step => PlanTasks.Overlaps(held, step))) == true) is { } open)
-                {
-                    return Refused($"Proposal {open.Asked.Id}, which waits on the user or on other work, builds {string.Join(", ", open.Asked.Builds!)}.");
-                }
-            }
-
-            var awaiting = new List<string>();
-            foreach (var item in after.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            {
-                if (Addresses.ParseAfter(item) is not { Thing.Kind: Addresses.Task or Addresses.Proposal or Addresses.Plan } read)
-                {
-                    return Refused($"'{Desk.Brief(item)}' cannot be waited on. Give a task (SAL-TK-n), a proposal (SAL-PR-n) or a plan's step or gate (SAL-PL-63f).");
-                }
-
-                var address = read.ToString();
-                if (!awaiting.Contains(address, StringComparer.Ordinal))
-                {
-                    awaiting.Add(address);
-                }
-            }
-
-            foreach (var address in awaiting)
-            {
-                var state = room._waits.StateOf(address);
-                if (state.Standing == AwaitedStanding.Unknown)
-                {
-                    return Refused($"The proposal cannot wait on {address}. {state.Reason}");
-                }
-
-                if (Addresses.Parse(address) is { Kind: Addresses.Proposal } proposal
-                    && !ConversationHost.Read(room.Settings.Directory).ToldTo(GateSources.CheckoutOf(room._archive.Root)).Proposals.Any(p => Addresses.Parse(p.Asked.Id) == proposal))
-                {
-                    return Refused($"The proposal cannot wait on {address}: it is a proposal of another checkout's Desk, which this Desk cannot see.");
-                }
-
-                if (state.Standing == AwaitedStanding.Done)
-                {
-                    return Refused($"The proposal cannot wait on {address}: it is done already. {state.Reason}");
-                }
-
-                if (state.Standing == AwaitedStanding.EndedUnmerged)
-                {
-                    return Refused($"The proposal cannot wait on {address}: it ended without being merged. {state.Reason}");
-                }
-
-                if (Addresses.ParseAfter(address) is { Letter: not null } && building?.FirstOrDefault(step => PlanTasks.Overlaps(step, address)) is { } built)
-                {
-                    return Refused($"The proposal cannot wait on {address}: it builds {built} itself.");
-                }
-            }
-
-            var check = DeskRoom.CheckWrites(room._sourceControl, room._archive.Root, room._config, room.Workflows, writes, description, workflow, assembled ?? asRead);
-            if (check.Refusal is { } unfit)
-            {
-                if (check.Outside.Count + check.Protected.Count + check.Uncommitted.Count > 0)
-                {
-                    var turn = ConversationHost.Read(room.Settings.Directory).OpenTurn ?? 0;
-                    host.Record(room.Settings, new ProposalRefused { Turn = turn, Name = name, Outside = check.Outside, Protected = check.Protected, Uncommitted = check.Uncommitted });
-                }
-
-                return Refused(unfit);
-            }
-
-            // Last, once nothing else can refuse the call: a number given is not given again.
-            string id;
-            string? uncommitted;
-            try
-            {
-                (var minted, uncommitted) = MintProposalAddress();
-                id = minted.ToString();
-            }
-            catch (Exception e) when (e is SalonSetupException or CatalogueException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException)
-            {
-                return Refused($"The proposal could not be given an address: {e.Message}");
-            }
-
-            var proposed = new TaskProposed { Id = id, Name = name, Description = description, Workflow = workflow, Assembled = assembled, Named = named, AddedRights = added, Budget = tokens, Where = Desk.Alongside, Why = why, Builds = building, Rewrites = rewriting, Reshapes = reshaping, After = awaiting.Count == 0 ? null : awaiting, Writes = check.Entries, Mends = mending };
-            host.Record(room.Settings, proposed);
-            var waits = awaiting.Count == 0 ? "" : $" Once approved, it waits on {string.Join(", ", awaiting)} and is made when all have merged.";
-            var notes = check.Notes.Count == 0 ? "" : $"\n{string.Join('\n', check.Notes.Select(n => $"- {n}"))}";
-            return new ToolCallResult($"Put to the user as proposal {id}. Nothing has started.{waits} You will be told at your next turn whether they approved it, changed it or turned it down.{(uncommitted is null ? "" : $" {uncommitted}")}{notes}", 0);
-        }
-
-        /// <summary>The failure that a proposal to mend this step or follow-up would mend, or why it may mend none.</summary>
-        private (MendedFailure? Failure, string? Refusal) Mending(string mends, Salon.Core.Workflow? workflow)
-        {
-            var record = Addresses.Parse(mends) is { Kind: Addresses.FollowUp } address ? address : (Address?)null;
-            var parsed = Addresses.ParseStep(mends);
-            if (parsed is null && record is null)
-            {
-                return (null, $"'{Desk.Brief(mends)}' is no step of a plan and no follow-up. Give `mends` the full address of a step or part, such as SAL-PL-5c, or of a follow-up, such as SAL-FU-1.");
-            }
-
-            if (workflow is null || AuthorScopes(workflow).Count == 0)
-            {
-                return (null, "The workflow writes nothing, so its task can mend nothing. Choose one that changes files.");
-            }
-
-            if (record is { } followUp)
-            {
-                return MendingRecord(followUp);
-            }
-
-            var step = parsed!.Value;
-
-            try
-            {
-                var state = new PlanLog(room._archive.Root, step.Plan).State();
-                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
-                var standing = state is { Approved: true, Declined: null } && PlanEscalations.Judged(repository, state) is { } document
-                    ? HumanSteps.Standing(document, state).FirstOrDefault(failure => failure.Letter == step.Letter)
-                    : null;
-                if (standing is null || HumanSteps.MendOf(state, standing) is not null)
-                {
-                    return (null, $"{step} has no standing failure, so there is nothing to mend.");
-                }
-
-                // A merged mend of an earlier failure is done with; any other holds the step.
-                if (room._waits.Mends(step.Plan, state.Into).FirstOrDefault(mend => mend.Of.Step == step.ToString() && (mend.Commit is null || mend.Of.Failure == standing.Seq)) is { } other)
-                {
-                    return (null, $"Proposal {other.Proposal} mends {step} and is still open. A step has one mend at a time.");
-                }
-
-                return (new MendedFailure(step.ToString(), standing.Seq), null);
-            }
-            catch (Exception e) when (e is SalonSetupException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or JsonException)
-            {
-                return (null, $"{step} could not be read: {e.Message}");
-            }
-        }
-
-        private (MendedFailure? Failure, string? Refusal) MendingRecord(Address record)
-        {
-            try
-            {
-                var repository = SourceRepositories.Open(room._sourceControl, room._archive.Root);
-                if (repository.ReadFileAt(repository.Head(), FollowUpRecord.PathOf(record)) is not { } text
-                    || FollowUpRecord.Read(record, text) is not { Standing: { } standing } read
-                    || read.MendOf(standing) is not null)
-                {
-                    return (null, $"{record} has no standing failure, so there is nothing to mend.");
-                }
-
-                // A merged mend of an earlier failure is done with; any other holds the record.
-                if (room._waits.MendsOfRecord(record, repository.CheckedOutBranch()).FirstOrDefault(mend => mend.Commit is null || mend.Of.Failure == standing) is { } other)
-                {
-                    return (null, $"Proposal {other.Proposal} mends {record} and is still open. A follow-up has one mend at a time.");
-                }
-
-                return (new MendedFailure(record.ToString(), standing), null);
-            }
-            catch (Exception e) when (e is SalonSetupException or Salon.SourceControl.SourceControlException or IOException or UnauthorizedAccessException or JsonException)
-            {
-                return (null, $"{record} could not be read: {e.Message}");
-            }
+            var (made, text) = new ProposalMaking(room._sourceControl, room._archive.Root, room._config, room.Workflows, room._archive, room._waits, room._catalogues, host, room.Settings).Make(Proposer.ForDesk, asked);
+            return made ? new ToolCallResult(text, 0) : Refused(text);
         }
 
         /// <summary>

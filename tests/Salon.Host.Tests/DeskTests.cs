@@ -569,7 +569,7 @@ public class DeskMachineCommandsTests
         world.Repo.WriteConfig(config);
         var desk = TestEngine.DeskRoom(world.Home, world.Key, world.Repo.Root, ["plan"], "ordinary", world.Repo.Source, config);
         var proposal = await desk.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask,
-            ["A plan", "Plan the change [stub:mixed-plan]", "plan", "0", "", "docs/salon/plans/**", "", "", "", """{"plan":"codex/astra","review":"claude-code/fable"}"""],
+            [new ProposalArguments { Name = "A plan", Description = "Plan the change [stub:mixed-plan]", Workflow = "plan", Budget = "0", Writes = "docs/salon/plans/**", StepModels = """{"plan":"codex/astra","review":"claude-code/fable"}""" }.ToJson()],
             CancellationToken.None);
         Assert.False(proposal.Refused, proposal.Text);
         var id = Assert.Single(world.State.Proposals).Asked.Id;
@@ -643,7 +643,7 @@ public class DeskMachineCommandsTests
         {
             When = "propose",
             Say = "I have proposed it",
-            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite it", Plans.Workflow, "0", "", "docs/salon/plans/**", "", "", "TST-PL-3"] }],
+            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [new ProposalArguments { Name = "Plan again", Description = "Rewrite it", Workflow = Plans.Workflow, Budget = "0", Writes = "docs/salon/plans/**", Rewrites = "TST-PL-3" }.ToJson()] }],
         });
         world.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n");
         world.Repo.Commit("A plan");
@@ -666,7 +666,7 @@ public class DeskMachineCommandsTests
         {
             When = "propose",
             Say = "I have proposed it",
-            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = ["Plan again", "Rewrite them", Plans.Workflow, "0", "", "docs/salon/plans/**", "", "", "TST-PL-3, TST-PL-4"] }],
+            ToolCalls = [new FakeToolCall { Tool = Desk.ProposeTask, Select = [new ProposalArguments { Name = "Plan again", Description = "Rewrite them", Workflow = Plans.Workflow, Budget = "0", Writes = "docs/salon/plans/**", Rewrites = "TST-PL-3, TST-PL-4" }.ToJson()] }],
         });
         const string Plan = "# A plan\n\nTerritory: src/**\n\n- [ ] [[a]] {gate} Land.\n";
         world.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", Plan);

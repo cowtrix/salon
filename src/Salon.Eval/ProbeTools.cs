@@ -65,7 +65,7 @@ public sealed class ProbeTools(IReadOnlyList<string> names, IReadOnlyDictionary<
             if (!_acted && !Reading.Contains(tool))
             {
                 _acted = true;
-                FirstActGiven = [.. select];
+                FirstActGiven = [.. ProposalArguments.Values(tool, select)];
             }
 
             if (files is not null && ToolCommands.FileReaders.Contains(tool))

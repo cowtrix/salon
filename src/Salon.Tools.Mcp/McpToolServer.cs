@@ -943,6 +943,8 @@ internal sealed class StepToolCalls
         [Description("Work the task waits on, comma-separated: tasks (SAL-TK-n), proposals (SAL-PR-n), and plan steps or gates (SAL-PL-63f). Once the user approves, the task is made only when everything named has merged; for a plan step, when the gate that carries it lands. Refused for work done already or ended unmerged, for an address salon cannot find or read, for a plan step that no gate carries, and for a step this proposal builds itself.")] string? after = null,
         [Description("With a named workflow: rights to add to its steps for this task only, as an object from a step's id to a list, such as { \"plan\": [ { \"name\": \"search\" } ] }; `web-read` takes `hosts` or `any` as well. The user sees each right in the preview, and approval grants them. Refused with steps, for a step the workflow lacks or that is not an author, and for a right or host the repository does not offer.")] JsonElement? rights = null,
         [Description("The address of a plan's step or part, such as \"SAL-PL-5c\", or of a follow-up record, such as \"SAL-FU-1\", that the user marked failed, which the task mends. While the proposal or its task is open, the user is not asked about a step's failure; a follow-up waits on the user all along. Once the task is merged into the branch the plan lands into, or for a follow-up into the repository's branch, the failure is mended. Refused for an address with no standing failure, with `builds`, `rewrites` or `reshapes`, for a workflow that writes nothing, and while another proposal or task that mends the same failure's step or follow-up is open.")] string? mends = null,
+        // Not a parameter an agent sees. It tells a budget left out from a budget of 0.
+        RequestContext<CallToolRequestParams>? request = null,
         CancellationToken cancellationToken = default)
     {
         if (ListArguments.ReadAll(out var refusal, (writes, "writes")) is not [var written])
@@ -950,12 +952,27 @@ internal sealed class StepToolCalls
             return Task.FromResult(refusal!);
         }
 
-        string[] select = [name, description, workflow ?? "", budget.ToString(System.Globalization.CultureInfo.InvariantCulture), why, string.Join("\n", written)];
-        var assembled = Raw(steps) is null && Raw(loops) is null ? null : $$"""{"steps":{{Raw(steps) ?? "[]"}},"loops":{{Raw(loops) ?? "[]"}}}""";
-        // The optional arguments are told apart by their places, so an earlier one left out is passed empty.
-        string[] optional = [assembled ?? "", string.IsNullOrWhiteSpace(builds) ? "" : builds, string.IsNullOrWhiteSpace(rewrites) ? "" : rewrites, stepModels?.GetRawText() ?? "", string.IsNullOrWhiteSpace(reshapes) ? "" : reshapes, string.IsNullOrWhiteSpace(after) ? "" : after, Raw(rights) ?? "", string.IsNullOrWhiteSpace(mends) ? "" : mends];
-        var given = Array.FindLastIndex(optional, o => o.Length > 0) + 1;
-        return Call(accessor, Desk.ProposeTask, [.. select, .. optional[..given]], cancellationToken);
+        // Blank JSON is no value, yet given, so it stays apart from one left out.
+        static string? Json(JsonElement? given) => Raw(given) ?? (given is { ValueKind: JsonValueKind.String } ? "" : null);
+        var asked = new ProposalArguments
+        {
+            Name = name,
+            Description = description,
+            Workflow = workflow,
+            Budget = request?.Params?.Arguments?.ContainsKey("budget") == true ? budget.ToString(System.Globalization.CultureInfo.InvariantCulture) : null,
+            Why = why,
+            Writes = writes is null or { ValueKind: JsonValueKind.Null } ? null : string.Join("\n", written),
+            Steps = Json(steps),
+            Loops = Json(loops),
+            Builds = builds,
+            Rewrites = rewrites,
+            StepModels = stepModels?.GetRawText(),
+            Reshapes = reshapes,
+            After = after,
+            Rights = Json(rights),
+            Mends = mends,
+        };
+        return Call(accessor, Desk.ProposeTask, [asked.ToJson()], cancellationToken);
     }
 
     [McpServerTool(Name = Desk.WithdrawProposal)]

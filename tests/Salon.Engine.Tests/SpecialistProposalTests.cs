@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
@@ -61,9 +62,9 @@ public sealed class SpecialistProposalTests : IDisposable
     private ConversationState State => ConversationHost.Read(Room().Settings.Directory);
 
     private static string[] Select(string workflow = "", string writes = Plans) =>
-        ["Move the concepts", "Move every concept document to the new index.", workflow, "", "Eight concepts need one plan.", writes];
+        DeskFixture.Propose("Move the concepts", "Move every concept document to the new index.", workflow, null, "Eight concepts need one plan.", writes);
 
-    private static string[] Ordinary => ["Mend the index", "Mend the index.", "direct", "5000", "It is broken.", "src/index.cs"];
+    private static string[] Ordinary => DeskFixture.Propose("Mend the index", "Mend the index.", "direct", "5000", "It is broken.", "src/index.cs");
 
     private Task<ToolCallResult> Call(string[] select, SalonConfig? config = null, IReadOnlyList<string>? workflows = null) =>
         TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, config: config, workflows: workflows).Tools(TestEngine.Conversations())
@@ -125,7 +126,7 @@ public sealed class SpecialistProposalTests : IDisposable
     }
 
     private Task<ToolCallResult> Assemble(string steps, string workflow = "", string writes = "src/index.cs") =>
-        Call(["Mend the index", "Mend the index.", workflow, "", "No workflow fits.", writes, steps], ConfigLoader.Load(_repo.Root));
+        Call(DeskFixture.Propose("Mend the index", "Mend the index.", workflow, null, "No workflow fits.", writes, document: steps), ConfigLoader.Load(_repo.Root));
 
     [Fact]
     public async Task A_task_with_a_workflow_assembled_for_it_is_proposed_with_its_bound_steps()
@@ -221,24 +222,34 @@ public sealed class SpecialistProposalTests : IDisposable
         Assert.DoesNotContain("you get a turn when the task arrives", standing, StringComparison.Ordinal);
     }
 
-    [Theory]
-    [InlineData(7, "TST-PL-1a", "builds")]
-    [InlineData(8, "TST-PL-1", "rewrites")]
-    [InlineData(9, "{\"implement\":\"model-a\"}", "stepModels")]
-    [InlineData(10, "TST-PL-1", "reshapes")]
-    [InlineData(11, "TST-TK-1", "after")]
-    [InlineData(12, "{}", "rights")]
-    [InlineData(13, "TST-FU-1", "mends")]
-    public async Task What_only_the_Desk_may_give_is_refused_by_name_and_records_nothing(int at, string value, string argument)
+    /// <summary>Every argument of the tool but those a Specialist may give, so that one added later is refused it or is named here.</summary>
+    public static TheoryData<string> DesksAlone()
     {
-        var select = Enumerable.Repeat("", 14).ToArray();
-        Ordinary.CopyTo(select, 0);
-        select[at] = value;
+        string[] allowed =
+        [
+            nameof(ProposalArguments.Name), nameof(ProposalArguments.Description), nameof(ProposalArguments.Workflow), nameof(ProposalArguments.Budget),
+            nameof(ProposalArguments.Why), nameof(ProposalArguments.Writes), nameof(ProposalArguments.Steps), nameof(ProposalArguments.Loops),
+        ];
+        var data = new TheoryData<string>();
+        foreach (var field in typeof(ProposalArguments).GetProperties().Select(p => p.Name).Except(allowed))
+        {
+            data.Add(field);
+        }
 
-        var refused = await Call(select);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(DesksAlone))]
+    public async Task What_only_the_Desk_may_give_is_refused_by_name_and_records_nothing(string field)
+    {
+        var asked = ProposalArguments.Read(Ordinary)!;
+        typeof(ProposalArguments).GetProperty(field)!.SetValue(asked, "TST-PL-1");
+
+        var refused = await Call([asked.ToJson()]);
 
         Assert.True(refused.Refused);
-        Assert.Contains($"`{argument}`", refused.Text, StringComparison.Ordinal);
+        Assert.Contains($"`{JsonNamingPolicy.CamelCase.ConvertName(field)}`", refused.Text, StringComparison.Ordinal);
         Assert.Empty(State.Proposals);
         // No address was spent on it.
         Assert.Contains("TST-PR-1", (await Propose()).Text, StringComparison.Ordinal);

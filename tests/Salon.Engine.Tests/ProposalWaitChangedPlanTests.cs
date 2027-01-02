@@ -64,7 +64,7 @@ public class ProposalWaitChangedPlanTests
     {
         using var desk = WithChangedPlan();
 
-        var result = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "", "", "", "", "TST-PL-1f"]);
+        var result = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(after: "TST-PL-1f"));
 
         Assert.False(result.Refused, result.Text);
         desk.Host.Record(desk.Room.Settings, new ProposalDecided { Id = "TST-PR-1", Approved = true, Waiting = true });

@@ -74,7 +74,7 @@ public sealed class StepRetryTests : IDisposable
     {
         var news = News(repo);
         news.Pass();
-        string[] select = ["Mend it", "Mend the fault", "direct", "0", "No task shares a file.", "src/**", "", "", "", "", "", "", "", $"TST-PL-1{letter}"];
+        var select = DeskFixture.Propose("Mend it", "Mend the fault", "direct", "0", "No task shares a file.", "src/**", mends: $"TST-PL-1{letter}");
         await Room(repo).Tools(Host()).CallAsync(Desk.ProposeTask, select, CancellationToken.None);
         // The landed work already passes the check, so the mend writes something else.
         var driver = repo.DriverWithChecks(new FakeProvider(Script(Writes("src/ok.txt", "pass, mended"))));

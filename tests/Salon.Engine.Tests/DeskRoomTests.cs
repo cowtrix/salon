@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Salon.Core;
 using Salon.Engine;
 using Salon.Providers;
@@ -56,8 +57,38 @@ internal sealed class DeskFixture : IDisposable
 
     public async Task<ToolCallResult> Result(string tool, params string[] select) => await Tools.CallAsync(tool, select, CancellationToken.None);
 
-    public static string[] Propose(string name = "Fix it", string description = "Do the thing", string workflow = "direct", string budget = "0", string why = "", string writes = "src/fix.cs") =>
-        [name, description, workflow, budget, why, writes];
+    /// <param name="document">The steps and loops of a workflow assembled for the task, as one document, or text that is no such document.</param>
+    public static string[] Propose(string name = "Fix it", string description = "Do the thing", string workflow = "direct", string? budget = "0", string why = "", string? writes = "src/fix.cs",
+        string? document = null, string? builds = null, string? rewrites = null, string? stepModels = null, string? reshapes = null, string? after = null, string? rights = null, string? mends = null)
+    {
+        var (steps, loops) = Apart(document);
+        var asked = new ProposalArguments
+        {
+            Name = name, Description = description, Workflow = workflow, Budget = budget, Why = why, Writes = writes,
+            Steps = steps, Loops = loops, Builds = builds, Rewrites = rewrites, StepModels = stepModels, Reshapes = reshapes, After = after, Rights = rights, Mends = mends,
+        };
+        return [asked.ToJson()];
+    }
+
+    /// <summary>The two arguments a document is given as. What else it holds goes with the steps, as a string given for them may hold.</summary>
+    private static (string? Steps, string? Loops) Apart(string? document)
+    {
+        try
+        {
+            using var parsed = JsonDocument.Parse(document ?? "");
+            if (parsed.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                var steps = parsed.RootElement.TryGetProperty("steps", out var given) ? given.GetRawText() : "[]";
+                var rest = parsed.RootElement.EnumerateObject().Where(p => p.Name is not ("steps" or "loops")).Select(p => $",\"{p.Name}\":{p.Value.GetRawText()}");
+                return (steps + string.Concat(rest), parsed.RootElement.TryGetProperty("loops", out var loops) ? loops.GetRawText() : null);
+            }
+        }
+        catch (JsonException)
+        {
+        }
+
+        return (document, null);
+    }
 
     public void Dispose()
     {
@@ -420,7 +451,7 @@ public class DeskProposalTests
         var worktrees = desk.Repo.WorkingCopyCount();
         var status = desk.Repo.StatusBesidesCatalogue();
 
-        var first = await desk.Result(Desk.ProposeTask, " Fix it ", " Do the thing\nin full ", " direct ", " 5000 ", " nothing is near it ", " src/fix.cs ");
+        var first = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(" Fix it ", " Do the thing\nin full ", " direct ", " 5000 ", " nothing is near it ", " src/fix.cs "));
         var second = await desk.Result(Desk.ProposeTask, DeskFixture.Propose("Second"));
 
         Assert.False(first.Refused);
@@ -483,7 +514,7 @@ public class DeskProposalTests
             log.Append(e with { Seq = log.ReadAll().Count + 1, At = DateTimeOffset.UnixEpoch });
         }
 
-        var proposed = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3b"]);
+        var proposed = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(builds: "TST-PL-3b"));
 
         Assert.StartsWith(result, proposed.Text);
     }
@@ -526,12 +557,13 @@ public class DeskProposalTests
         { DeskFixture.Propose(budget: "99999999999999999999"), "A budget is a whole number of weighted tokens" },
         { ["only", "three", "args"], "That is not how this tool is called." },
         { [], "That is not how this tool is called." },
-        { [.. DeskFixture.Propose(), "seven"], "Give a workflow's name or steps of your own, not both." },
-        { [.. DeskFixture.Propose(workflow: ""), "{}"], "No workflow can be assembled here" },
-        { [.. DeskFixture.Propose(), "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"], "That is not how this tool is called." },
-        { [.. DeskFixture.Propose(), "", "", "TST-PL-9"], "A plan is rewritten by a task of the `plan` workflow, and this one runs `direct`." },
-        { [.. DeskFixture.Propose(), "", "TST-PL-9a"], "There is not one document of plan TST-PL-9 in docs/salon/plans as committed." },
-        { [.. DeskFixture.Propose(), "", "nothing"], "'nothing' is not a step of a plan." },
+        { DeskFixture.Propose(document: "seven"), "Give a workflow's name or steps of your own, not both." },
+        { DeskFixture.Propose(workflow: "", document: "{}"), "No workflow can be assembled here" },
+        { ["""{"name":"Fix it","description":"Do the thing","workflow":"direct","budget":"0","writes":"src/fix.cs","sandwich":"x"}"""], "That is not how this tool is called." },
+        { [.. DeskFixture.Propose(), "seven"], "That is not how this tool is called." },
+        { DeskFixture.Propose(rewrites: "TST-PL-9"), "A plan is rewritten by a task of the `plan` workflow, and this one runs `direct`." },
+        { DeskFixture.Propose(builds: "TST-PL-9a"), "There is not one document of plan TST-PL-9 in docs/salon/plans as committed." },
+        { DeskFixture.Propose(builds: "nothing"), "'nothing' is not a step of a plan." },
     };
 
     [Fact]
@@ -541,14 +573,14 @@ public class DeskProposalTests
         desk.Repo.Write("docs/salon/plans/TST-PL-3-a-plan.md", "# A plan\n\n- [x] [[a]] Done.\n- [ ] [[b]] Two.\n- [ ] [[c]] {gate} Land.\n");
         desk.Repo.Commit("A plan");
 
-        var result = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", " tst-pl-3b "]);
-        var ticked = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3a"]);
+        var result = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(builds: " tst-pl-3b "));
+        var ticked = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(builds: "TST-PL-3a"));
 
         Assert.StartsWith("Put to the user as proposal TST-PR-1.", result.Text);
         Assert.Equal(["TST-PL-3b"], Assert.Single(desk.State.Proposals).Asked.Builds);
         Assert.Contains("TST-PL-3a is done already.", ticked.Text);
 
-        var twice = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3b"]);
+        var twice = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(builds: "TST-PL-3b"));
         Assert.Equal("Refused: Proposal TST-PR-1, which waits on the user or on other work, builds TST-PL-3b.", twice.Text);
         Assert.Single(desk.State.Proposals);
     }
@@ -565,7 +597,7 @@ public class DeskProposalTests
         }
     }
 
-    private static string[] Awaiting(string after, string builds = "") => [.. DeskFixture.Propose(), "", builds, "", "", "", after];
+    private static string[] Awaiting(string after, string builds = "") => DeskFixture.Propose(builds: builds, after: after);
 
     /// <summary>TST-TK-1 is merged, TST-TK-2 declined and TST-TK-3 waits at its gate.</summary>
     private static async Task<DeskFixture> WithTasks()
@@ -632,7 +664,7 @@ public class DeskProposalTests
             new TaskProposed { Id = "TST-PR-7", Name = "Kept", Description = "d", Workflow = "direct", Builds = ["TST-PL-3b"], After = ["TST-TK-3"] },
             new ProposalDecided { Id = "TST-PR-7", Approved = true, Waiting = true });
 
-        var result = await desk.Result(Desk.ProposeTask, [.. DeskFixture.Propose(), "", "TST-PL-3b"]);
+        var result = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(builds: "TST-PL-3b"));
 
         Assert.Equal("Refused: Proposal TST-PR-7, which waits on the user or on other work, builds TST-PL-3b.", result.Text);
     }
@@ -1237,7 +1269,7 @@ public class DeskAssembledProposalTests : IDisposable
     private DeskRoom Room => TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["direct", "reviewed"], "model-a", _repo.Source, Config);
 
     private Task<ToolCallResult> Propose(string workflow, string document) =>
-        Room.Tools(_host).CallAsync(Desk.ProposeTask, [.. DeskFixture.Propose(workflow: workflow), document], CancellationToken.None);
+        Room.Tools(_host).CallAsync(Desk.ProposeTask, DeskFixture.Propose(workflow: workflow, document: document), CancellationToken.None);
 
     private IReadOnlyList<Proposal> Proposals => ConversationHost.Read(Room.Settings.Directory).Proposals;
 
@@ -1255,7 +1287,7 @@ public class DeskAssembledProposalTests : IDisposable
         { Registered = Config.Registered };
         var room = TestEngine.DeskRoom(_data, "atlas", _repo.Root, ["plan"], "usual", _repo.Source, config);
         var result = await room.Tools(_host).CallAsync(Desk.ProposeTask,
-            [.. DeskFixture.Propose(workflow: "plan", writes: PlanDocuments), "", "", "", """{"plan":"two/astra","review":"one/fable"}"""], CancellationToken.None);
+            DeskFixture.Propose(workflow: "plan", writes: PlanDocuments, stepModels: """{"plan":"two/astra","review":"one/fable"}"""), CancellationToken.None);
 
         Assert.False(result.Refused, result.Text);
         var named = Assert.Single(Proposals).Asked.Named!;
@@ -1275,7 +1307,7 @@ public class DeskAssembledProposalTests : IDisposable
     public async Task A_bad_step_choice_creates_no_proposal(string choices)
     {
         var result = await Room.Tools(_host).CallAsync(Desk.ProposeTask,
-            [.. DeskFixture.Propose(), "", "", "", choices], CancellationToken.None);
+            DeskFixture.Propose(stepModels: choices), CancellationToken.None);
 
         Assert.True(result.Refused);
         Assert.Empty(Proposals);
@@ -1283,7 +1315,7 @@ public class DeskAssembledProposalTests : IDisposable
 
     private Task<ToolCallResult> ProposeRights(DeskRoom room, string workflow, string rights, string steps = "") =>
         room.Tools(_host).CallAsync(Desk.ProposeTask,
-            [.. DeskFixture.Propose(workflow: workflow, writes: workflow == "plan" ? PlanDocuments : "src/fix.cs"), steps, "", "", "", "", "", rights], CancellationToken.None);
+            DeskFixture.Propose(workflow: workflow, writes: workflow == "plan" ? PlanDocuments : "src/fix.cs", document: steps, rights: rights), CancellationToken.None);
 
     [Fact]
     public async Task Rights_added_to_a_named_workflow_are_shown_on_its_copy_which_keeps_its_id()
@@ -1379,7 +1411,7 @@ public class DeskAssembledProposalTests : IDisposable
             """;
 
         var result = await Room.Tools(_host).CallAsync(Desk.ProposeTask,
-            [.. DeskFixture.Propose(workflow: "", writes: "src/a.cs\nnotes/b.md"), two], CancellationToken.None);
+            DeskFixture.Propose(workflow: "", writes: "src/a.cs\nnotes/b.md", document: two), CancellationToken.None);
 
         Assert.False(result.Refused, result.Text);
         Assert.Equal(["src/a.cs", "notes/b.md"], Assert.Single(Proposals).Asked.Writes);
@@ -1422,7 +1454,7 @@ public class DeskAssembledProposalTests : IDisposable
         { "direct", $$"""{ "steps": {{Steps}} }""", "Refused: Give a workflow's name or steps of your own, not both." },
         { "assembled", $$"""{ "steps": {{Steps}} }""", "not both" },
         { "", "not json", "That workflow cannot be run:\n- The workflow could not be read" },
-        { "", "[]", "The workflow could not be read" },
+        { "", """{ "steps": {} }""", "The workflow could not be read" },
         { "", "{\"steps\":\"\\ud800\",\"loops\":[]}", "That workflow cannot be run:" },
         { "", "{\"steps\":[{\"id\":\"a\\ud800\",\"step\":\"approve\"}]}", "That workflow cannot be run:" },
         { "", """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": [null] }, { "id": "approve", "step": "approve" } ] }""", "That workflow cannot be run:" },

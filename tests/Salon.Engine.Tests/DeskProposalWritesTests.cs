@@ -74,7 +74,7 @@ public class DeskProposalWritesTests
     {
         using var desk = new DeskFixture();
 
-        var result = await desk.Result(Desk.ProposeTask, "Fix it", "Do the thing", "direct", "0", "");
+        var result = await desk.Result(Desk.ProposeTask, DeskFixture.Propose(writes: null));
 
         Assert.True(result.Refused);
         Assert.Contains("Give `writes`", result.Text);

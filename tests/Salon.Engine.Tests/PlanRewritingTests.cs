@@ -263,7 +263,7 @@ public class PlanRewritingTests
             var room = TestEngine.DeskRoom(data, "atlas", repo.Root, ["direct", Plans.Workflow], "model-a", repo.Source, config);
             var tools = room.Tools(TestEngine.Conversations());
             Task<ToolCallResult> Propose(string workflow, string steps, string plan) =>
-                tools.CallAsync(Desk.ProposeTask, ["Rewrite it", "Plan it again", workflow, "0", "", "docs/salon/plans/**", steps, "", plan], CancellationToken.None);
+                tools.CallAsync(Desk.ProposeTask, DeskFixture.Propose("Rewrite it", "Plan it again", workflow, writes: "docs/salon/plans/**", document: steps, rewrites: plan), CancellationToken.None);
             const string Assembled = """{ "steps": [ { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] }, { "id": "check", "step": "check" }, { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] }, { "id": "approve", "step": "approve" } ] }""";
 
             var other = await Propose("direct", "", "TST-PL-3");
@@ -298,7 +298,7 @@ public class PlanRewritingTests
         {
             var room = TestEngine.DeskRoom(data, "atlas", repo.Root, [Plans.Workflow], "model-a", sourceControl: repo.Source);
 
-            var result = await room.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask, ["Rewrite them", "Plan them again", Plans.Workflow, "0", "", "docs/salon/plans/**", "", "", rewrites], CancellationToken.None);
+            var result = await room.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask, DeskFixture.Propose("Rewrite them", "Plan them again", Plans.Workflow, writes: "docs/salon/plans/**", rewrites: rewrites), CancellationToken.None);
 
             return (result, ConversationHost.Read(room.Settings.Directory).Proposals);
         }
@@ -370,7 +370,7 @@ public class PlanRewritingTests
         {
             var room = TestEngine.DeskRoom(data, "atlas", repo.Root, [Plans.Workflow], "model-a", sourceControl: repo.Source);
 
-            var result = await room.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask, ["Rewrite it", "Plan it again", Plans.Workflow, "0", "", "docs/salon/plans/**", "", "", "TST-PL-3"], CancellationToken.None);
+            var result = await room.Tools(TestEngine.Conversations()).CallAsync(Desk.ProposeTask, DeskFixture.Propose("Rewrite it", "Plan it again", Plans.Workflow, writes: "docs/salon/plans/**", rewrites: "TST-PL-3"), CancellationToken.None);
 
             Assert.Equal("Refused: Plan TST-PL-3 is being rewritten by TST-TK-1.", result.Text);
         }
