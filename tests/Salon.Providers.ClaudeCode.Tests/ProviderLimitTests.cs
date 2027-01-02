@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 
 namespace Salon.Providers.ClaudeCode.Tests;
@@ -34,11 +35,21 @@ public sealed class ProviderLimitTests
     }
 
     [Fact]
-    public void A_reset_time_already_past_today_is_tomorrows()
+    public void A_reset_time_well_past_today_is_tomorrows()
     {
-        var finished = Ends(Message, now: new DateTimeOffset(2026, 3, 10, 5, 50, 0, TimeSpan.Zero));
+        var finished = Ends(Message, now: new DateTimeOffset(2026, 3, 10, 9, 0, 0, TimeSpan.Zero));
 
         Assert.Equal(new DateTimeOffset(2026, 3, 11, 5, 50, 0, TimeSpan.Zero), finished.Limit!.ResetsAt);
+    }
+
+    [Theory]
+    [InlineData("7am", "2026-03-10T07:00:20Z", "2026-03-10T07:00:00Z")]
+    [InlineData("11:59pm", "2026-03-11T00:00:20Z", "2026-03-10T23:59:00Z")]
+    public void A_reset_that_passed_as_the_session_ended_is_the_one_just_passed(string reset, string now, string expected)
+    {
+        var finished = Ends($"You've hit your 5-hour limit · resets {reset}", now: DateTimeOffset.Parse(now, CultureInfo.InvariantCulture));
+
+        Assert.Equal(DateTimeOffset.Parse(expected, CultureInfo.InvariantCulture), finished.Limit!.ResetsAt);
     }
 
     // Built as salon is, with invariant globalisation, under which Windows finds no zone by an IANA id. The
@@ -73,6 +84,7 @@ public sealed class ProviderLimitTests
     [InlineData("You've hit your weekly limit · resets Oct 9, 5am")]
     [InlineData("You've hit your limit · resets soon")]
     [InlineData("You've hit your weekly limit · resets Oct 9, 5am · out of usage credits")]
+    [InlineData("You've hit your 5-hour limit · out of usage credits")]
     public void A_limit_whose_reset_cannot_be_read_carries_no_time(string text) =>
         Assert.Equal(new ProviderLimit(), Ends(text).Limit);
 

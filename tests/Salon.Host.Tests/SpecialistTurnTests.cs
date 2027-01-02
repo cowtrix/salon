@@ -505,12 +505,12 @@ public sealed class SpecialistTurnTests : IDisposable
     }
 
     /// <summary>Ends a turn as the provider's usage limit does, which a fake provider does not.</summary>
-    private void EndedAtLimit(DateTimeOffset? until)
+    private void EndedAtLimit(DateTimeOffset? until, DateTimeOffset? ended = null)
     {
         var folder = SpecialistRoom.Folder(_data.Path, _listed.Key, Name);
         var said = new ConversationHost(provider: null, TimeProvider.System).Say(new ConversationSettings(folder, _repo.Root, "model-a", ""), ConversationState.Human, "Carry on.");
         var store = new EventStore(Path.Combine(folder, ConversationHost.LogFile));
-        var (turn, seq, now) = (Specialist.Turns + 1, Specialist.LastSeq, DateTimeOffset.UtcNow);
+        var (turn, seq, now) = (Specialist.Turns + 1, Specialist.LastSeq, ended ?? DateTimeOffset.UtcNow);
         store.Append(new TurnStarted { Turn = turn, SessionId = "limited", UpTo = said, Seq = seq + 1, At = now });
         store.Append(new TurnFinished { Turn = turn, Succeeded = false, Problem = "The provider's usage limit was reached.", AtLimit = true, Until = until, Seq = seq + 2, At = now });
     }
@@ -538,7 +538,7 @@ public sealed class SpecialistTurnTests : IDisposable
     public async Task The_page_retries_a_turn_the_providers_limit_ended_once_the_limit_has_passed()
     {
         Assert.Equal(1, await Tick());
-        EndedAtLimit(DateTimeOffset.UtcNow.AddHours(-1));
+        EndedAtLimit(DateTimeOffset.UtcNow.AddHours(-1), ended: DateTimeOffset.UtcNow.AddHours(-2));
         var turns = Specialist.Turns;
 
         var outcome = await PageMoves.RetryTurnAsync(_listed.Key, Name);

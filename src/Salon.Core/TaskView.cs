@@ -213,10 +213,14 @@ public sealed record BudgetStop(long Used, long Budget, DateTimeOffset? Until = 
     public bool Step { get; init; }
 }
 
+/// <param name="At">When the stop was recorded.</param>
 /// <param name="Until">When the provider said it may be used again; null where it did not say.</param>
-public sealed record ProviderStop(DateTimeOffset? Until)
+public sealed record ProviderStop(DateTimeOffset At, DateTimeOffset? Until)
 {
     public string? Provider { get; init; }
+
+    /// <summary>When salon's server tries again, where that is not the reset the provider named; null where it is.</summary>
+    public DateTimeOffset? TriesAgain => Until > At ? null : LimitRetry.At(At, Until);
 }
 
 /// <summary>
@@ -357,7 +361,10 @@ public sealed record TaskView
     public long GateRecord { get; init; }
     public long EscalationRecord { get; init; }
 
-    /// <summary>The record of the last usage limit reached, and that of the last death of a driver; zero where there is none.</summary>
+    /// <summary>
+    /// The record of the first usage limit reached by the attempt that has not finished since, and that of the last death
+    /// of a driver; zero where there is none. A resume keeps the first, so all the attempt's stops go by one number.
+    /// </summary>
     public long LimitRecord { get; init; }
     public long DiedRecord { get; init; }
 
@@ -748,6 +755,7 @@ public sealed record TaskView
 
                     workHead = x.Commit ?? workHead;
                     step.Status = x.Asking ? StepStatus.Asking : x.Succeeded ? StepStatus.Passed : StepStatus.Failed;
+                    limitRecord = 0;
                     break;
                 case StepHeld x when Find(x.StepId) is { Latest: { } attempt } step:
                     attempt.FinishedAt = x.At;
@@ -823,8 +831,8 @@ public sealed record TaskView
                     diedRecord = x.Seq;
                     break;
                 case ProviderLimitReached x:
-                    limitRecord = x.Seq;
-                    providerStop = new ProviderStop(x.Until) { Provider = x.Provider ?? provider };
+                    limitRecord = limitRecord == 0 ? x.Seq : limitRecord;
+                    providerStop = new ProviderStop(x.At, x.Until) { Provider = x.Provider ?? provider };
                     if (Find(x.StepId) is { } limited)
                     {
                         limited.Status = StepStatus.AtLimit;

@@ -732,22 +732,16 @@ public sealed record ConversationState
     /// </summary>
     public long Unspent => Math.Max(Limited?.Seq ?? 0, CutAt);
 
-    /// <summary>How long no turn is given after one the provider's limit ended without saying when it resets.</summary>
-    public static readonly TimeSpan UnknownLimitPause = TimeSpan.FromMinutes(15);
-
     /// <summary>The turn the provider's limit ended, while no turn has been started since. Null otherwise.</summary>
     public LimitedTurn? Limited { get; init; }
 
     /// <summary>
-    /// Whether no turn is to be given yet because of the provider's limit: until the reset it named, or where it
-    /// named none for <see cref="UnknownLimitPause"/>, which the person saying something ends.
+    /// Whether no turn is to be given yet because of the provider's limit, by <see cref="LimitRetry"/>. Where the
+    /// provider named no reset, the person saying something ends the hold.
     /// </summary>
-    public bool HeldAtLimit(DateTimeOffset now) => Limited switch
-    {
-        null => false,
-        { Until: { } until } => now < until,
-        { Seq: var seq, At: var at } => now < at + UnknownLimitPause && !Lines.Any(l => l.From == Human && l.Seq > seq),
-    };
+    public bool HeldAtLimit(DateTimeOffset now) =>
+        Limited is { } limit && now < LimitRetry.At(limit.At, limit.Until)
+        && (limit.Until is not null || !Lines.Any(l => l.From == Human && l.Seq > limit.Seq));
 
     public long TokensUsed { get; init; }
 

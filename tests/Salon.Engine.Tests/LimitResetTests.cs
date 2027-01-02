@@ -80,7 +80,7 @@ public class LimitResetTests
     }
 
     [Fact]
-    public async Task A_task_stopped_again_waits_for_the_new_time_and_with_none_for_the_person()
+    public async Task A_task_stopped_again_waits_for_the_new_time_and_with_none_a_quarter_of_an_hour()
     {
         using var repo = new SimulatedTestRepo();
         var clock = new Clock();
@@ -99,9 +99,13 @@ public class LimitResetTests
         Assert.Equal(2, commands.Asked.Count);
 
         await StopAgain(repo, clock, null);
-        clock.Now += TimeSpan.FromDays(30);
+        clock.Now += TimeSpan.FromMinutes(15) - TimeSpan.FromSeconds(1);
         await server.RunOnceAsync();
         Assert.Equal(2, commands.Asked.Count);
+
+        clock.Now += TimeSpan.FromSeconds(1);
+        await server.RunOnceAsync();
+        Assert.Equal(3, commands.Asked.Count);
     }
 
     [Fact]
@@ -213,7 +217,7 @@ public class LimitResetTests
 
         Assert.Empty(Due(repo, clock));
 
-        clock.Now += LimitResets.PastReset;
+        clock.Now += LimitRetry.PastReset;
         Assert.Equal(["r"], Due(repo, clock));
     }
 }

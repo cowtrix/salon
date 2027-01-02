@@ -47,7 +47,9 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
 {
     /// <param name="On">What it rests on, as <see cref="ReadSource.Unread"/> names it.</param>
     /// <param name="Silent">It is told by another notice, and is only recorded.</param>
-    internal sealed record Notice(string Id, string Source, IReadOnlyList<string> On, string Kind, string Repository, string Name, string Url, bool Silent = false);
+    /// <param name="Keeps">As <see cref="WaitingThing.Keeps"/> says it.</param>
+    internal sealed record Notice(
+        string Id, string Source, IReadOnlyList<string> On, string Kind, string Repository, string Name, string Url, bool Silent = false, bool Keeps = false);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -85,7 +87,8 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 return [];
             }
 
-            var taken = record.Take([.. waiting.Select(notice => new WaitingThing(notice.Id, notice.Source, notice.On))], read).ToHashSet(StringComparer.Ordinal);
+            var taken = record.Take([.. waiting.Select(notice => new WaitingThing(notice.Id, notice.Source, notice.On, notice.Keeps))], read)
+                .ToHashSet(StringComparer.Ordinal);
             return
             [
                 .. waiting.Where(notice => !notice.Silent && taken.Remove(notice.Id))
@@ -196,6 +199,14 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 waiting.Add(new Notice($"{node.Id} {item.Id}", source, on, item.Widget!.Label, repository, about, Address("talk", node.Id), silent));
             }
 
+            // A resume ends the stop and not the wait, so an attempt that meets the limit again is not told again.
+            if (node.Kind == NodeKind.Task && view is { Finished: false, LimitRecord: > 0 and var limited })
+            {
+                var stands = WaitRule.Counted(node) && view is { Outcome: TaskOutcome.ProviderLimit, GivenUp: false };
+                waiting.Add(new Notice(
+                    $"{node.Id} limit:{limited}", source, [node.Id], "Usage limit", repository, name, Address("at", node.Id), Keeps: !stands));
+            }
+
             if (!WaitRule.Counted(node))
             {
                 continue;
@@ -236,16 +247,18 @@ internal sealed class PhoneNotices(DeskFeed feed, FolderTaskFeed tasks, NoticeRe
                 if (view is { Finished: false, GivenUp: false, Outcome: TaskOutcome.Escalated or TaskOutcome.BudgetExceeded or TaskOutcome.ProviderLimit })
                 {
                     stopped.Add(node.Id);
-                    var (id, kind) = view.Outcome switch
+                    // A stop at the limit is told above.
+                    if (view.Outcome == TaskOutcome.Escalated)
                     {
-                        TaskOutcome.Escalated => ($"escalated:{view.EscalationRecord}", "Escalation"),
-                        TaskOutcome.BudgetExceeded => ($"budget:{view.BudgetRecord}", "Out of budget"),
-                        _ => ($"limit:{view.LimitRecord}", "Usage limit"),
-                    };
-                    Add(id, kind);
+                        Add($"escalated:{view.EscalationRecord}", "Escalation");
+                    }
+                    else if (view.Outcome == TaskOutcome.BudgetExceeded)
+                    {
+                        Add($"budget:{view.BudgetRecord}", "Out of budget");
+                    }
                 }
 
-                if (waiting.Count == before && open.Count == 0 && WaitRule.Task(view))
+                if (waiting.Count == before && open.Count == 0 && !stopped.Contains(node.Id) && WaitRule.Task(view))
                 {
                     Add("waits", "Waiting");
                 }

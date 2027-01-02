@@ -39,15 +39,19 @@ public static partial class SpecialistTurnLine
 
     /// <summary>
     /// Where a turn ended by the provider's usage limit is still held back, until when: no turn is given until then, so none
-    /// is to be offered again. Null where the Specialist is not held. Where the provider named no reset, the hold ends at the latest after
-    /// <see cref="ConversationState.UnknownLimitPause"/>, or when the person speaks.
+    /// is to be offered again. Null where the Specialist is not held. The hold ends by <see cref="LimitRetry"/>, and
+    /// where the provider named no reset, also when the person speaks.
     /// </summary>
-    public static string? HeldUntil(ConversationState state, DateTimeOffset now) =>
-        state.OpenTurn is null && state.Limited is { } limit && state.HeldAtLimit(now)
-            ? limit.Until is { } until
-                ? $"until {Stamp(until)}"
-                : $"until {Stamp(limit.At + ConversationState.UnknownLimitPause)} at the latest, or until the person speaks"
-            : null;
+    public static string? HeldUntil(ConversationState state, DateTimeOffset now)
+    {
+        if (state.OpenTurn is not null || state.Limited is not { } limit || !state.HeldAtLimit(now))
+        {
+            return null;
+        }
+
+        var until = $"until {Stamp(LimitRetry.At(limit.At, limit.Until))}";
+        return limit.Until is not null ? until : $"{until} at the latest, or until the person speaks";
+    }
 
     private static string Stamp(DateTimeOffset at) => $"{at.UtcDateTime:yyyy-MM-dd HH:mm} UTC";
 

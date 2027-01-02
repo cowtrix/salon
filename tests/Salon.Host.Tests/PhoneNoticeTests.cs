@@ -62,7 +62,7 @@ public sealed class PhoneNoticeTests : IDisposable
 
     /// <summary>What is sent at a look over these things, with all of the source read.</summary>
     private int Sent(IEnumerable<PhoneNotices.Notice> waiting) =>
-        Kept.Take([.. waiting.Select(notice => new WaitingThing(notice.Id, notice.Source, notice.On))], [new(Key, [])]).Count;
+        Kept.Take([.. waiting.Select(notice => new WaitingThing(notice.Id, notice.Source, notice.On, notice.Keeps))], [new(Key, [])]).Count;
 
     /// <summary>What a server sends that starts while a file is held open, so that it cannot read it.</summary>
     private IReadOnlyList<string> DueWhileHeld(string file, string unread)
@@ -390,7 +390,7 @@ public sealed class PhoneNoticeTests : IDisposable
             ("Stalled task", Told([Work(TaskOutcome.Running) with { DiedSinceStep = true }])),
             ("Escalation", Told([Work(TaskOutcome.Escalated)])),
             ("Out of budget", Told([Work(TaskOutcome.BudgetExceeded)])),
-            ("Usage limit", Told([Work(TaskOutcome.ProviderLimit)])),
+            ("Usage limit", Told([Work(TaskOutcome.ProviderLimit) with { LimitRecord = 1 }])),
             ("Plan to approve", Told([], Running with { Unapproved = true })),
             ("Plan change", Told([], Running with { Change = new PlanChangeView(1, "Why.", []) })),
             ("Gate", Told([], Running with { Steps = [step with { State = PlanStepState.AtGate }], Landing = new PlanLandingView("a", "Land.", "abc", true, false) })),
@@ -572,6 +572,32 @@ public sealed class PhoneNoticeTests : IDisposable
         Assert.DoesNotContain("zanzibar", notice);
         Assert.Empty(server.Due());
         Assert.Empty(Server(Feed()).Due());
+    }
+
+    [Fact]
+    public async Task A_task_that_meets_the_limit_again_on_the_same_attempt_is_not_told_again()
+    {
+        var server = Server();
+        Assert.Empty(server.Due());
+        Driver Limited() => _repo.Driver(new FakeProvider(Script(Passing with { Limit = new FakeLimit() })));
+        IReadOnlyList<string> Look()
+        {
+            _tasks.Refresh();
+            _feed.Refresh();
+            return server.Due();
+        }
+
+        await Limited().StartAsync(Templates.Load("direct"), new TaskOptions { TaskId = "limited", Description = Description });
+        Assert.Single(Look());
+
+        // Looked at while the resumed attempt runs, when the task waits on nobody.
+        new EventStore(Path.Combine(Driver.TasksDirectory(_repo.Root), "limited", "events.jsonl"))
+            .Append(new ProviderLimitResumed { Seq = _repo.Events("limited")[^1].Seq + 1, At = DateTimeOffset.UtcNow });
+        Assert.Empty(Look());
+
+        await Limited().ResumeAsync("limited");
+        Assert.Equal([1, 1], _repo.Events("limited").OfType<ProviderLimitReached>().Select(stop => stop.Attempt));
+        Assert.Empty(Look());
     }
 
     [Fact]

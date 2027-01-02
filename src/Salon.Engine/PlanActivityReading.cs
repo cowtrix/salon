@@ -150,7 +150,8 @@ public sealed class PlanActivityReading(ISourceControl sourceControl, PlanBranch
                 : null;
             if (conversation?.Limited is { } limit && conversation.HeldAtLimit(time.GetUtcNow()))
             {
-                held = held with { OwnerLimit = new OwnerLimit(limit.Until) };
+                // A reset not after the stop is not when the hold ends, so the page is told of none.
+                held = held with { OwnerLimit = new OwnerLimit(limit.Until > limit.At ? limit.Until : null) };
             }
 
             // A reached gate has nothing ready, and a checkout still keeps its branch from taking the repository's in.

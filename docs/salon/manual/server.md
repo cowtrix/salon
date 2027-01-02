@@ -178,6 +178,8 @@ Notices when something waits:
   its step comes after, no wait of it ends or begins until it is read. A thing with no number of
   its own, such as the turn of your step, that stops waiting and waits again between two looks or
   while the server is off gives no second notice.
+- A task's stop at the provider's usage limit is one wait for as long as its attempt has not
+  finished, also while it is resumed, so the tries that follow send no notice.
 - After salon's push key changes, a device is subscribed anew when it next loads the page, or is
   offered the button again.
 - `notices.json` in salon's data folder keeps what waits now, each with when its wait began, so
@@ -1359,8 +1361,9 @@ salon specialist show <repository> <name>          what waits, and how it stands
   (`SpendingLimit.NewWorkRefusal`) where the last turn did not fail, or the Specialist is
   paused, archived or not active, or the Specialist's cap or the repository's limit is
   reached, or the provider's usage limit still holds the Specialist (`ConversationState.HeldAtLimit`:
-  the reply names when it ends, or at the latest 15 minutes after a limit that named no
-  reset), since the detached command answers before the turn starts. The command itself
+  the reply names when it ends, by [the rule for a stop at the limit](architecture.md#the-providers-usage-limit);
+  where no reset was named, that is the latest it ends), since the detached command answers
+  before the turn starts. The command itself
   refuses a held Specialist too, with the same words. Once the limit has passed, a turn it ended is
   retried like any failed turn. A retry that fails again for the same reason shows the failure and
   Retry again, since the picture carries the log's number of the failure (`ProblemAt`), which

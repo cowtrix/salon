@@ -91,7 +91,8 @@ else if (task.GivenUp)
 else if (!held && task.ProviderStop is { } refused)
 {
     <div class="banner awaiting">
-        <div><b>Waiting for the provider's limit</b> @refused.Provider@(refused.Until is { } resets ? $" · resets {Format.Day(resets)}" : "")</div>
+        @* A fork's hold keeps the server from trying, so no time is promised under one. *@
+        <div><b>Waiting for the provider's limit</b> @refused.Provider@(refused.TriesAgain is not { } again ? $" · resets {Format.Day(refused.Until)}" : task.Forks.Count == 0 ? $" · tries again {Format.Day(again)}" : "")</div>
     </div>
 }
 else if (task.Outcome == TaskOutcome.Escalated)

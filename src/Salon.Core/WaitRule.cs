@@ -18,7 +18,7 @@ public static class WaitRule
     };
 
     // A task that escalated or stopped for budget or at the provider's limit waits on the human, who may always move it,
-    // though the server resumes one whose limit has a known reset. One that was ended there does not wait.
+    // though the server resumes one stopped at the limit by itself. One that was ended there does not wait.
     // A stalled task does not wait either, unless the server leaves it: see TaskView.LeftStalled.
     public static bool Task(TaskView task) =>
         task.Outcome == TaskOutcome.AwaitingGate || (task.MergeWaits && task.Queued is null) || task.WaitsOnAnswers || task.LeftStalled

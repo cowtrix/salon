@@ -90,7 +90,7 @@ public sealed class ConversationHostRunTests : IDisposable
         // Where the provider named no time, the person saying something ends the wait.
         host.Say(Settings, ConversationState.Human, "Still there?");
         Assert.Equal(resetKnown, State().HeldAtLimit(clock.GetUtcNow()));
-        Assert.False(State().HeldAtLimit(resets ?? clock.GetUtcNow() + ConversationState.UnknownLimitPause));
+        Assert.False(State().HeldAtLimit(resets ?? clock.GetUtcNow() + LimitRetry.UnknownReset));
     }
 
     [Fact]

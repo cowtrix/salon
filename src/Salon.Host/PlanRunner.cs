@@ -71,7 +71,7 @@ public interface IPlanCommands
 /// owner is told what happens to its plan and given a turn on it, and a ready step is the owner's to brief until
 /// that turn has ended: then it is started here with its line. A task of no plan that waits to be retried after
 /// another is followed here too, in every listed repository; one that cannot be is left for a while. So is a task
-/// stopped at the provider's limit resumed once its reset has passed, asked for once and then left for a while.
+/// stopped at the provider's limit resumed once <see cref="LimitRetry"/> allows, asked for once and then left for a while.
 /// A task found stalled at the first look at its repository is resumed too, of a plan or of none, once, when the
 /// repository's spending limit is not reached. A task that forks alone paused is resumed once none holds it, and no
 /// other resume passes a fork.
@@ -643,8 +643,8 @@ public sealed class PlanRunner(
     }
 
     /// <summary>
-    /// Resumes the tasks of a repository whose reset at the provider's limit has passed. A stop asked for is left for
-    /// a while whatever came of it, since the log may not show the resume yet.
+    /// Resumes the tasks of a repository stopped at the provider's limit that may be tried again. A stop asked for is
+    /// left for a while whatever came of it, since the log may not show the resume yet.
     /// </summary>
     private async Task ResumeAsync(ListedRepository repository)
     {

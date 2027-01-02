@@ -18,12 +18,16 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
 {
     private const int ErrorTail = 2_000;
     private const int WrittenTail = 8_000;
+    private static readonly TimeSpan JustPassed = TimeSpan.FromMinutes(10);
 
     /// <summary>What the harness says of a session it was asked to continue and does not have.</summary>
     private const string NoSuchSession = "No conversation found with session ID";
 
-    /// <summary>The harness's own line for a usage limit, which is the whole line: text that only mentions a limit is none.</summary>
-    [GeneratedRegex(@"^\s*You(?:'|’)ve hit your (?:[\w-]+ ){0,3}limit(?:\s*[·∙•|-]\s*resets\s+(?<reset>[^\r\n]+?))?\s*\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// The harness's own line for a usage limit, which is the whole line: text that only mentions a limit is none. After
+    /// the limit a separator may follow with the reset, or with other words that name none.
+    /// </summary>
+    [GeneratedRegex(@"^\s*You(?:'|’)ve hit your (?:[\w-]+ ){0,3}limit(?:\s*[·∙•|-]\s*(?:resets\s+(?<reset>[^\r\n]+?)|[^\r\n]+?))?\s*\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex LimitLine();
 
     /// <summary>
@@ -246,7 +250,10 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
         return null;
     }
 
-    /// <summary>The next time the clock shows what the reset names; null where no time of day can be read.</summary>
+    /// <summary>
+    /// The next time the clock shows what the reset names, or the last one where that passed at most
+    /// <see cref="JustPassed"/> ago, as a reset does while the session ends. Null where no time of day can be read.
+    /// </summary>
     private DateTimeOffset? NextReset(string reset)
     {
         if (ResetTime().Match(reset.Trim()) is not { Success: true } read)
@@ -264,8 +271,10 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
             + (read.Groups["half"].Value.Equals("pm", StringComparison.OrdinalIgnoreCase) ? 12 : 0);
         var minute = read.Groups["minute"] is { Success: true } m ? int.Parse(m.Value, CultureInfo.InvariantCulture) : 0;
         var now = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone);
-        var at = now.Date.AddHours(hour).AddMinutes(minute);
-        if (at <= now.DateTime)
+        // Counted from a little back, so that one just passed is kept, over midnight too.
+        var earliest = now.DateTime - JustPassed;
+        var at = earliest.Date.AddHours(hour).AddMinutes(minute);
+        if (at < earliest)
         {
             at = at.AddDays(1);
         }

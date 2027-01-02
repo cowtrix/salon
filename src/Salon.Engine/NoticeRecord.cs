@@ -6,7 +6,8 @@ namespace Salon.Engine;
 /// <param name="Id">Its name, the same for as long as one wait of it lasts.</param>
 /// <param name="Source">The part of salon's reading it comes from.</param>
 /// <param name="On">Everything within the reading that it rests on. Where one of these could not be read, its wait neither begins nor ends.</param>
-public sealed record WaitingThing(string Id, string Source, IReadOnlyList<string> On);
+/// <param name="Keeps">It does not wait now: it keeps a wait that has begun from ending, and begins none.</param>
+public sealed record WaitingThing(string Id, string Source, IReadOnlyList<string> On, bool Keeps = false);
 
 /// <summary>A part of salon's reading that has been read, and what within it could not be.</summary>
 public sealed record ReadSource(string Source, IReadOnlyList<string> Unread);
@@ -51,7 +52,7 @@ public sealed class NoticeRecord(string dataFolder, TimeProvider time)
         {
             var already = !kept.Read.Contains(thing.Source) || thing.On.Any(kept.Held.ContainsKey);
             // What would be sent begins only on a whole reading of it, since a part of one can show what does not wait.
-            if (kept.Waits.ContainsKey(thing.Id) || !already && !Whole(thing.Source, thing.On))
+            if (thing.Keeps || kept.Waits.ContainsKey(thing.Id) || !already && !Whole(thing.Source, thing.On))
             {
                 continue;
             }

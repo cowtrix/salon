@@ -1094,7 +1094,7 @@ public sealed record StepHeld : TaskEvent
     public IReadOnlyList<string>? Files { get; init; }
 }
 
-/// <summary>A task stopped at the provider's limit was resumed: by the human, or by the server once the reset had passed.</summary>
+/// <summary>A task stopped at the provider's limit was resumed: by the human, or by the server once <see cref="LimitRetry"/> allowed.</summary>
 public sealed record ProviderLimitResumed : TaskEvent
 {
     /// <summary>The repository's user name, whichever of the two resumed it.</summary>

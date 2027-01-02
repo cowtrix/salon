@@ -178,14 +178,27 @@ one, and does not change how long the session is kept.
 ## The provider's usage limit
 
 A step that meets the usage limit is not judged and does not count against a loop. The task
-stops at `ProviderLimit`, and what the attempt wrote goes. Where the provider named when the
-limit resets, the server resumes the task then. Where the time had already passed when the stop
-was recorded, the server waits at least 5 minutes. Where the provider named no time, the task
-waits for `salon resume`.
+stops at `ProviderLimit`, and what the attempt wrote goes. Where the limit ends a turn of the
+Desk, a plan's owner or a Specialist, what the turn was told of waits.
 
-Where the limit ends a turn of the Desk, a plan's owner or a Specialist, what the turn was told of
-waits. No turn is given until the reset the provider named. Where it named none,
-none is given for 15 minutes, or until the person says something.
+One rule says when what stopped may be tried again (`LimitRetry` in `Salon.Core`), counted from
+when the stop was recorded:
+
+- where the provider named a reset after the stop: at the reset
+- where the reset it named was not after the stop: 5 minutes after the stop
+- where it named none: 15 minutes after the stop
+
+The server then resumes the task, unless it is paused, held by a fork, given up or finished.
+`salon resume` resumes it at any time. No turn of a Desk, an owner or a Specialist is given
+before that time, except that where no reset was named, the person saying something ends the
+hold.
+
+Claude Code words the limit's line as it likes, and Codex names no reset. A line that gives a
+time of day passed at most 10 minutes ago is read as that time, and an older one as tomorrow's.
+A line that gives a date, or other words, names no reset.
+
+A task that meets the limit again on the same attempt sends the phone no further notice. Where no
+reset is ahead, the task's banner and `salon status` say when salon tries again.
 
 ## Where a step may write
 
