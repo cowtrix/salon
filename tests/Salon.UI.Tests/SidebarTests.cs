@@ -1,5 +1,6 @@
 using Bunit;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Sections;
 using Microsoft.Extensions.DependencyInjection;
 using Salon.Core;
 using Salon.Mock;
@@ -43,6 +44,28 @@ public class SidebarTests : BunitContext
         Assert.All(Links(side), l => Assert.NotNull(l.QuerySelector(".repo-icon")));
         // A screen reader names the landmark by its aria-label.
         Assert.NotEmpty(side.Find("aside.side").GetAttribute("aria-label") ?? "");
+    }
+
+    // The focus goes back to the header's button as the drawer closes, and a browser drops it from a button the page draws anew.
+    [Fact]
+    public async Task The_Menu_button_stays_the_same_button_when_what_waits_changes()
+    {
+        var page = Render(builder =>
+        {
+            builder.OpenComponent<SectionOutlet>(0);
+            builder.AddAttribute(1, nameof(SectionOutlet.SectionName), "menu");
+            builder.CloseComponent();
+            builder.OpenComponent<Sidebar>(2);
+            builder.CloseComponent();
+        });
+        // The icon is inside the button, so it lasts as long as the button's element does.
+        Icon Drawn() => page.FindComponents<Icon>().Single(i => i.Instance.Name == "menu").Instance;
+        var before = Drawn();
+
+        await page.InvokeAsync(() => _feed.Publish(Samples.AtGate()));
+
+        page.WaitForAssertion(() => Assert.Equal("Menu, 1 waiting on you", page.Find("[data-drawer-open]").GetAttribute("aria-label")));
+        Assert.Same(before, Drawn());
     }
 
     [Fact]

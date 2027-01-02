@@ -15,19 +15,11 @@
     int Waiting(string repository) => world is null
         ? tasks.Count(t => t.Repository == repository && Format.Waiting(t))
         : world.Nodes.Count(n => n.Repository == repository && WaitRule.Counted(n));
-    var everywhere = repositories.Sum(r => Waiting(r.Key));
+    _everywhere = repositories.Sum(r => Waiting(r.Key));
 }
 
 @* On a narrow window the sidebar is a drawer, which this button in the header opens. drawer.js works it. *@
-<SectionContent SectionName="menu">
-    <button type="button" class="menu icon-button" data-drawer-open aria-controls="side" aria-expanded="false" aria-label="@(everywhere > 0 ? $"Menu, {everywhere} waiting on you" : "Menu")">
-        <Icon Name="menu" />
-        @if (everywhere > 0)
-        {
-            <span class="count waiting-on-you" aria-hidden="true">@everywhere</span>
-        }
-    </button>
-</SectionContent>
+<SectionContent SectionName="menu" ChildContent="MenuButton" />
 
 <aside id="side" class="side @(_collapsed ? "collapsed" : "")" aria-label="Repositories" @ref="_side">
     <button type="button" class="side-close icon-button" data-drawer-close aria-label="Close menu"><Icon Name="x" /></button>
@@ -36,9 +28,9 @@
         <a class="side-link @(Skin is null ? "" : "active")" aria-current="@(Skin is null ? null : "page")" href="@(Skin?.Address ?? "")" @attributes='Tip.On("All repositories")'>
             <span class="repo-icon all" aria-hidden="true">◎</span>
             <span class="name">All tasks</span>
-            @if (everywhere > 0)
+            @if (_everywhere > 0)
             {
-                <span class="count waiting-on-you" @attributes='Tip.On("Waiting on you")'>@everywhere</span>
+                <span class="count waiting-on-you" @attributes='Tip.On("Waiting on you")'>@_everywhere</span>
             }
         </a>
         <a class="side-link @(Path == Usage.Address ? "active" : "")" aria-current="@(Path == Usage.Address ? "page" : null)" href="@Usage.Address" @attributes='Tip.On("Spending")'>
@@ -93,8 +85,22 @@
 @code {
     private bool _collapsed;
     private bool _disposed;
+    private int _everywhere;
     private ElementReference _side;
     private IJSObjectReference? _drawer;
+
+    // The outlet keys what it draws by this fragment, so each render must give an equal one, or the button is a new
+    // element and loses the focus. Written inside the markup above it would be new every time, for the locals there.
+    private RenderFragment MenuButton => __builder =>
+    {
+        <button type="button" class="menu icon-button" data-drawer-open aria-controls="side" aria-expanded="false" aria-label="@(_everywhere > 0 ? $"Menu, {_everywhere} waiting on you" : "Menu")">
+            <Icon Name="menu" />
+            @if (_everywhere > 0)
+            {
+                <span class="count waiting-on-you" aria-hidden="true">@_everywhere</span>
+            }
+        </button>
+    };
 
     /// <summary>On the plane a repository is somewhere to go, not another page.</summary>
     private bool At(RepositoryView repository) =>

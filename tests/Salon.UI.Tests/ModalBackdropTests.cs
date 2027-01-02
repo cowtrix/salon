@@ -33,5 +33,14 @@ public class ModalBackdropTests : BunitContext
             .AddChildContent("<div role=\"dialog\"></div>"));
 
         cut.WaitForAssertion(() => Assert.Single(script.Invocations["keepInside"]));
+        // It turns Tab back at a span that is the backdrop's first or last child, which Tab reaches past the content.
+        var children = cut.Find(".modal-backdrop").Children;
+        Assert.Equal("dialog", children[1].GetAttribute("role"));
+        Assert.All([children[0], children[^1]], end =>
+        {
+            Assert.True(end.Matches("span.focus-turn"));
+            Assert.Equal("0", end.GetAttribute("tabindex"));
+        });
+        Assert.Equal(3, children.Length);
     }
 }
