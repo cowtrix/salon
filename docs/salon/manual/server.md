@@ -1511,6 +1511,8 @@ workflow and the rights of its steps, where the person approves, changes or turn
   `writes`. Steps together with a name are refused. An author step may carry a right the
   repository offers, which the person sees on the proposal. Approval starts the workflow that was
   shown.
+- **A gate that goes to the Desk is refused**, in a named or an assembled workflow, and nothing is
+  recorded: in a Specialist's task every gate goes to the person.
 - **A missing workflow is no reason to pass work up.** A Specialist is told not to pass work to
   the Desk only because no single workflow can write it, but to propose it. A file that no
   workflow writes and no territory contains is still a gap.

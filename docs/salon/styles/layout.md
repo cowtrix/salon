@@ -83,9 +83,11 @@ When adopting Callistemon.Blazor's configurable layout on desktop:
     It draws the toolbar's button for that one landing or part, or says why the toolbar holds
     it off.
 - A repository's board is read and posted to in the bar. What the person sends there is a
-  post, and each post can be withdrawn there. Under its text each post shows who was given it
-  and the turns each has taken since. Expired posts are marked; archived ones are folded. The
-  column draws no post, and a board never waits on the person.
+  post, and each post can be withdrawn there. Under its text each post shows a row of icons, one
+  for each agent it tags or was given to, with the plan's address beside an owner's. An icon is
+  in colour where the post was given, and its tip says when, with the turns taken since, or that
+  the post is not yet given or has no record. Expired posts are marked; archived ones are folded.
+  The column draws no post, and a board never waits on the person.
 - An address in a text is a link. One of a task, a plan or a step selects its node in the
   column, and goes to the plane from a page that has no column. One of an archived task goes
   to the task's page. A `PR` address shows its item in the agent's conversation in the bar.
@@ -451,7 +453,9 @@ A report of a step's attempt is drawn in this order:
   A Desk's and a Specialist's mark is drawn so wherever its mark or name heads something: on
   the plane, in the key, in the header of its conversation, in the rows of the list and in the
   headings of the column. The icon is never all that names the agent, and a screen reader does
-  not read it.
+  not read it. The one exception is the row of icons under a post of the board, with no name
+  beside an icon. There the name and how the delivery stands are in the icon's tip, and a screen
+  reader is given the same words as its label.
 - A Specialist is a child of its repository's Desk, on the plane and in the list.
 - At the top no line runs from a repository's centre to what belongs to it. A line there
   links one thing to another.

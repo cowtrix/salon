@@ -37,7 +37,7 @@ whether it is built in, written by the repository or assembled for one task. Sal
 each step changed against what the step may write. Protected files stay out of agents' reach.
 
 **The process fits the work.** There are built-in workflows, a repository may write its own,
-and the Desk may assemble one for a single task. The design is free when a task is proposed.
+and one may be assembled for a single task. The design is free when a task is proposed.
 Once the task runs, the order of its steps is fixed.
 
 **Work does not run unbounded.** Loops have limits, and spending has budgets and limits. Work
