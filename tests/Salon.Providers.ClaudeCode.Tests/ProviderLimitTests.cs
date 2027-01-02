@@ -3,8 +3,9 @@ using System.Text.Json;
 namespace Salon.Providers.ClaudeCode.Tests;
 
 /// <summary>
-/// No recording of a usage limit's ending was to be had: the input here is shaped on the line the harness shows,
-/// "You've hit your 5-hour limit · resets 5:50am", in the result line of a session that failed.
+/// The input here is shaped on the line the harness shows, "You've hit your 5-hour limit · resets 5:50am", in the
+/// result line of a session that failed. After the reset time the harness may add words, as in "You've hit your
+/// 5-hour limit · resets 3am (Australia/Sydney) · out of usage credits".
 /// </summary>
 public sealed class ProviderLimitTests
 {
@@ -55,10 +56,23 @@ public sealed class ProviderLimitTests
         Assert.Equal(new DateTimeOffset(2026, 12, 19, 7, 0, 0, TimeSpan.FromHours(11)), finished.Limit!.ResetsAt);
     }
 
+    [Fact]
+    public void A_reset_followed_by_words_after_a_separator_gives_a_time()
+    {
+        var finished = Ends(
+            "You've hit your 5-hour limit · resets 3am (Australia/Sydney) · out of usage credits",
+            now: new DateTimeOffset(2027, 1, 1, 15, 41, 0, TimeSpan.Zero),
+            local: TimeZoneInfo.CreateCustomTimeZone("eleven", TimeSpan.FromHours(11), "eleven", "eleven"));
+
+        Assert.Equal(new DateTimeOffset(2027, 1, 2, 3, 0, 0, TimeSpan.FromHours(11)), finished.Limit!.ResetsAt);
+        Assert.Equal("You've hit your 5-hour limit · resets 3am (Australia/Sydney) · out of usage credits", finished.Result);
+    }
+
     [Theory]
     [InlineData("You've hit your 5-hour limit")]
     [InlineData("You've hit your weekly limit · resets Oct 9, 5am")]
     [InlineData("You've hit your limit · resets soon")]
+    [InlineData("You've hit your weekly limit · resets Oct 9, 5am · out of usage credits")]
     public void A_limit_whose_reset_cannot_be_read_carries_no_time(string text) =>
         Assert.Equal(new ProviderLimit(), Ends(text).Limit);
 

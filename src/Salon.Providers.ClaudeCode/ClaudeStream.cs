@@ -26,8 +26,11 @@ public sealed partial class ClaudeStream(string workingDirectory, bool verdict, 
     [GeneratedRegex(@"^\s*You(?:'|’)ve hit your (?:[\w-]+ ){0,3}limit(?:\s*[·∙•|-]\s*resets\s+(?<reset>[^\r\n]+?))?\s*\r?$", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex LimitLine();
 
-    /// <summary>A time of day with no date. A zone after it may be named.</summary>
-    [GeneratedRegex(@"^(?<hour>1[0-2]|0?[1-9])(?::(?<minute>[0-5]\d))?\s*(?<half>[ap]m)(?:\s*\((?<zone>[^()]+)\))?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    /// <summary>
+    /// A time of day with no date. A zone in brackets may follow it, then the end or a separator with more words. The
+    /// zone is matched whole, so a hyphen inside its brackets is not a separator.
+    /// </summary>
+    [GeneratedRegex(@"^(?<hour>1[0-2]|0?[1-9])(?::(?<minute>[0-5]\d))?\s*(?<half>[ap]m)(?:\s*\((?<zone>[^()]+)\))?(?:\s*[·∙•|-]\s*.*)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ResetTime();
 
     public ClaudeStream(StepRequest request, TimeProvider clock)
