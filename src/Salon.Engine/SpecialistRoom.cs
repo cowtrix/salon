@@ -705,6 +705,13 @@ public sealed class SpecialistRoom
                 }
             }
 
+            // The Desk gets a turn only at the gates of its own tasks, so such a gate here would promise a turn that never comes.
+            if ((assembled ?? asRead)?.Steps.FirstOrDefault(s => s.GoesToDesk) is { } desks)
+            {
+                return Refused($"The gate `{desks.Id}` goes to the Desk. In a task that a Specialist proposes, every gate goes to the person. "
+                    + (assembling ? "Leave `goesTo` out." : "Choose another workflow, or assemble one with `steps`."));
+            }
+
             var check = DeskRoom.CheckWrites(room._sourceControl, root, room._config, room._workflows, writes, description, workflow, assembled ?? asRead);
             if (check.Refusal is { } unfit)
             {

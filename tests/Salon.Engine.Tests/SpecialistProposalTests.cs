@@ -65,8 +65,8 @@ public sealed class SpecialistProposalTests : IDisposable
 
     private static string[] Ordinary => ["Mend the index", "Mend the index.", "direct", "5000", "It is broken.", "src/index.cs"];
 
-    private Task<ToolCallResult> Call(string[] select, SalonConfig? config = null) =>
-        TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, config: config).Tools(TestEngine.Conversations())
+    private Task<ToolCallResult> Call(string[] select, SalonConfig? config = null, IReadOnlyList<string>? workflows = null) =>
+        TestEngine.SpecialistRoom(_data.Path, Key, _repo.Root, Name, "model-a", _repo.Source, config: config, workflows: workflows).Tools(TestEngine.Conversations())
             .CallAsync(Desk.ProposeTask, select, CancellationToken.None);
 
     private Task<ToolCallResult> Propose(string workflow = "", string writes = Plans) => Call(Select(workflow, writes));
@@ -150,6 +150,52 @@ public sealed class SpecialistProposalTests : IDisposable
 
         Assert.True(refused.Refused);
         Assert.Contains(why, refused.Text, StringComparison.Ordinal);
+        Assert.Empty(State.Proposals);
+        Assert.Contains("TST-PR-1", (await Propose()).Text, StringComparison.Ordinal);
+    }
+
+    private const string GateToDesk = """
+        { "steps": [
+          { "id": "implement", "step": "implement", "model": "strong", "territories": ["code"] },
+          { "id": "look-over", "step": "approve", "goesTo": "desk" },
+          { "id": "check", "step": "check" },
+          { "id": "review", "step": "review", "model": "verifier", "verifies": ["implement"] },
+          { "id": "approve", "step": "approve" } ] }
+        """;
+
+    [Fact]
+    public async Task Assembled_steps_with_a_gate_for_the_Desk_are_refused_and_taken_without_it()
+    {
+        var refused = await Assemble(GateToDesk);
+
+        Assert.True(refused.Refused, refused.Text);
+        Assert.Contains("`look-over`", refused.Text, StringComparison.Ordinal);
+        Assert.Contains("Leave `goesTo` out", refused.Text, StringComparison.Ordinal);
+        Assert.Empty(State.Proposals);
+
+        var taken = await Assemble(GateToDesk.Replace(", \"goesTo\": \"desk\"", "", StringComparison.Ordinal));
+
+        Assert.False(taken.Refused, taken.Text);
+        // The refusal spent no address.
+        Assert.Equal("TST-PR-1", Assert.Single(State.Proposals).Asked.Id);
+    }
+
+    [Fact]
+    public async Task A_named_workflow_with_a_gate_for_the_Desk_is_refused_and_spends_no_address()
+    {
+        var reviewed = Templates.Load("reviewed");
+        _repo.Write("docs/salon/workflows/desk-looks.json", SalonJson.Serialize(reviewed with
+        {
+            Id = "desk-looks",
+            Steps = [reviewed.Steps[0], new Step { Id = "look-over", Kind = StepKind.HumanGate, GoesTo = GateTo.Desk }, .. reviewed.Steps.Skip(1)],
+        }));
+        _repo.Commit("workflow");
+
+        var refused = await Call(Select("desk-looks.json", "src/index.cs"), ConfigLoader.Load(_repo.Root), [.. Templates.Names, "desk-looks.json"]);
+
+        Assert.True(refused.Refused, refused.Text);
+        Assert.Contains("`look-over`", refused.Text, StringComparison.Ordinal);
+        Assert.Contains("Choose another workflow", refused.Text, StringComparison.Ordinal);
         Assert.Empty(State.Proposals);
         Assert.Contains("TST-PR-1", (await Propose()).Text, StringComparison.Ordinal);
     }

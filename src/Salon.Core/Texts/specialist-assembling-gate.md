@@ -1,1 +1,1 @@
-Where `goesTo` is `{{gateDesk}}` in a task that you propose, no agent gets a turn at the gate. Leave `goesTo` out.
+In a task that you propose, every gate goes to the person. Salon refuses your proposal where a gate's `goesTo` is `{{gateDesk}}`, in steps you give or in a workflow you name. Leave `goesTo` out.
